@@ -1,0 +1,666 @@
+import React, { useState } from 'react';
+import {
+  Boxes,
+  Plus,
+  AlertTriangle,
+  CheckCircle2,
+  TrendingDown,
+  RefreshCw,
+  Search,
+  Filter,
+  DollarSign,
+  Package,
+  Layers,
+  Sparkles,
+  ArrowRight,
+  Edit2,
+  Trash2,
+  X
+} from 'lucide-react';
+import { RawMaterial, RawMaterialCategory } from '../../types';
+import { dataService } from '../../services/dataService';
+import { useLanguage } from '../../context/LanguageContext';
+import { formatMoney } from '../../utils/money';
+
+export const RawMaterialInventoryView: React.FC = () => {
+  const { language, isEn } = useLanguage();
+  const settings = dataService.getSettings();
+  const [materials, setMaterials] = useState<RawMaterial[]>(() => dataService.getRawMaterials());
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [activeTab, setActiveTab] = useState<'stock' | 'bom' | 'depletion'>('stock');
+
+  // Restock Modal
+  const [restockModalOpen, setRestockModalOpen] = useState(false);
+  const [selectedMaterial, setSelectedMaterial] = useState<RawMaterial | null>(null);
+  const [restockQty, setRestockQty] = useState<number>(10);
+  const [restockCost, setRestockCost] = useState<number>(0);
+
+  // New Material Modal
+  const [newModalOpen, setNewModalOpen] = useState(false);
+  const [formData, setFormData] = useState<Partial<RawMaterial>>({
+    name: '',
+    nameUrdu: '',
+    category: 'poultry_meat',
+    unit: 'kg',
+    currentStock: 20,
+    minAlertStock: 5,
+    costPerUnit: 500,
+    supplier: '',
+  });
+
+  const menuItems = dataService.getMenuItems();
+
+  const handleOpenRestock = (item: RawMaterial) => {
+    setSelectedMaterial(item);
+    setRestockQty(10);
+    setRestockCost(item.costPerUnit);
+    setRestockModalOpen(true);
+  };
+
+  const handleSaveRestock = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedMaterial) return;
+    dataService.restockRawMaterial(selectedMaterial.id, Number(restockQty), Number(restockCost));
+    setMaterials(dataService.getRawMaterials());
+    setRestockModalOpen(false);
+  };
+
+  const handleSaveNewMaterial = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formData.name) return;
+    const newItem: RawMaterial = {
+      id: `raw_${Date.now()}`,
+      name: formData.name || 'Raw Item',
+      nameUrdu: formData.nameUrdu || formData.name || 'را میٹریل',
+      category: (formData.category as RawMaterialCategory) || 'poultry_meat',
+      unit: formData.unit || 'kg',
+      currentStock: Number(formData.currentStock) || 0,
+      minAlertStock: Number(formData.minAlertStock) || 5,
+      costPerUnit: Number(formData.costPerUnit) || 0,
+      supplier: formData.supplier || 'Local Supplier',
+      lastRestockedAt: new Date().toISOString().split('T')[0],
+    };
+
+    dataService.saveRawMaterial(newItem);
+    setMaterials(dataService.getRawMaterials());
+    setNewModalOpen(false);
+  };
+
+  const handleDelete = (id: string) => {
+    if (confirm(isEn ? 'Delete this raw material item?' : 'کیا آپ اس میٹریل آئٹم کو حذف کرنا چاہتے ہیں؟')) {
+      dataService.deleteRawMaterial(id);
+      setMaterials(dataService.getRawMaterials());
+    }
+  };
+
+  const filteredMaterials = materials.filter(m => {
+    const matchSearch =
+      m.name.toLowerCase().includes(search.toLowerCase()) ||
+      m.nameUrdu.includes(search) ||
+      (m.supplier && m.supplier.toLowerCase().includes(search.toLowerCase()));
+    const matchCat = categoryFilter === 'all' || m.category === categoryFilter;
+    return matchSearch && matchCat;
+  });
+
+  const lowStockItems = materials.filter(m => m.currentStock <= m.minAlertStock);
+  const totalValuation = materials.reduce((sum, m) => sum + (m.currentStock * m.costPerUnit), 0);
+
+  return (
+    <div className="space-y-6 pb-12 animate-fade-in">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-black text-amber-400 flex items-center gap-2.5">
+            <Boxes className="h-7 w-7 text-amber-500" />
+            {isEn ? 'Raw Material Inventory & Recipe BOM' : 'را میٹریل انوینٹری و ریسیپی BOM'}
+          </h1>
+          <p className="text-xs text-stone-400 mt-1">
+            {isEn
+              ? 'Automated kitchen ingredient auto-depletion upon order placement, real-time yield costing and supplier restock'
+              : 'کھانوں کے آرڈر پر کچن خام مال کی خودکار کٹوتی، ریسیپی لاگت اور اسٹاک ری آرڈر کنٹرول'}
+          </p>
+        </div>
+
+        <button
+          onClick={() => {
+            setFormData({
+              name: '',
+              nameUrdu: '',
+              category: 'poultry_meat',
+              unit: 'kg',
+              currentStock: 20,
+              minAlertStock: 5,
+              costPerUnit: 500,
+              supplier: '',
+            });
+            setNewModalOpen(true);
+          }}
+          className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 font-black text-sm shadow-md active:scale-95 transition-all cursor-pointer"
+        >
+          <Plus className="h-4 w-4" />
+          {isEn ? 'Add Raw Material' : 'نیا را میٹریل شامل کریں'}
+        </button>
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="glass-card p-4 rounded-2xl border border-stone-800 bg-stone-900/60 flex items-center justify-between">
+          <div>
+            <span className="text-xs text-stone-400">{isEn ? 'Total Tracked Materials' : 'کل خام اشیاء'}</span>
+            <p className="text-2xl font-black text-stone-100 mt-1">{materials.length} {isEn ? 'Items' : 'آئٹمز'}</p>
+          </div>
+          <div className="p-3 rounded-xl bg-amber-500/10 text-amber-400">
+            <Package className="h-6 w-6" />
+          </div>
+        </div>
+
+        <div className="glass-card p-4 rounded-2xl border border-rose-500/30 bg-rose-500/5 flex items-center justify-between">
+          <div>
+            <span className="text-xs text-rose-300 font-bold">{isEn ? 'Low Stock Reorder Alerts' : 'کم اسٹاک کی الرٹ'}</span>
+            <p className="text-2xl font-black text-rose-400 mt-1">{lowStockItems.length} {isEn ? 'Critical' : 'فوری ری آرڈر'}</p>
+          </div>
+          <div className="p-3 rounded-xl bg-rose-500/20 text-rose-400">
+            <AlertTriangle className="h-6 w-6" />
+          </div>
+        </div>
+
+        <div className="glass-card p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 flex items-center justify-between">
+          <div>
+            <span className="text-xs text-emerald-300 font-bold">{isEn ? 'Total Raw Stock Valuation' : 'کل خام مال کی مالیاتی مالیت'}</span>
+            <p className="text-2xl font-black text-emerald-400 mt-1">{formatMoney(totalValuation, settings)}</p>
+          </div>
+          <div className="p-3 rounded-xl bg-emerald-500/20 text-emerald-400">
+            <DollarSign className="h-6 w-6" />
+          </div>
+        </div>
+      </div>
+
+      {/* Navigation Sub-Tabs */}
+      <div className="flex border-b border-stone-800 bg-stone-900/50 rounded-2xl p-1.5 gap-2">
+        <button
+          onClick={() => setActiveTab('stock')}
+          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            activeTab === 'stock'
+              ? 'bg-amber-500 text-stone-950 shadow-sm'
+              : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
+          }`}
+        >
+          <Boxes className="h-3.5 w-3.5" />
+          {isEn ? 'Raw Materials Live Stock' : 'را میٹریل لائیو اسٹاک لیجر'}
+        </button>
+
+        <button
+          onClick={() => setActiveTab('bom')}
+          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            activeTab === 'bom'
+              ? 'bg-amber-500 text-stone-950 shadow-sm'
+              : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
+          }`}
+        >
+          <Layers className="h-3.5 w-3.5" />
+          {isEn ? 'Menu Recipe BOM Formulas' : 'مینیو ڈش ریسیپی فارمولیشن'}
+        </button>
+
+        <button
+          onClick={() => setActiveTab('depletion')}
+          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            activeTab === 'depletion'
+              ? 'bg-amber-500 text-stone-950 shadow-sm'
+              : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
+          }`}
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          {isEn ? 'Auto-Depletion Engine Guide' : 'آٹو کٹوتی کا طریقہ کار'}
+        </button>
+      </div>
+
+      {/* Tab 1: Stock Ledger Table */}
+      {activeTab === 'stock' && (
+        <div className="space-y-4">
+          {/* Filters */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2 relative">
+              <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
+              <input
+                type="text"
+                placeholder={isEn ? 'Search raw material by name, Urdu name or supplier...' : 'خام مال کا نام، اردو یا سپلائر تلاش کریں...'}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full text-xs bg-stone-900 border border-stone-800 rounded-xl ps-9 pe-3 py-2.5 text-stone-200 focus:ring-2 focus:ring-amber-500 outline-none"
+              />
+            </div>
+
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="text-xs bg-stone-900 border border-stone-800 rounded-xl px-3 py-2.5 text-stone-200 focus:ring-2 focus:ring-amber-500 cursor-pointer outline-none"
+            >
+              <option value="all">{isEn ? 'All Categories' : 'تمام کیٹیگریز'}</option>
+              <option value="poultry_meat">{isEn ? 'Poultry & Meat' : 'گوشت و مرغی'}</option>
+              <option value="rice_grains">{isEn ? 'Rice & Grains' : 'چاول و اناج'}</option>
+              <option value="oil_ghee">{isEn ? 'Cooking Oil & Ghee' : 'تیل و گھی'}</option>
+              <option value="vegetables">{isEn ? 'Fresh Vegetables' : 'سبزی جات'}</option>
+              <option value="dairy">{isEn ? 'Dairy & Milk' : 'دودھ و دہی'}</option>
+              <option value="spices_dry">{isEn ? 'Spices & Masalay' : 'مصالحہ جات'}</option>
+              <option value="beverages_supplies">{isEn ? 'Drinks & Cans' : 'مشروبات'}</option>
+            </select>
+          </div>
+
+          {/* Table */}
+          <div className="bg-stone-900/80 rounded-2xl border border-stone-800 overflow-hidden shadow-lg w-full max-w-full">
+            <div className="overflow-x-auto w-full">
+              <table className="w-full text-start text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-stone-800 bg-stone-950/70 text-stone-400 font-bold">
+                    <th className="py-3 px-4 text-start">{isEn ? 'Raw Material' : 'خام مال'}</th>
+                    <th className="py-3 px-3 text-start">{isEn ? 'Category' : 'کیٹیگری'}</th>
+                    <th className="py-3 px-3 text-start">{isEn ? 'Stock Level' : 'موجودہ اسٹاک'}</th>
+                    <th className="py-3 px-3 text-start">{isEn ? 'Unit Cost' : 'فی یونٹ ریٹ'}</th>
+                    <th className="py-3 px-3 text-start">{isEn ? 'Total Value' : 'کل مالیت'}</th>
+                    <th className="py-3 px-3 text-start">{isEn ? 'Supplier' : 'سپلائر'}</th>
+                    <th className="py-3 px-4 text-end">{isEn ? 'Actions' : 'کارروائی'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-800/60">
+                  {filteredMaterials.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-stone-500">
+                        {isEn ? 'No raw material items match your search.' : 'کوئی را میٹریل ریکارڈ دستیاب نہیں ہے۔'}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredMaterials.map((item) => {
+                      const isLow = item.currentStock <= item.minAlertStock;
+                      return (
+                        <tr key={item.id} className="hover:bg-stone-800/30 transition-colors">
+                          <td className="py-3 px-4">
+                            <div className="font-bold text-stone-100 flex items-center gap-1.5">
+                              {item.name}
+                              {isLow && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-rose-500/20 text-rose-400 font-bold border border-rose-500/40">
+                                  {isEn ? 'LOW' : 'کم ہے'}
+                                </span>
+                              )}
+                            </div>
+                            <span className="block text-[11px] text-amber-400 font-urdu">{item.nameUrdu}</span>
+                          </td>
+                          <td className="py-3 px-3 text-stone-400 capitalize">
+                            {item.category.replace('_', ' ')}
+                          </td>
+                          <td className="py-3 px-3">
+                            <span className={`font-mono font-bold text-sm ${isLow ? 'text-rose-400' : 'text-emerald-400'}`}>
+                              {item.currentStock} {item.unit}
+                            </span>
+                            <span className="block text-[10px] text-stone-500">
+                              {isEn ? 'Alert under' : 'الرٹ حد'}: {item.minAlertStock} {item.unit}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 font-mono text-stone-300">
+                            {formatMoney(item.costPerUnit, settings)} / {item.unit}
+                          </td>
+                          <td className="py-3 px-3 font-mono font-bold text-amber-400">
+                            {formatMoney(Math.round(item.currentStock * item.costPerUnit), settings)}
+                          </td>
+                          <td className="py-3 px-3 text-stone-400 text-[11px]">
+                            {item.supplier || '—'}
+                          </td>
+                          <td className="py-3 px-4 text-end">
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                onClick={() => handleOpenRestock(item)}
+                                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-xs transition-colors cursor-pointer border border-amber-500/30"
+                              >
+                                <RefreshCw className="h-3.5 w-3.5" />
+                                {isEn ? 'Restock' : 'اسٹاک ڈالیں'}
+                              </button>
+                              <button
+                                onClick={() => handleDelete(item.id)}
+                                className="p-1.5 rounded-lg text-stone-500 hover:text-rose-400 hover:bg-stone-800 transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 2: Menu Recipe BOM Formulas */}
+      {activeTab === 'bom' && (
+        <div className="space-y-4">
+          <div className="p-4 rounded-2xl bg-stone-900 border border-stone-800 text-xs text-stone-300 flex items-center justify-between">
+            <span>
+              {isEn
+                ? 'These Bill of Materials (BOM) formulas dictate the exact quantity of raw materials deducted each time a dish is ordered.'
+                : 'ہر ڈش کے آرڈر پر کچن سے منہا ہونے والے خام مال کے فارمولے درج ذیل ہیں۔'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {menuItems.slice(0, 8).map((dish) => {
+              const boms = dish.recipeBOM || [
+                { rawMaterialId: 'raw_chicken', rawMaterialName: 'Chicken Broiler', qtyRequired: 0.5, unit: 'kg' },
+                { rawMaterialId: 'raw_oil', rawMaterialName: 'Cooking Oil', qtyRequired: 0.1, unit: 'liter' },
+                { rawMaterialId: 'raw_tomatoes', rawMaterialName: 'Fresh Tomatoes', qtyRequired: 0.2, unit: 'kg' },
+              ];
+
+              return (
+                <div key={dish.id} className="glass-card p-4 rounded-2xl border border-stone-800 bg-stone-900/60 space-y-3">
+                  <div className="flex items-center justify-between border-b border-stone-800 pb-2">
+                    <div>
+                      <h4 className="font-bold text-stone-100">{dish.name}</h4>
+                      <span className="text-xs text-amber-400 font-urdu">{dish.nameUrdu}</span>
+                    </div>
+                    <span className="font-mono font-bold text-sm text-emerald-400">
+                      {formatMoney(dish.price, settings)}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-bold text-stone-400">
+                      {isEn ? 'Ingredient Depletion Formula (Per Order):' : 'فی پلیٹ خام مال کھپت:'}
+                    </span>
+                    {boms.map((b, idx) => (
+                      <div key={idx} className="flex items-center justify-between text-xs py-1 px-2.5 rounded-lg bg-stone-950/50 border border-stone-800/60">
+                        <span className="text-stone-300 flex items-center gap-1.5">
+                          <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                          {b.rawMaterialName}
+                        </span>
+                        <span className="font-mono font-bold text-amber-400">
+                          {b.qtyRequired} {b.unit}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Tab 3: Auto-Depletion Simulator */}
+      {activeTab === 'depletion' && (
+        <div className="glass-card p-6 rounded-3xl border border-stone-800 bg-stone-900/70 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-400">
+              <Sparkles className="h-6 w-6" />
+            </div>
+            <div>
+              <h3 className="font-black text-stone-100 text-base">
+                {isEn ? 'Real-Time Inventory Auto-Depletion Flow' : 'ریئل ٹائم خودکار انوینٹری کٹوتی فلو'}
+              </h3>
+              <p className="text-xs text-stone-400">
+                {isEn
+                  ? 'Whenever a cashier, captain, or waiter creates a Dine-In or Takeaway order, the ERP engine calculates the BOM and immediately decrements raw stock.'
+                  : 'جب بھی کیشئر یا ویٹر آرڈر درج کرتا ہے، سافٹ ویئر بغیر کسی تاخیر کے خام مال کی کٹوتی فوری طور پر لاگو کرتا ہے۔'}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3">
+            <div className="p-3 rounded-xl bg-stone-950/80 border border-stone-800 text-xs">
+              <span className="font-bold text-amber-400 block mb-1">1. Order Placed at POS / Waiter App</span>
+              <p className="text-stone-400">Waiters select Chicken Shinwari Full (Qty: 2). Order is dispatched to KDS kitchen.</p>
+            </div>
+
+            <div className="p-3 rounded-xl bg-stone-950/80 border border-stone-800 text-xs">
+              <span className="font-bold text-amber-400 block mb-1">2. Recipe BOM Trigger</span>
+              <p className="text-stone-400">Engine scans BOM: 2 x 1.0kg Chicken = 2kg, 2 x 150ml Oil = 300ml, 2 x 300g Tomatoes = 600g.</p>
+            </div>
+
+            <div className="p-3 rounded-xl bg-stone-950/80 border border-stone-800 text-xs">
+              <span className="font-bold text-emerald-400 block mb-1">3. Live Balance Updated</span>
+              <p className="text-stone-400">Stock balances adjust in real-time. If stock dips below threshold, Red Alert triggers.</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Restock Modal */}
+      {restockModalOpen && selectedMaterial && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs">
+          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="p-5 border-b border-stone-800 bg-stone-950/60 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-stone-100 text-sm">
+                  {isEn ? 'Restock Material:' : 'نیا اسٹاک درج کریں:'} {selectedMaterial.name}
+                </h3>
+                <span className="text-xs text-amber-400 font-urdu">{selectedMaterial.nameUrdu}</span>
+              </div>
+              <button
+                onClick={() => setRestockModalOpen(false)}
+                className="p-1 rounded-lg text-stone-400 hover:text-stone-100 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveRestock} className="p-5 space-y-4 text-xs">
+              <div>
+                <label className="block text-stone-300 font-bold mb-1">
+                  {isEn ? 'Current Available Stock' : 'موجودہ اسٹاک'}:
+                </label>
+                <input
+                  type="text"
+                  disabled
+                  value={`${selectedMaterial.currentStock} ${selectedMaterial.unit}`}
+                  className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-stone-400 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-stone-300 font-bold mb-1">
+                  {isEn ? `Quantity to Add (${selectedMaterial.unit})` : `کتنی مقدار ڈالنی ہے (${selectedMaterial.unit})`} *
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  required
+                  value={restockQty}
+                  onChange={(e) => setRestockQty(Number(e.target.value))}
+                  className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 font-mono font-bold focus:ring-2 focus:ring-amber-500 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-stone-300 font-bold mb-1">
+                  {isEn ? `Unit Purchase Cost (${settings.currencySymbol || settings.defaultCurrency || 'Rs.'})` : `فی یونٹ نئی خریداری قیمت (${settings.currencySymbol || settings.defaultCurrency || 'روپے'})`}
+                </label>
+                <input
+                  type="number"
+                  required
+                  value={restockCost}
+                  onChange={(e) => setRestockCost(Number(e.target.value))}
+                  className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 font-mono font-bold focus:ring-2 focus:ring-amber-500 outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-stone-800">
+                <button
+                  type="button"
+                  onClick={() => setRestockModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-stone-700 text-stone-300 font-bold cursor-pointer"
+                >
+                  {isEn ? 'Cancel' : 'منسوخ'}
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 font-black cursor-pointer shadow-sm"
+                >
+                  {isEn ? 'Save Restock' : 'اسٹاک محفوظ کریں'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* New Material Modal */}
+      {newModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs">
+          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl">
+            <div className="p-5 border-b border-stone-800 bg-stone-950/60 flex items-center justify-between">
+              <h3 className="font-bold text-stone-100 text-sm">
+                {isEn ? 'Register New Raw Material' : 'نیا خام مال / انگریڈینٹ درج کریں'}
+              </h3>
+              <button
+                onClick={() => setNewModalOpen(false)}
+                className="p-1 rounded-lg text-stone-400 hover:text-stone-100 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveNewMaterial} className="p-5 space-y-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">
+                    {isEn ? 'English Name' : 'انگریزی نام'} *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Mutton Ribs"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 focus:ring-2 focus:ring-amber-500 outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1 font-urdu">
+                    {isEn ? 'Urdu Name' : 'اردو نام'}
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="مثلاً مٹن چانپ"
+                    value={formData.nameUrdu}
+                    onChange={(e) => setFormData({ ...formData, nameUrdu: e.target.value })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 font-urdu focus:ring-2 focus:ring-amber-500 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">
+                    {isEn ? 'Category' : 'کیٹیگری'}
+                  </label>
+                  <select
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value as RawMaterialCategory })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-200 outline-none"
+                  >
+                    <option value="poultry_meat">Poultry & Meat (گوشت)</option>
+                    <option value="rice_grains">Rice & Grains (چاول و اناج)</option>
+                    <option value="oil_ghee">Oil & Ghee (تیل و گھی)</option>
+                    <option value="vegetables">Vegetables (سبزی)</option>
+                    <option value="dairy">Dairy (دودھ و دہی)</option>
+                    <option value="spices_dry">Spices (مصالحہ)</option>
+                    <option value="beverages_supplies">Beverages (کولڈ ڈرنکس)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">
+                    {isEn ? 'Unit of Measurement' : 'پیمائش کا یونٹ'}
+                  </label>
+                  <select
+                    value={formData.unit}
+                    onChange={(e) => setFormData({ ...formData, unit: e.target.value as RawMaterial['unit'] })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-200 outline-none"
+                  >
+                    <option value="kg">Kilogram (kg)</option>
+                    <option value="g">Gram (g)</option>
+                    <option value="liter">Liter (L)</option>
+                    <option value="ml">Milliliter (ml)</option>
+                    <option value="piece">Piece (بوتل / دانہ)</option>
+                    <option value="packet">Packet (پیکٹ)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">
+                    {isEn ? 'Opening Stock' : 'ابتدائی اسٹاک'}
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={formData.currentStock}
+                    onChange={(e) => setFormData({ ...formData, currentStock: Number(e.target.value) })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 font-mono outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">
+                    {isEn ? 'Min Alert' : 'کم از کم الرٹ'}
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={formData.minAlertStock}
+                    onChange={(e) => setFormData({ ...formData, minAlertStock: Number(e.target.value) })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 font-mono outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">
+                    {isEn ? `Unit Cost (${settings.currencySymbol || settings.defaultCurrency || 'Rs.'})` : 'فی یونٹ لاگت'}
+                  </label>
+                  <input
+                    type="number"
+                    value={formData.costPerUnit}
+                    onChange={(e) => setFormData({ ...formData, costPerUnit: Number(e.target.value) })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 font-mono outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-stone-300 font-bold mb-1">
+                  {isEn ? 'Supplier / Dealer Name' : 'سپلائر یا وینڈر کا نام'}
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Al-Noor Traders"
+                  value={formData.supplier}
+                  onChange={(e) => setFormData({ ...formData, supplier: e.target.value })}
+                  className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-stone-800">
+                <button
+                  type="button"
+                  onClick={() => setNewModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-stone-700 text-stone-300 font-bold cursor-pointer"
+                >
+                  {isEn ? 'Cancel' : 'منسوخ'}
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 font-black cursor-pointer shadow-sm"
+                >
+                  {isEn ? 'Register Material' : 'محفوظ کریں'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

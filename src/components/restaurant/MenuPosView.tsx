@@ -1,0 +1,2722 @@
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { useLanguage } from '../../context/LanguageContext';
+import { 
+  MenuItem, 
+  MenuItemCategory, 
+  CartItem, 
+  OrderType, 
+  MenuItemVariant, 
+  MenuItemModifier, 
+  RestaurantOrder, 
+  KotTicket,
+  SpicyLevel,
+  PortionType,
+  MenuCategory
+} from '../../types';
+import { dataService } from '../../services/dataService';
+import { formatMoney } from '../../utils/money';
+import { createWhatsAppLink } from '../../utils/whatsapp';
+import { KotModal } from './KotModal';
+import { ReceiptModal } from './ReceiptModal';
+import { 
+  Search, 
+  UtensilsCrossed, 
+  Flame, 
+  Clock, 
+  Plus, 
+  Minus, 
+  Trash2, 
+  ChefHat, 
+  Receipt, 
+  Sparkles, 
+  Bike, 
+  ShoppingBag, 
+  Building2, 
+  User, 
+  Phone, 
+  MapPin, 
+  X, 
+  Check, 
+  Layers,
+  Barcode,
+  Scan,
+  Camera,
+  CheckCircle2,
+  Edit,
+  Upload,
+  UserCheck,
+  Percent,
+  Image as ImageIcon,
+  DollarSign,
+  Tag,
+  AlertTriangle,
+  Printer,
+  Bell,
+  Send,
+  FileText,
+  CheckCheck
+} from 'lucide-react';
+
+interface MenuPosViewProps {
+  selectedTableId?: string;
+  onOrderCompleted?: () => void;
+}
+
+export const MenuPosView: React.FC<MenuPosViewProps> = ({ 
+  selectedTableId,
+  onOrderCompleted 
+}) => {
+  const { isEn, t } = useLanguage();
+  const settings = dataService.getSettings();
+  const tables = dataService.getTables();
+  const hotelRooms = dataService.getHotelRooms().filter(r => r.status === 'occupied');
+  const employees = dataService.getEmployees().filter(e => e.isActive);
+
+  const [menuItems, setMenuItems] = useState<MenuItem[]>(() => dataService.getMenuItems());
+  const currentUser = dataService.getCurrentUser();
+  const initialWaiterId = (currentUser && (currentUser.role === 'waiter' || currentUser.role === 'captain'))
+    ? currentUser.employeeId
+    : (employees.find(e => e.role === 'waiter' || e.role === 'captain')?.employeeId || employees[0]?.employeeId || 'EMP-101');
+  const [selectedWaiterId, setSelectedWaiterId] = useState<string>(initialWaiterId);
+
+  useEffect(() => {
+    const handleUserSync = (e: any) => {
+      const u = e.detail || dataService.getCurrentUser();
+      if (u && (u.role === 'waiter' || u.role === 'captain')) {
+        setSelectedWaiterId(u.employeeId);
+      }
+    };
+    window.addEventListener('restaurant_user_changed', handleUserSync);
+    return () => window.removeEventListener('restaurant_user_changed', handleUserSync);
+  }, []);
+
+  // Search & Category
+  const [search, setSearch] = useState('');
+  const [activeCategory, setActiveCategory] = useState<MenuItemCategory | 'all'>('all');
+  const [categories, setCategories] = useState<MenuCategory[]>(() => dataService.getCategories());
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<MenuCategory | null>(null);
+  const [categoryFormData, setCategoryFormData] = useState<{ name: string; nameUrdu: string; icon: string }>({
+    name: '',
+    nameUrdu: '',
+    icon: '🍽️'
+  });
+  const [deleteConfirmDish, setDeleteConfirmDish] = useState<MenuItem | null>(null);
+  const [deleteConfirmCategory, setDeleteConfirmCategory] = useState<MenuCategory | null>(null);
+
+  // Barcode Scanner State
+  const [barcodeInput, setBarcodeInput] = useState('');
+  const [barcodeModalOpen, setBarcodeModalOpen] = useState(false);
+  const [scanToast, setScanToast] = useState<{ message: string; sub?: string } | null>(null);
+  const barcodeScanBuffer = useRef<string>('');
+  const lastKeyTime = useRef<number>(0);
+
+  // Order Details
+  const [orderType, setOrderType] = useState<OrderType>('dine_in');
+  const [currentTableId, setCurrentTableId] = useState<string>(selectedTableId || tables[0]?.id || '');
+  const [currentRoomNumber, setCurrentRoomNumber] = useState<string>(hotelRooms[0]?.roomNumber || '');
+  const [customerName, setCustomerName] = useState<string>('');
+  const [customerPhone, setCustomerPhone] = useState<string>('');
+  const [deliveryAddress, setDeliveryAddress] = useState<string>('');
+  const [deliveryLocationUrl, setDeliveryLocationUrl] = useState<string>('');
+  const [selectedRiderId, setSelectedRiderId] = useState<string>('');
+  const [isCapturingGps, setIsCapturingGps] = useState<boolean>(false);
+
+  // Cart State
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [discountAmount, setDiscountAmount] = useState<number>(0);
+
+  // Variant/Modifier Modal
+  const [selectedItemForModal, setSelectedItemForModal] = useState<MenuItem | null>(null);
+  const [activeVariant, setActiveVariant] = useState<MenuItemVariant | undefined>(undefined);
+  const [activeModifiers, setActiveModifiers] = useState<MenuItemModifier[]>([]);
+  const [specialNotesInput, setSpecialNotesInput] = useState<string>('');
+
+  // Add/Edit Dish Modal State
+  const [dishModalOpen, setDishModalOpen] = useState(false);
+  const [editingDish, setEditingDish] = useState<MenuItem | null>(null);
+  const [dishVariants, setDishVariants] = useState<MenuItemVariant[]>([]);
+  const [dishFormData, setDishFormData] = useState<Partial<MenuItem>>({
+    name: '',
+    nameUrdu: '',
+    category: 'karahi',
+    price: 1200,
+    costPrice: 700,
+    portionType: 'half_full',
+    halfPrice: 650,
+    fullPrice: 1200,
+    spicyLevel: 'medium',
+    prepTimeMins: 20,
+    calories: 550,
+    image: '',
+    description: '',
+    barcode: '',
+    isAvailable: true
+  });
+  const dishImageInputRef = useRef<HTMLInputElement>(null);
+
+  const [activeKot, setActiveKot] = useState<KotTicket | null>(null);
+  const [activeReceipt, setActiveReceipt] = useState<RestaurantOrder | null>(null);
+  const [orders, setOrders] = useState<RestaurantOrder[]>(() => dataService.getOrders());
+
+  // Active Dining Order for selected table (if occupied)
+  const activeTableOrder = useMemo(() => {
+    if (orderType !== 'dine_in' || !currentTableId) return null;
+    const t = tables.find(tbl => tbl.id === currentTableId);
+    if (!t || t.status !== 'occupied') return null;
+    if (t.currentOrderId) {
+      const match = orders.find(o => o.id === t.currentOrderId && o.status !== 'completed' && o.status !== 'cancelled');
+      if (match) return match;
+    }
+    return orders.find(o => o.tableId === currentTableId && o.status !== 'completed' && o.status !== 'cancelled') || null;
+  }, [currentTableId, orderType, tables, orders]);
+
+  const handlePrintActiveTableBill = () => {
+    if (activeTableOrder) {
+      setActiveReceipt(activeTableOrder);
+    }
+  };
+
+  const handleSettleActiveTable = (method: 'cash' | 'card' = 'cash') => {
+    if (!activeTableOrder) return;
+    dataService.settleOrder(activeTableOrder.id, method);
+    const updated = dataService.getOrders();
+    setOrders(updated);
+    setScanToast({
+      message: isEn ? `Table settled & freed!` : `ٹیبل کا بل موصول ہو گیا، ٹیبل اب خالی ہے!`,
+      sub: `Paid via ${method.toUpperCase()}`
+    });
+    setTimeout(() => setScanToast(null), 3000);
+    if (onOrderCompleted) onOrderCompleted();
+  };
+
+  const handleAddIncrementalKotToTable = () => {
+    if (!activeTableOrder || cart.length === 0) return;
+    activeTableOrder.items = [...activeTableOrder.items, ...cart];
+    activeTableOrder.subtotal += cartSubtotal;
+    activeTableOrder.taxAmount += taxAmount;
+    activeTableOrder.serviceCharges += serviceCharges;
+    activeTableOrder.totalAmount += grandTotal;
+
+    const kots = dataService.getKots();
+    const nextKotNumber = kots.length > 0 ? Math.max(...kots.map(k => k.kotNumber)) + 1 : 101;
+    const incrementalKot: KotTicket = {
+      id: `kot_${Date.now()}`,
+      kotNumber: nextKotNumber,
+      orderId: activeTableOrder.id,
+      orderType: activeTableOrder.orderType,
+      tableNumber: activeTableOrder.tableNumber,
+      waiterName: activeTableOrder.waiterName,
+      timestamp: new Date().toISOString(),
+      items: cart.map(item => ({
+        name: item.menuItem.name,
+        nameUrdu: item.menuItem.nameUrdu,
+        qty: item.qty,
+        portion: item.portionSelected,
+        variant: item.selectedVariant?.name,
+        notes: item.specialNotes
+      }))
+    };
+
+    dataService.saveKot(incrementalKot);
+    dataService.saveOrder(activeTableOrder);
+    setOrders(dataService.getOrders());
+    setActiveKot(incrementalKot);
+    setCart([]);
+    setScanToast({
+      message: isEn ? 'Additional KOT Sent to Kitchen!' : 'اضافی KOT کچن کو روانہ ہو گئی!',
+      sub: `KOT #${nextKotNumber}`
+    });
+    setTimeout(() => setScanToast(null), 3500);
+  };
+
+  // Current assigned waiter & commission preview
+  const currentWaiter = employees.find(e => e.employeeId === selectedWaiterId || e.id === selectedWaiterId) || employees[0];
+
+  // Audio Chime on Barcode Scan
+  const playBeep = () => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.setValueAtTime(1200, ctx.currentTime);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.12);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.12);
+    } catch {}
+  };
+
+  // Pending Waiter Orders Workflow (Waiter Mobile -> Admin Counter Review & Purchi -> Kitchen KDS)
+  const [pendingWaiterOrders, setPendingWaiterOrders] = useState<RestaurantOrder[]>(() => dataService.getPendingWaiterOrders());
+  const [waiterOrderModalOpen, setWaiterOrderModalOpen] = useState(false);
+
+  useEffect(() => {
+    const syncInterval = setInterval(() => {
+      const pending = dataService.getPendingWaiterOrders();
+      setPendingWaiterOrders(prev => {
+        if (pending.length > prev.length) {
+          playBeep();
+        }
+        return pending;
+      });
+    }, 3000);
+    return () => clearInterval(syncInterval);
+  }, []);
+
+  const handleApproveWaiterOrder = (orderId: string) => {
+    const res = dataService.approveWaiterOrder(orderId);
+    if (res?.kot) {
+      setActiveKot(res.kot);
+    }
+    const updated = dataService.getPendingWaiterOrders();
+    setPendingWaiterOrders(updated);
+    setScanToast({
+      message: isEn ? `KOT Purchi Generated for Order ${orderId}` : `آرڈر کی KOT پرچی تیار ہو کر کچن روانہ ہو گئی!`,
+      sub: `Dispatched to Kitchen KDS`
+    });
+    setTimeout(() => setScanToast(null), 3000);
+  };
+
+  const handleRejectWaiterOrder = (orderId: string) => {
+    dataService.updateOrderStatus(orderId, 'cancelled');
+    const updated = dataService.getPendingWaiterOrders();
+    setPendingWaiterOrders(updated);
+    setScanToast({
+      message: isEn ? `Order ${orderId} Rejected` : `آرڈر منسوخ کر دیا گیا`,
+      sub: `Cancelled`
+    });
+    setTimeout(() => setScanToast(null), 3000);
+  };
+
+  // Hardware Barcode Scanner Listener
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName) && !barcodeScanBuffer.current) {
+        return;
+      }
+
+      const now = Date.now();
+      const diff = now - lastKeyTime.current;
+      lastKeyTime.current = now;
+
+      if (diff > 80 && barcodeScanBuffer.current.length > 0) {
+        barcodeScanBuffer.current = '';
+      }
+
+      if (e.key === 'Enter') {
+        if (barcodeScanBuffer.current.trim().length >= 2) {
+          e.preventDefault();
+          handleProcessBarcode(barcodeScanBuffer.current.trim());
+          barcodeScanBuffer.current = '';
+        }
+      } else if (e.key.length === 1) {
+        barcodeScanBuffer.current += e.key;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [menuItems]);
+
+  const handleProcessBarcode = (code: string) => {
+    const cleanCode = code.trim().toLowerCase();
+    const matched = menuItems.find(
+      item => (item.barcode && item.barcode.toLowerCase() === cleanCode) || item.id.toLowerCase() === cleanCode
+    );
+
+    if (matched) {
+      playBeep();
+      addToCartDirect(matched);
+      setScanToast({
+        message: isEn ? `Scanned: ${matched.name}` : `بارکوڈ اسکین: ${matched.nameUrdu}`,
+        sub: formatMoney(matched.price, settings)
+      });
+      setTimeout(() => setScanToast(null), 3000);
+      setBarcodeInput('');
+      setBarcodeModalOpen(false);
+    } else {
+      setScanToast({
+        message: isEn ? `No dish found for barcode: "${code}"` : `اس بارکوڈ کا کھانا نہیں ملا: "${code}"`,
+        sub: isEn ? 'Please check menu or enter manually' : 'براہ کرم کوڈ چیک کریں'
+      });
+      setTimeout(() => setScanToast(null), 3500);
+    }
+  };
+
+  const CATEGORY_ICON_EMOJI: Record<string, string> = {
+    Flame: '🔥',
+    Utensils: '🍲',
+    Sandwich: '🍔',
+    Coffee: '🥤',
+    Bowl: '🥢',
+    IceCream: '🍨',
+    Sparkles: '✨',
+  };
+
+  const categoryTabs = useMemo(() => {
+    const list: { id: MenuItemCategory | 'all'; label: string; labelUrdu: string; icon?: string }[] = [
+      { id: 'all', label: 'All Items', labelUrdu: 'تمام کھانے', icon: '🍽️' }
+    ];
+    categories.forEach(c => {
+      const rawIcon = c.icon || '🍽️';
+      const resolvedIcon = CATEGORY_ICON_EMOJI[rawIcon] || rawIcon;
+      list.push({
+        id: c.id,
+        label: c.name,
+        labelUrdu: c.nameUrdu,
+        icon: resolvedIcon
+      });
+    });
+    return list;
+  }, [categories]);
+
+  const handleOpenCategoryManager = () => {
+    setEditingCategory(null);
+    setCategoryFormData({ name: '', nameUrdu: '', icon: '🍽️' });
+    setCategoryModalOpen(true);
+  };
+
+  const handleEditCategory = (cat: MenuCategory) => {
+    setEditingCategory(cat);
+    setCategoryFormData({
+      name: cat.name,
+      nameUrdu: cat.nameUrdu,
+      icon: cat.icon || '🍽️'
+    });
+  };
+
+  const handleSaveCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!categoryFormData.name.trim()) return;
+
+    const catId = editingCategory 
+      ? editingCategory.id 
+      : categoryFormData.name.trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
+
+    const catToSave: MenuCategory = {
+      id: catId,
+      name: categoryFormData.name.trim(),
+      nameUrdu: categoryFormData.nameUrdu.trim() || categoryFormData.name.trim(),
+      icon: categoryFormData.icon || '🍽️'
+    };
+
+    dataService.saveCategory(catToSave);
+    const updated = dataService.getCategories();
+    setCategories(updated);
+    setEditingCategory(null);
+    setCategoryFormData({ name: '', nameUrdu: '', icon: '🍽️' });
+    setScanToast({
+      message: isEn ? `Category "${catToSave.name}" saved!` : `کیٹیگری "${catToSave.nameUrdu}" محفوظ ہوگئی!`
+    });
+  };
+
+  const handleDeleteCategory = (cat: MenuCategory) => {
+    setDeleteConfirmCategory(cat);
+  };
+
+  const handleConfirmDeleteCategory = () => {
+    if (!deleteConfirmCategory) return;
+    dataService.deleteCategory(deleteConfirmCategory.id);
+    const updated = dataService.getCategories();
+    setCategories(updated);
+    if (activeCategory === deleteConfirmCategory.id) {
+      setActiveCategory('all');
+    }
+    setDeleteConfirmCategory(null);
+    setScanToast({
+      message: isEn ? `Category removed` : `کیٹیگری حذف کر دی گئی`
+    });
+  };
+
+  const handleDeleteDish = (dish: MenuItem) => {
+    setDeleteConfirmDish(dish);
+  };
+
+  const handleConfirmDeleteDish = () => {
+    if (!deleteConfirmDish) return;
+    dataService.deleteMenuItem(deleteConfirmDish.id);
+    setMenuItems(dataService.getMenuItems());
+    setDeleteConfirmDish(null);
+    setScanToast({
+      message: isEn ? `Dish "${deleteConfirmDish.name}" deleted` : `ڈش "${deleteConfirmDish.nameUrdu}" حذف کر دی گئی`
+    });
+  };
+
+  const filteredItems = useMemo(() => {
+    return menuItems.filter(item => {
+      const matchCategory = activeCategory === 'all' || item.category === activeCategory;
+      const q = search.toLowerCase().trim();
+      const matchSearch = !q || 
+        item.name.toLowerCase().includes(q) || 
+        item.nameUrdu.includes(q) ||
+        (item.barcode && item.barcode.toLowerCase().includes(q));
+      return matchCategory && matchSearch;
+    });
+  }, [menuItems, activeCategory, search]);
+
+  const handleOpenItem = (item: MenuItem) => {
+    if ((item.variants && item.variants.length > 0) || (item.modifiers && item.modifiers.length > 0)) {
+      setSelectedItemForModal(item);
+      setActiveVariant(item.variants ? item.variants[0] : undefined);
+      setActiveModifiers([]);
+      setSpecialNotesInput('');
+    } else {
+      addToCartDirect(item);
+    }
+  };
+
+  const addToCartDirect = (item: MenuItem) => {
+    setCart(prev => {
+      const existing = prev.find(c => c.menuItem.id === item.id && !c.selectedVariant && c.selectedModifiers.length === 0 && !c.portionSelected);
+      if (existing) {
+        return prev.map(c => c === existing ? { ...c, qty: c.qty + 1 } : c);
+      }
+      return [...prev, {
+        id: `cart_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        menuItem: item,
+        qty: 1,
+        selectedModifiers: []
+      }];
+    });
+  };
+
+  const handleAddPortionToCart = (item: MenuItem, portion: 'half' | 'full') => {
+    const unitPrice = portion === 'half' ? (item.halfPrice || Math.round(item.price * 0.55)) : (item.fullPrice || item.price);
+    setCart(prev => {
+      const existing = prev.find(c => c.menuItem.id === item.id && c.portionSelected === portion);
+      if (existing) {
+        return prev.map(c => c === existing ? { ...c, qty: c.qty + 1 } : c);
+      }
+      return [...prev, {
+        id: `cart_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        menuItem: { ...item, price: unitPrice },
+        qty: 1,
+        portionSelected: portion,
+        selectedModifiers: []
+      }];
+    });
+    playBeep();
+    setScanToast({
+      message: `${isEn ? item.name : item.nameUrdu} (${portion.toUpperCase()}) Added!`,
+      sub: formatMoney(unitPrice, settings)
+    });
+    setTimeout(() => setScanToast(null), 1800);
+  };
+
+  const handleAddSpecificVariantDirect = (item: MenuItem, variant: MenuItemVariant) => {
+    setCart(prev => {
+      const existing = prev.find(c => c.menuItem.id === item.id && c.selectedVariant?.id === variant.id && c.selectedModifiers.length === 0 && !c.specialNotes);
+      if (existing) {
+        return prev.map(c => c === existing ? { ...c, qty: c.qty + 1 } : c);
+      }
+      return [...prev, {
+        id: `cart_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        menuItem: item,
+        qty: 1,
+        selectedVariant: variant,
+        selectedModifiers: []
+      }];
+    });
+
+    playBeep();
+    setScanToast({
+      message: `${isEn ? variant.name : (variant.nameUrdu || variant.name)} Added!`,
+      sub: formatMoney(variant.price, settings)
+    });
+    setTimeout(() => setScanToast(null), 1800);
+  };
+
+  const handleConfirmCustomItem = () => {
+    if (!selectedItemForModal) return;
+
+    const chosenVariant = activeVariant || (selectedItemForModal.variants && selectedItemForModal.variants[0]);
+
+    setCart(prev => [
+      ...prev,
+      {
+        id: `cart_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        menuItem: selectedItemForModal,
+        qty: 1,
+        selectedVariant: chosenVariant,
+        selectedModifiers: activeModifiers,
+        specialNotes: specialNotesInput.trim() || undefined
+      }
+    ]);
+
+    playBeep();
+    setScanToast({
+      message: `${isEn ? selectedItemForModal.name : selectedItemForModal.nameUrdu} Added!`,
+      sub: chosenVariant ? `Type: ${chosenVariant.name} (${formatMoney(chosenVariant.price, settings)})` : formatMoney(selectedItemForModal.price, settings)
+    });
+    setTimeout(() => setScanToast(null), 1800);
+
+    setSelectedItemForModal(null);
+  };
+
+  const updateCartQty = (cartId: string, delta: number) => {
+    setCart(prev => prev.map(item => {
+      if (item.id === cartId) {
+        const newQty = item.qty + delta;
+        return newQty > 0 ? { ...item, qty: newQty } : null;
+      }
+      return item;
+    }).filter(Boolean) as CartItem[]);
+  };
+
+  const removeCartItem = (cartId: string) => {
+    setCart(prev => prev.filter(item => item.id !== cartId));
+  };
+
+  // Financial Calculations
+  const cartSubtotal = useMemo(() => {
+    return cart.reduce((sum, item) => {
+      const unitPrice = item.selectedVariant ? item.selectedVariant.price : item.menuItem.price;
+      const modifiersSum = item.selectedModifiers.reduce((s, m) => s + m.price, 0);
+      return sum + (unitPrice + modifiersSum) * item.qty;
+    }, 0);
+  }, [cart]);
+
+  const taxAmount = Math.round((cartSubtotal * settings.gstRate) / 100);
+  const serviceCharges = orderType === 'dine_in' ? Math.round((cartSubtotal * settings.serviceChargeRate) / 100) : 0;
+  const deliveryFee = orderType === 'delivery' ? settings.deliveryFeeDefault : 0;
+  const grandTotal = Math.max(0, cartSubtotal - discountAmount + taxAmount + serviceCharges + deliveryFee);
+
+  // Staff Commission on Cart
+  const estimatedCommission = currentWaiter ? Math.round((cartSubtotal * (currentWaiter.commissionRate || 0)) / 100) : 0;
+
+  const selectedTable = tables.find(t => t.id === currentTableId);
+
+  // Dish Management (Add / Edit) with Variants
+  const handleAddVariantRow = () => {
+    setDishVariants(prev => [
+      ...prev,
+      {
+        id: `v_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: '',
+        nameUrdu: '',
+        price: Number(dishFormData.price) || 450,
+        description: ''
+      }
+    ]);
+  };
+
+  const handleUpdateVariantRow = (index: number, field: keyof MenuItemVariant, value: string | number) => {
+    setDishVariants(prev => {
+      const updated = [...prev];
+      updated[index] = { ...updated[index], [field]: value };
+      return updated;
+    });
+  };
+
+  const handleRemoveVariantRow = (index: number) => {
+    setDishVariants(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleOpenAddDish = () => {
+    setEditingDish(null);
+    setDishFormData({
+      name: '',
+      nameUrdu: '',
+      category: activeCategory !== 'all' ? activeCategory : 'fastfood',
+      price: 450,
+      costPrice: 240,
+      portionType: 'custom_variants',
+      halfPrice: undefined,
+      fullPrice: 450,
+      spicyLevel: 'medium',
+      prepTimeMins: 15,
+      calories: 550,
+      image: '',
+      description: '',
+      barcode: `${Math.floor(1000 + Math.random() * 9000)}`,
+      isAvailable: true
+    });
+    setDishVariants([
+      { id: `v_1`, name: 'Special Type 1', nameUrdu: 'اسپیشل ورائٹی 1', price: 450, description: '' },
+      { id: `v_2`, name: 'Special Type 2', nameUrdu: 'اسپیشل ورائٹی 2', price: 550, description: '' }
+    ]);
+    setDishModalOpen(true);
+  };
+
+  const handleOpenEditDish = (dish: MenuItem) => {
+    setEditingDish(dish);
+    setDishFormData(dish);
+    setDishVariants(dish.variants ? [...dish.variants] : []);
+    setDishModalOpen(true);
+  };
+
+  const handleDishImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      setDishFormData(prev => ({ ...prev, image: ev.target?.result as string }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveDish = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dishFormData.name) return;
+
+    const cleanVariants = dishVariants
+      .filter(v => v.name && v.name.trim().length > 0)
+      .map(v => ({
+        id: v.id || `v_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: v.name.trim(),
+        nameUrdu: v.nameUrdu?.trim() || undefined,
+        price: Number(v.price) || 0,
+        description: v.description?.trim() || undefined
+      }));
+
+    const finalPortionType = cleanVariants.length > 0
+      ? 'custom_variants'
+      : (dishFormData.portionType || 'half_full');
+
+    const basePrice = cleanVariants.length > 0
+      ? Math.min(...cleanVariants.map(v => v.price))
+      : (Number(dishFormData.fullPrice) || Number(dishFormData.price) || 1000);
+
+    const dishToSave: MenuItem = {
+      id: editingDish ? editingDish.id : `m_${Date.now()}`,
+      name: dishFormData.name!,
+      nameUrdu: dishFormData.nameUrdu || dishFormData.name!,
+      category: (dishFormData.category as MenuItemCategory) || 'fastfood',
+      price: basePrice,
+      costPrice: Number(dishFormData.costPrice) || Math.round(basePrice * 0.5),
+      isAvailable: dishFormData.isAvailable ?? true,
+      portionType: finalPortionType,
+      halfPrice: dishFormData.halfPrice ? Number(dishFormData.halfPrice) : undefined,
+      fullPrice: dishFormData.fullPrice ? Number(dishFormData.fullPrice) : basePrice,
+      spicyLevel: dishFormData.spicyLevel || 'medium',
+      prepTimeMins: Number(dishFormData.prepTimeMins) || 15,
+      calories: Number(dishFormData.calories) || undefined,
+      image: dishFormData.image || 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=500&auto=format&fit=crop&q=80',
+      description: dishFormData.description || '',
+      barcode: dishFormData.barcode || `${Math.floor(1000 + Math.random() * 9000)}`,
+      variants: cleanVariants.length > 0 ? cleanVariants : undefined,
+      modifiers: editingDish?.modifiers
+    };
+
+    dataService.saveMenuItem(dishToSave);
+    setMenuItems(dataService.getMenuItems());
+    setDishModalOpen(false);
+  };
+
+  const PRESET_FOOD_IMAGES = [
+    { label: 'Karahi', url: 'https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?w=500&auto=format&fit=crop&q=80' },
+    { label: 'Mutton', url: 'https://images.unsplash.com/photo-1544025162-d76694265947?w=500&auto=format&fit=crop&q=80' },
+    { label: 'Tikka BBQ', url: 'https://images.unsplash.com/photo-1599488615731-7e5c2823ff28?w=500&auto=format&fit=crop&q=80' },
+    { label: 'Kabab', url: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=500&auto=format&fit=crop&q=80' },
+    { label: 'Burger', url: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=500&auto=format&fit=crop&q=80' },
+    { label: 'Shake', url: 'https://images.unsplash.com/photo-1572490122747-3968b75cc699?w=500&auto=format&fit=crop&q=80' },
+    { label: 'Pizza', url: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=500&auto=format&fit=crop&q=80' },
+    { label: 'Fries', url: 'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=500&auto=format&fit=crop&q=80' },
+    { label: 'Chinese', url: 'https://images.unsplash.com/photo-1512058564366-18510be2db19?w=500&auto=format&fit=crop&q=80' },
+    { label: 'Tea / Chai', url: 'https://images.unsplash.com/photo-1544787219-7f47ccb76574?w=500&auto=format&fit=crop&q=80' },
+  ];
+
+  // Live GPS Google Maps Location Capture
+  const handleGetLiveLocation = () => {
+    if (!navigator.geolocation) {
+      alert(isEn ? 'Geolocation is not supported by your browser.' : 'آپ کا براؤزر جیو لوکیشن سپورٹ نہیں کرتا۔');
+      return;
+    }
+    setIsCapturingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setIsCapturingGps(false);
+        const { latitude, longitude } = pos.coords;
+        const mapUrl = `https://maps.google.com/?q=${latitude},${longitude}`;
+        setDeliveryLocationUrl(mapUrl);
+        setScanToast({
+          message: isEn ? 'Live Location Captured!' : 'لائیو لوکیشن پن محفوظ ہو گئی!',
+          sub: `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
+        });
+        setTimeout(() => setScanToast(null), 2500);
+      },
+      (err) => {
+        setIsCapturingGps(false);
+        alert(isEn ? `Failed to get GPS location: ${err.message}` : `لوکیشن حاصل کرنے میں مسئلہ: ${err.message}`);
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  // WhatsApp Dispatch Share
+  const handleSendWhatsAppDispatch = () => {
+    const targetPhone = customerPhone || employees.find(e => e.employeeId === selectedRiderId || e.id === selectedRiderId)?.phone;
+    if (!targetPhone) {
+      alert(isEn ? 'Please enter customer phone or select a rider with phone.' : 'کسٹمر کا فون نمبر درج کریں یا منتخب رائڈر کا نمبر دیکھیں۔');
+      return;
+    }
+    const rider = employees.find(e => e.employeeId === selectedRiderId || e.id === selectedRiderId);
+    let msg = `*${settings.businessName} - Home Delivery Dispatch*\n`;
+    if (customerName) msg += `👤 Customer: ${customerName}\n`;
+    if (customerPhone) msg += `📞 Phone: ${customerPhone}\n`;
+    if (deliveryAddress) msg += `🏠 Address: ${deliveryAddress}\n`;
+    if (deliveryLocationUrl) msg += `📍 Google Maps Pin: ${deliveryLocationUrl}\n`;
+    if (rider) msg += `🚴 Rider Assigned: ${rider.name} (${rider.phone || rider.employeeId})\n`;
+    msg += `🍽️ Items: ${cart.map(c => `${c.qty}x ${isEn ? c.menuItem.name : c.menuItem.nameUrdu}`).join(', ') || 'Order'}\n`;
+    msg += `💵 Total Amount: ${formatMoney(grandTotal, settings)}\n`;
+    msg += `Status: Dispatched 🚀`;
+
+    const link = createWhatsAppLink(targetPhone, msg);
+    if (link) {
+      window.open(link, '_blank');
+    }
+  };
+
+  // KOT Generation Handler
+  const handleGenerateKot = () => {
+    if (cart.length === 0) return;
+
+    const orderNumber = `ORD-${Date.now().toString().slice(-4)}`;
+    const assignedRider = employees.find(e => e.employeeId === selectedRiderId || e.id === selectedRiderId);
+
+    const { order, kot } = dataService.createOrder({
+      orderNumber,
+      orderType,
+      tableId: orderType === 'dine_in' ? currentTableId : undefined,
+      tableNumber: orderType === 'dine_in' ? selectedTable?.tableNumber : undefined,
+      roomNumber: orderType === 'room_service' ? currentRoomNumber : undefined,
+      customerName: customerName || undefined,
+      customerPhone: customerPhone || undefined,
+      deliveryAddress: orderType === 'delivery' ? deliveryAddress : undefined,
+      deliveryLocationUrl: orderType === 'delivery' ? deliveryLocationUrl : undefined,
+      riderId: orderType === 'delivery' ? selectedRiderId : undefined,
+      riderName: orderType === 'delivery' ? assignedRider?.name : undefined,
+      waiterId: currentWaiter?.employeeId,
+      waiterName: currentWaiter ? `${currentWaiter.name} (${currentWaiter.employeeId})` : undefined,
+      waiterCommission: estimatedCommission,
+      items: cart,
+      subtotal: cartSubtotal,
+      discount: discountAmount,
+      taxAmount,
+      serviceCharges,
+      deliveryFee,
+      totalAmount: grandTotal,
+      paymentStatus: 'pending',
+      status: 'kot_printed'
+    });
+
+    setActiveKot(kot);
+  };
+
+  // Settle Bill Handler
+  const handleSettleBill = (method: 'cash' | 'card' | 'room_folio') => {
+    if (cart.length === 0) return;
+
+    const orderNumber = `ORD-${Date.now().toString().slice(-4)}`;
+    const isRoomCharged = method === 'room_folio' && orderType === 'room_service';
+    const assignedRider = employees.find(e => e.employeeId === selectedRiderId || e.id === selectedRiderId);
+
+    const { order } = dataService.createOrder({
+      orderNumber,
+      orderType,
+      tableId: orderType === 'dine_in' ? currentTableId : undefined,
+      tableNumber: orderType === 'dine_in' ? selectedTable?.tableNumber : undefined,
+      roomNumber: orderType === 'room_service' ? currentRoomNumber : undefined,
+      customerName: customerName || (isRoomCharged ? `Room ${currentRoomNumber} Guest` : (orderType === 'delivery' ? 'Home Delivery Customer' : 'Walk-in Guest')),
+      customerPhone: customerPhone || undefined,
+      deliveryAddress: orderType === 'delivery' ? deliveryAddress : undefined,
+      deliveryLocationUrl: orderType === 'delivery' ? deliveryLocationUrl : undefined,
+      riderId: orderType === 'delivery' ? selectedRiderId : undefined,
+      riderName: orderType === 'delivery' ? assignedRider?.name : undefined,
+      waiterId: currentWaiter?.employeeId,
+      waiterName: currentWaiter ? `${currentWaiter.name} (${currentWaiter.employeeId})` : undefined,
+      waiterCommission: estimatedCommission,
+      items: cart,
+      subtotal: cartSubtotal,
+      discount: discountAmount,
+      taxAmount,
+      serviceCharges,
+      deliveryFee,
+      totalAmount: grandTotal,
+      paymentMethod: method === 'room_folio' ? 'room_folio' : method,
+      paymentStatus: isRoomCharged ? 'charged_to_room' : 'paid',
+      status: 'completed'
+    });
+
+    dataService.settleOrder(order.id, method === 'room_folio' ? 'room_folio' : method);
+
+    setActiveReceipt(order);
+    setCart([]);
+    setDiscountAmount(0);
+    setDeliveryAddress('');
+    setDeliveryLocationUrl('');
+    setSelectedRiderId('');
+    setCustomerName('');
+    setCustomerPhone('');
+
+    if (onOrderCompleted) {
+      onOrderCompleted();
+    }
+  };
+
+  return (
+    <div className="space-y-4 w-full">
+      {/* Scan Toast Banner */}
+      {scanToast && (
+        <div className="p-3.5 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center justify-between gap-2 shadow-lg animate-in fade-in">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-amber-400" />
+            <span>{scanToast.message}</span>
+            {scanToast.sub && <span className="font-mono text-amber-200">({scanToast.sub})</span>}
+          </div>
+          <button onClick={() => setScanToast(null)} className="text-amber-400 hover:text-white">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Alert Banner for Incoming Waiter Orders */}
+      {pendingWaiterOrders.length > 0 && (
+        <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-amber-500/20 border border-amber-500/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xl animate-in fade-in">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/40 shrink-0">
+              <Bell className="h-5 w-5 animate-bounce" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h4 className="text-sm font-black text-white">
+                  {t('Incoming Waiter Orders Awaiting Review & KOT Purchi', 'ویٹرز کے نئے آرڈرز - کاؤنٹر پرچی و کچن روانگی کا انتظار', 'طلبات الويتر بانتظار الكاشير والپرچی')}
+                </h4>
+                <span className="px-2.5 py-0.5 rounded-full bg-rose-500 text-white text-[11px] font-mono font-black animate-pulse">
+                  {pendingWaiterOrders.length} {t('New Orders', 'نئے آرڈرز', 'جديد')}
+                </span>
+              </div>
+              <p className="text-xs text-stone-300 mt-0.5">
+                {t(
+                  'Waiters sent table orders from mobile app. Review, print KOT purchi slip, and dispatch to Cook.',
+                  'ویٹرز نے موبائل سے آرڈرز بھیجے ہیں۔ تصدیق کر کے پرچی نکالیں اور کچن کو روانہ کریں۔',
+                  'قام الويتر بإرسال الطلبات من الجوال، يرجى المراجعة وطباعة الپرچی وإرسالها للمطبخ.'
+                )}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setWaiterOrderModalOpen(true)}
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-xs cursor-pointer shadow-lg shadow-amber-500/25 transition-all active:scale-95 shrink-0 flex items-center gap-2"
+          >
+            <Printer className="h-4 w-4" />
+            <span>{t('Review Orders & Print KOT Purchi', 'آرڈرز دیکھیں و پرچی نکالیں', 'مراجعة الطلبات وطباعة الپرچی')}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Top Controls: Search, Barcode, Staff Selector & Order Mode */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-3.5 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-amber-500/30 shadow-sm">
+        {/* Order Mode Toggle Pills */}
+        <div className="flex items-center flex-wrap gap-1.5 p-1 rounded-xl bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-inner">
+          {/* Waiter Orders Review Pill Button */}
+          <button
+            type="button"
+            onClick={() => setWaiterOrderModalOpen(true)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+              pendingWaiterOrders.length > 0
+                ? 'bg-rose-500/20 text-rose-600 dark:text-rose-300 border border-rose-500/50 animate-pulse'
+                : 'text-stone-600 dark:text-stone-400 hover:text-stone-950 dark:hover:text-white'
+            }`}
+            title={t('View and approve waiter orders', 'ویٹر آرڈرز دیکھیں', 'طلبات الويتر')}
+          >
+            <Bell className={`h-3.5 w-3.5 ${pendingWaiterOrders.length > 0 ? 'animate-bounce text-amber-500' : ''}`} />
+            <span>{t('Waiter Orders', 'ویٹر آرڈرز', 'طلبات الويتر')}</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
+              pendingWaiterOrders.length > 0 ? 'bg-amber-500 text-stone-950' : 'bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-400'
+            }`}>
+              {pendingWaiterOrders.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setOrderType('dine_in')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+              orderType === 'dine_in'
+                ? 'bg-amber-500 text-stone-950 font-black shadow-sm'
+                : 'text-stone-600 dark:text-stone-400 hover:text-stone-950 dark:hover:text-white hover:bg-white dark:hover:bg-stone-800'
+            }`}
+          >
+            <UtensilsCrossed className="h-3.5 w-3.5" />
+            <span>{t('Dine-In', 'ڈائن ان')}</span>
+          </button>
+
+          <button
+            onClick={() => setOrderType('takeaway')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+              orderType === 'takeaway'
+                ? 'bg-amber-500 text-stone-950 font-black shadow-sm'
+                : 'text-stone-600 dark:text-stone-400 hover:text-stone-950 dark:hover:text-white hover:bg-white dark:hover:bg-stone-800'
+            }`}
+          >
+            <ShoppingBag className="h-3.5 w-3.5" />
+            <span>{t('Takeaway', 'ٹیک اوے')}</span>
+          </button>
+
+          <button
+            onClick={() => setOrderType('delivery')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+              orderType === 'delivery'
+                ? 'bg-amber-500 text-stone-950 font-black shadow-sm'
+                : 'text-stone-600 dark:text-stone-400 hover:text-stone-950 dark:hover:text-white hover:bg-white dark:hover:bg-stone-800'
+            }`}
+          >
+            <Bike className="h-3.5 w-3.5" />
+            <span>{t('Delivery', 'ہوم ڈلیوری')}</span>
+          </button>
+
+          {settings.activeMode === 'hotel_and_restaurant' && (
+            <button
+              onClick={() => setOrderType('room_service')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+                orderType === 'room_service'
+                  ? 'bg-amber-500 text-stone-950 font-black shadow-sm'
+                  : 'text-stone-600 dark:text-stone-400 hover:text-stone-950 dark:hover:text-white hover:bg-white dark:hover:bg-stone-800'
+              }`}
+            >
+              <Building2 className="h-3.5 w-3.5" />
+              <span>{t('Room Service', 'روم سروس')}</span>
+            </button>
+          )}
+        </div>
+
+        {/* Dynamic Context Selector based on Order Mode & Assigned Staff */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Staff / Waiter Selector */}
+          {currentUser && (currentUser.role === 'waiter' || currentUser.role === 'captain') ? (
+            <div className="flex items-center gap-2 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-500/40 rounded-xl px-3 py-1.5 shadow-xs">
+              <UserCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <div className="leading-tight">
+                <span className="text-xs text-emerald-900 dark:text-white font-black">{currentUser.name}</span>
+                <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-mono ms-1.5 font-bold">({currentUser.employeeId}) • {currentUser.commissionRate}% {t('Comm.', 'کمیشن')}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl px-2.5 py-1">
+              <UserCheck className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
+              <span className="text-[11px] text-stone-600 dark:text-stone-400 font-bold">{t('Staff / ID:', 'ویٹر:')}</span>
+              <select
+                value={selectedWaiterId}
+                onChange={(e) => setSelectedWaiterId(e.target.value)}
+                className="bg-transparent text-xs font-bold text-stone-800 dark:text-cyan-300 focus:outline-none cursor-pointer"
+              >
+                {employees.map(emp => (
+                  <option key={emp.id} value={emp.employeeId} className="bg-white dark:bg-stone-900 text-stone-900 dark:text-white">
+                    {emp.name} ({emp.employeeId}) • {emp.commissionRate || 0}%
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {orderType === 'dine_in' && (
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-stone-600 dark:text-stone-400 font-bold">{t('Table:', 'ٹیبل:')}</span>
+              <select
+                value={currentTableId}
+                onChange={(e) => setCurrentTableId(e.target.value)}
+                className="bg-white dark:bg-stone-900 border border-amber-400 dark:border-amber-500/40 rounded-xl px-2.5 py-1.5 text-xs font-bold text-amber-900 dark:text-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer shadow-xs"
+              >
+                {tables.map(t => (
+                  <option key={t.id} value={t.id} className="bg-white dark:bg-stone-900 text-stone-900 dark:text-white">
+                    {t.tableNumber} ({t.capacity} {isEn ? 'Persons' : 'افراد'}) - {isEn ? t.status.toUpperCase() : (t.status === 'vacant' ? 'خالی' : 'کھانا جاری')}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {orderType === 'room_service' && (
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-stone-600 dark:text-stone-400 font-bold">{t("Guest's Room:", 'مہمان کا کمرہ:')}</span>
+              <select
+                value={currentRoomNumber}
+                onChange={(e) => setCurrentRoomNumber(e.target.value)}
+                className="bg-white dark:bg-stone-900 border border-cyan-400 dark:border-cyan-500/40 rounded-xl px-2.5 py-1.5 text-xs font-bold text-cyan-900 dark:text-cyan-400 focus:outline-none cursor-pointer shadow-xs"
+              >
+                {hotelRooms.length > 0 ? (
+                  hotelRooms.map(r => (
+                    <option key={r.id} value={r.roomNumber} className="bg-white dark:bg-stone-900 text-stone-900 dark:text-white">
+                      {isEn ? `Room ${r.roomNumber}` : `کمرہ نمبر ${r.roomNumber}`} ({r.type.toUpperCase()})
+                    </option>
+                  ))
+                ) : (
+                  <option value="">{t('No Occupied Rooms', 'کوئی کمرہ مقیم نہیں')}</option>
+                )}
+              </select>
+            </div>
+          )}
+
+          {orderType === 'delivery' && (
+            <div className="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-500/10 border border-purple-300 dark:border-purple-500/40 rounded-xl px-2.5 py-1 text-purple-800 dark:text-purple-300 text-xs font-bold">
+              <Bike className="h-3.5 w-3.5" />
+              <span>{t('Home Delivery Mode', 'ہوم ڈلیوری موڈ')}</span>
+            </div>
+          )}
+
+          {/* Barcode Quick Scan Button */}
+          <button
+            onClick={() => setBarcodeModalOpen(true)}
+            className="px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-100 dark:hover:bg-amber-500/20 border border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-400 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+            title={t('Scan Barcode', 'بارکوڈ اسکین کریں')}
+          >
+            <Barcode className="h-4 w-4" />
+            <span className="hidden sm:inline">{t('Barcode', 'بارکوڈ')}</span>
+          </button>
+
+          {/* Search Input */}
+          <div className="relative">
+            <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-stone-400" />
+            <input
+              type="text"
+              placeholder={t('Search dishes...', 'کھانا تلاش کریں...')}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-40 sm:w-52 bg-stone-50 dark:bg-stone-900/90 border border-stone-200 dark:border-stone-700 rounded-xl ps-8 pe-3 py-1.5 text-xs text-stone-900 dark:text-stone-200 placeholder-stone-400 dark:placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Home Delivery & Live Location Dispatch Console */}
+      {orderType === 'delivery' && (
+        <div className="p-3.5 rounded-2xl bg-purple-50 dark:bg-gradient-to-r dark:from-purple-950/40 dark:via-stone-900 dark:to-purple-950/40 border border-purple-200 dark:border-purple-500/40 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 animate-in fade-in">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2.5 rounded-2xl bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-400 border border-purple-200 dark:border-purple-500/30 shrink-0">
+              <Bike className="h-5 w-5" />
+            </div>
+            <div>
+              <h4 className="text-xs sm:text-sm font-black text-stone-900 dark:text-white flex items-center gap-1.5">
+                <span>{t('Home Delivery & Live Dispatching', 'ہوم ڈلیوری و لائیو لوکیشن روانگی')}</span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-500/20 text-purple-800 dark:text-purple-300 border border-purple-300 dark:border-purple-500/40">
+                  {formatMoney(settings.deliveryFeeDefault, settings)} {t('Delivery Fee', 'ڈلیوری فیس')}
+                </span>
+              </h4>
+              <p className="text-[11px] text-stone-600 dark:text-stone-400">
+                {t('Assign rider, capture live GPS Google Maps pin, and dispatch directly via WhatsApp.', 'رائڈر منتخب کریں، لائیو لوکیشن پن حاصل کریں اور کسٹمر یا رائڈر کو واٹس ایپ کریں۔')}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Customer Name */}
+            <div className="relative">
+              <User className="absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-stone-400" />
+              <input
+                type="text"
+                placeholder={t('Customer Name...', 'کسٹمر کا نام...')}
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                className="bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-700 rounded-xl ps-8 pe-3 py-1.5 text-xs text-stone-900 dark:text-stone-200 placeholder-stone-400 dark:placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-purple-500 w-36 sm:w-40"
+              />
+            </div>
+
+            {/* Customer Phone */}
+            <div className="relative">
+              <Phone className="absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-stone-400" />
+              <input
+                type="text"
+                placeholder={t('Phone / WhatsApp...', 'فون نمبر...')}
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                className="bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-700 rounded-xl ps-8 pe-3 py-1.5 text-xs text-stone-900 dark:text-stone-200 placeholder-stone-400 dark:placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-purple-500 w-36 sm:w-40 font-mono"
+              />
+            </div>
+
+            {/* Delivery Address */}
+            <div className="relative">
+              <MapPin className="absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-stone-400" />
+              <input
+                type="text"
+                placeholder={t('Street / Sector Address...', 'گھر کا پتہ / گلی نمبر...')}
+                value={deliveryAddress}
+                onChange={(e) => setDeliveryAddress(e.target.value)}
+                className="bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-700 rounded-xl ps-8 pe-3 py-1.5 text-xs text-stone-900 dark:text-stone-200 placeholder-stone-400 dark:placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-purple-500 w-44 sm:w-56"
+              />
+            </div>
+
+            {/* Rider Selector */}
+            <div className="flex items-center gap-1.5 bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-700 rounded-xl px-2.5 py-1">
+              <Bike className="h-3.5 w-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
+              <select
+                value={selectedRiderId}
+                onChange={(e) => setSelectedRiderId(e.target.value)}
+                className="bg-transparent text-xs font-bold text-purple-800 dark:text-purple-300 focus:outline-none cursor-pointer"
+              >
+                <option value="" className="bg-white dark:bg-stone-900 text-stone-500">
+                  {t('-- Select Delivery Rider --', '-- رائڈر منتخب کریں --')}
+                </option>
+                {employees.map(emp => (
+                  <option key={emp.id} value={emp.employeeId} className="bg-white dark:bg-stone-900 text-stone-900 dark:text-white">
+                    {emp.name} ({emp.role?.toUpperCase() || 'RIDER'})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Live GPS Pin Button */}
+            <button
+              type="button"
+              onClick={handleGetLiveLocation}
+              disabled={isCapturingGps}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border shadow-sm ${
+                deliveryLocationUrl
+                  ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-300'
+                  : 'bg-purple-500/20 hover:bg-purple-500/30 border-purple-500/50 text-purple-200'
+              }`}
+              title={deliveryLocationUrl || t('Capture GPS Coordinates', 'GPS لوکیشن حاصل کریں')}
+            >
+              <MapPin className={`h-3.5 w-3.5 ${isCapturingGps ? 'animate-spin' : ''}`} />
+              <span>
+                {isCapturingGps
+                  ? t('Locating...', 'لوکیشن تلاش جاری...')
+                  : deliveryLocationUrl
+                  ? t('GPS Attached ✓', 'لوکیشن پن موجود ✓')
+                  : t('Get GPS Pin', 'لوکیشن پن حاصل کریں')}
+              </span>
+            </button>
+
+            {/* Open Map Link if Captured */}
+            {deliveryLocationUrl && (
+              <a
+                href={deliveryLocationUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="px-2.5 py-1.5 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-300 text-xs font-bold hover:bg-blue-500/30 flex items-center gap-1"
+              >
+                <span>Maps ↗</span>
+              </a>
+            )}
+
+            {/* WhatsApp Share Button */}
+            {customerPhone && (
+              <button
+                type="button"
+                onClick={handleSendWhatsAppDispatch}
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/30 cursor-pointer"
+                title={t('Send Dispatch Details on WhatsApp', 'واٹس ایپ پر آرڈر و لوکیشن بھیجیں')}
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>WhatsApp</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Main Area: Ergonomic Flex POS Layout */}
+      <div className="flex flex-col lg:flex-row gap-4 items-start w-full">
+        {/* Left Column: Category Tabs & Food Items Grid */}
+        <div className="w-full lg:flex-1 min-w-0 space-y-3.5">
+          {/* Category Tabs & Add Dish Button */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1.5 custom-scrollbar">
+            <button
+              onClick={handleOpenAddDish}
+              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-xs transition-all flex items-center gap-1.5 shrink-0 cursor-pointer shadow-md shadow-amber-500/20"
+            >
+              <Plus className="h-4 w-4 stroke-[3]" />
+              <span>{t('Add Dish', 'ڈش شامل کریں')}</span>
+            </button>
+
+            <button
+              onClick={handleOpenCategoryManager}
+              className="px-3.5 py-2 rounded-xl bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-amber-500/50 text-stone-700 dark:text-stone-300 hover:text-amber-600 dark:hover:text-amber-400 font-bold text-xs transition-all flex items-center gap-1.5 shrink-0 cursor-pointer shadow-xs"
+              title={t('Manage Categories', 'کیٹیگریز منیجر')}
+            >
+              <Tag className="h-3.5 w-3.5 text-amber-500" />
+              <span>{t('Categories', 'کیٹیگریز')}</span>
+            </button>
+
+            {categoryTabs.map(cat => {
+              const isActive = activeCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  onClick={() => setActiveCategory(cat.id)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer border ${
+                    isActive
+                      ? 'bg-amber-500 text-stone-950 border-amber-600 font-black shadow-sm'
+                      : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white hover:border-amber-500/50 hover:bg-stone-50 dark:hover:bg-stone-800/80 shadow-xs'
+                  }`}
+                >
+                  <span className="block font-bold">{cat.icon ? `${cat.icon} ` : ''}{isEn ? cat.label : cat.labelUrdu}</span>
+                  <span className={`text-[10px] block font-normal ${isActive ? 'text-stone-900/80' : 'text-stone-500 dark:text-stone-400'}`}>
+                    {isEn ? cat.labelUrdu : cat.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Food Items Grid - Visual Appetizing Cards */}
+          <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-5 gap-3">
+            {filteredItems.map(item => (
+              <div
+                key={item.id}
+                className="group p-3 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800/90 hover:border-amber-500/60 shadow-xs hover:shadow-md transition-all flex flex-col justify-between relative overflow-hidden min-h-[170px] min-w-0 w-full"
+              >
+                <div>
+                  {/* Dish Photo */}
+                  <div 
+                    onClick={() => handleOpenItem(item)}
+                    className="relative h-28 w-full rounded-xl overflow-hidden mb-2 bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 cursor-pointer"
+                  >
+                    {item.image ? (
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    ) : (
+                      <div className="h-full w-full flex items-center justify-center bg-stone-100 dark:bg-stone-900 text-stone-400 dark:text-stone-600">
+                        <UtensilsCrossed className="h-8 w-8 text-amber-600/50 dark:text-amber-500/40" />
+                      </div>
+                    )}
+
+                    {item.isPopular && (
+                      <span className="absolute top-1.5 start-1.5 px-2 py-0.5 rounded-md bg-amber-500 text-stone-950 text-[9px] font-black uppercase shadow-xs">
+                        ★ POPULAR
+                      </span>
+                    )}
+
+                    {item.spicyLevel && item.spicyLevel !== 'none' && (
+                      <span className="absolute top-1.5 end-1.5 px-1.5 py-0.5 rounded-md bg-black/75 backdrop-blur-xs text-[9px] font-bold text-rose-300 border border-rose-500/40">
+                        {item.spicyLevel === 'extra_hot' ? '🌶️🌶️🌶️' : item.spicyLevel === 'hot' ? '🌶️🌶️' : '🌶️'}
+                      </span>
+                    )}
+                    {item.variants && item.variants.length > 0 && (
+                      <span className="absolute bottom-1.5 start-1.5 px-2 py-0.5 rounded-md bg-white/95 dark:bg-stone-900/90 backdrop-blur-xs text-[9px] font-black text-amber-800 dark:text-amber-400 border border-amber-300 dark:border-amber-500/40 flex items-center gap-1 shadow-xs">
+                        <Sparkles className="h-2.5 w-2.5" />
+                        {item.variants.length} {isEn ? 'Types' : 'اقسام دستیاب'}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Title & Price */}
+                  <div className="flex items-start justify-between gap-1.5 mb-1 min-w-0">
+                    <span 
+                      onClick={() => handleOpenItem(item)}
+                      className="text-xs font-black text-stone-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors line-clamp-2 leading-snug cursor-pointer min-w-0 flex-1"
+                    >
+                      {isEn ? item.name : item.nameUrdu}
+                    </span>
+                    {item.variants && item.variants.length > 0 ? (
+                      <span className="text-[10.5px] font-black px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 font-mono whitespace-nowrap">
+                        {isEn ? 'From ' : 'شروع '}{formatMoney(Math.min(...item.variants.map(v => v.price)), settings)}
+                      </span>
+                    ) : (
+                      <span className="text-[10.5px] font-black px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 font-mono whitespace-nowrap">
+                        {formatMoney(item.price, settings)}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <p className="text-[11px] font-bold text-stone-600 dark:text-stone-300 font-serif line-clamp-1">
+                      {isEn ? item.nameUrdu : item.name}
+                    </p>
+                    {item.barcode && (
+                      <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-stone-100 dark:bg-stone-900 text-stone-600 dark:text-stone-400 border border-stone-200 dark:border-stone-800 flex items-center gap-0.5">
+                        <Barcode className="h-2.5 w-2.5 text-amber-600 dark:text-amber-400" />
+                        {item.barcode}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Variety / Multiple Types Quick Selector */}
+                  {item.variants && item.variants.length > 0 ? (
+                    <div className="space-y-1.5 my-1.5">
+                      <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
+                        {item.variants.slice(0, 3).map((v, i) => (
+                          <span key={i} className="text-[9px] px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-700/80 text-stone-700 dark:text-stone-300 font-bold whitespace-nowrap shrink-0">
+                            {v.name.split(' ')[0]}: {formatMoney(v.price, settings)}
+                          </span>
+                        ))}
+                        {item.variants.length > 3 && (
+                          <span className="text-[9px] px-1 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold shrink-0">
+                            +{item.variants.length - 3}
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleOpenItem(item)}
+                        className="w-full py-1.5 rounded-xl bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-500 hover:text-stone-950 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 text-[11px] font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                      >
+                        <UtensilsCrossed className="h-3 w-3 text-amber-600 dark:text-amber-400 group-hover:text-stone-950" />
+                        <span>{t('Choose Type & Price', 'قسم و قیمت منتخب کریں')} ({item.variants.length})</span>
+                      </button>
+                    </div>
+                  ) : (item.portionType === 'half_full' || item.halfPrice) ? (
+                    <div className="flex items-center gap-1.5 my-1.5">
+                      <button
+                        onClick={() => handleAddPortionToCart(item, 'half')}
+                        className="flex-1 py-1 rounded-lg bg-stone-100 dark:bg-stone-800/90 hover:bg-amber-500 hover:text-stone-950 border border-stone-200 dark:border-stone-700 text-[10px] font-bold transition-all text-stone-700 dark:text-stone-300 text-center cursor-pointer shadow-xs"
+                      >
+                        {t('Half', 'نصف')}: {item.halfPrice || Math.round(item.price * 0.55)}
+                      </button>
+                      <button
+                        onClick={() => handleAddPortionToCart(item, 'full')}
+                        className="flex-1 py-1 rounded-lg bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-500 hover:text-stone-950 border border-amber-300 dark:border-amber-500/30 text-[10px] font-bold transition-all text-amber-900 dark:text-amber-400 text-center cursor-pointer shadow-xs"
+                      >
+                        {t('Full', 'فل')}: {item.fullPrice || item.price}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* Bottom Bar: Prep Time, Edit & Quick Add */}
+                <div className="pt-2 mt-1.5 border-t border-stone-200 dark:border-stone-800/80 flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400">
+                  <div className="flex items-center gap-1 font-bold text-[10px]">
+                    <Clock className="h-3 w-3 text-amber-500" />
+                    <span>{item.prepTimeMins || 15}m</span>
+                    {item.calories && <span className="opacity-60 ms-0.5 font-mono">{item.calories}kcal</span>}
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleOpenEditDish(item);
+                      }}
+                      className="p-1 rounded-lg text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+                      title={t('Edit Dish', 'ڈش ترمیم کریں')}
+                    >
+                      <Edit className="h-3 w-3" />
+                    </button>
+
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteDish(item);
+                      }}
+                      className="p-1 rounded-lg text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+                      title={t('Delete Dish', 'ڈش حذف کریں')}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        if (item.variants && item.variants.length > 0) {
+                          handleOpenItem(item);
+                        } else {
+                          addToCartDirect(item);
+                        }
+                      }}
+                      className="p-1.5 rounded-lg bg-stone-100 dark:bg-stone-800 group-hover:bg-amber-500 group-hover:text-stone-950 text-stone-700 dark:text-stone-300 transition-all shadow-xs group-hover:scale-105 cursor-pointer border border-stone-200 dark:border-stone-700"
+                      title={item.variants && item.variants.length > 0 ? t('Select Type', 'قسم منتخب کریں') : t('Quick Add to Cart', 'کارٹ میں شامل کریں')}
+                    >
+                      {item.variants && item.variants.length > 0 ? <Layers className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Right Column: Fixed Ergonomic Cart Drawer */}
+        <div className="w-full lg:w-[390px] xl:w-[430px] 2xl:w-[460px] shrink-0 p-4 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-amber-500/30 shadow-lg space-y-3 sticky top-20">
+          <div className="flex items-center justify-between pb-2.5 border-b border-stone-200 dark:border-stone-800">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-xl bg-amber-100 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400">
+                <UtensilsCrossed className="h-4 w-4" />
+              </div>
+              <div>
+                <h3 className="text-xs sm:text-sm font-bold text-stone-900 dark:text-white">
+                  {t('Active Order Cart', 'آرڈر کارٹ')}
+                </h3>
+                <p className="text-[10px] text-stone-500 dark:text-stone-400 font-mono">
+                  {orderType === 'dine_in' ? `Table: ${selectedTable?.tableNumber || 'N/A'}` : orderType.toUpperCase()}
+                  {currentWaiter && ` • Waiter: ${currentWaiter.employeeId}`}
+                </p>
+              </div>
+            </div>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-400 font-bold font-mono">
+              {cart.reduce((s, i) => s + i.qty, 0)} {t('Items', 'آئٹمز')}
+            </span>
+          </div>
+
+          {/* If the current selected table has an active dining session */}
+          {activeTableOrder && (
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-gradient-to-br dark:from-amber-950/40 dark:to-stone-900 border border-amber-300 dark:border-amber-500/50 shadow-xs space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 font-bold text-amber-900 dark:text-amber-400 text-xs">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                  </span>
+                  <span>{t('Active Dining Table', 'ٹیبل پر گاہک موجود ہے')}</span>
+                </div>
+                <span className="font-mono text-stone-600 dark:text-stone-400 text-xs font-bold">#{activeTableOrder.orderNumber}</span>
+              </div>
+
+              <div className="flex items-center justify-between text-stone-700 dark:text-stone-300 text-[11px]">
+                <span>{t('Staff / Waiter:', 'ویٹر:')} <strong className="text-stone-900 dark:text-white">{activeTableOrder.waiterName || 'Staff'}</strong></span>
+                <span>{t('Dishes on Table:', 'آئٹمز:')} <strong className="text-amber-900 dark:text-amber-300">{activeTableOrder.items.reduce((s, it) => s + it.qty, 0)}</strong></span>
+              </div>
+
+              <div className="flex items-center justify-between font-black text-stone-900 dark:text-white pt-1.5 border-t border-amber-200 dark:border-amber-500/20 text-xs">
+                <span className="text-stone-600 dark:text-stone-300">{t('Current Running Bill:', 'موجودہ بل:')}</span>
+                <span className="font-mono text-emerald-700 dark:text-emerald-400 text-sm">{formatMoney(activeTableOrder.totalAmount, settings)}</span>
+              </div>
+
+              {/* Table Bill Actions: Print Bill (کچا بل) & Settle Table */}
+              <div className="grid grid-cols-2 gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={handlePrintActiveTableBill}
+                  className="py-1.5 px-2 rounded-lg bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-800 dark:text-amber-300 font-bold text-[11px] flex items-center justify-center gap-1.5 border border-stone-300 dark:border-amber-500/30 cursor-pointer shadow-xs transition-all active:scale-95"
+                >
+                  <Printer className="h-3 w-3 text-amber-600 dark:text-amber-400" />
+                  <span>{t('Print Bill (کچا بل)', 'کسٹمر بل پرنٹ')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSettleActiveTable('cash')}
+                  className="py-1.5 px-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-all active:scale-95"
+                >
+                  <DollarSign className="h-3 w-3" />
+                  <span>{t('Settle & Free', 'بل وصولی و ٹیبل فارغ')}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Cart Items List */}
+          <div className="max-h-72 xl:max-h-80 overflow-y-auto space-y-2 pe-1 custom-scrollbar">
+            {cart.length === 0 ? (
+              <div className="text-center py-8 text-stone-500 text-xs">
+                <UtensilsCrossed className="h-7 w-7 mx-auto mb-2 opacity-30 text-amber-500" />
+                {t('Cart is empty, select items or scan barcode.', 'کارٹ خالی ہے، مینیو سے کھانا منتخب کریں۔')}
+              </div>
+            ) : (
+              cart.map((item) => {
+                const unitPrice = item.selectedVariant ? item.selectedVariant.price : item.menuItem.price;
+                const modifiersSum = item.selectedModifiers.reduce((s, m) => s + m.price, 0);
+                const lineTotal = (unitPrice + modifiersSum) * item.qty;
+
+                return (
+                  <div
+                    key={item.id}
+                    className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800/90 flex items-center justify-between gap-2 shadow-xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs font-bold text-stone-900 dark:text-white truncate">
+                          {isEn ? item.menuItem.name : item.menuItem.nameUrdu}
+                        </span>
+                        {item.portionSelected && (
+                          <span className="text-[9px] px-1 py-0.2 rounded bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-400 font-mono font-bold uppercase">
+                            {item.portionSelected}
+                          </span>
+                        )}
+                      </div>
+                      {item.selectedVariant && (
+                        <span className="text-[10px] text-amber-700 dark:text-amber-400 font-mono block">
+                          [{item.selectedVariant.name}]
+                        </span>
+                      )}
+                      {item.selectedModifiers.length > 0 && (
+                        <span className="text-[9px] text-stone-500 dark:text-stone-400 block truncate">
+                          + {item.selectedModifiers.map(m => m.name).join(', ')}
+                        </span>
+                      )}
+                      {item.specialNotes && (
+                        <span className="text-[9px] text-rose-600 dark:text-rose-400 block truncate">
+                          ★ {item.specialNotes}
+                        </span>
+                      )}
+                      <span className="text-[10px] font-mono text-stone-700 dark:text-stone-300 font-bold">
+                        {formatMoney(lineTotal, settings)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        onClick={() => updateCartQty(item.id, -1)}
+                        className="p-1 rounded bg-stone-200 dark:bg-stone-800 hover:bg-stone-300 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-300 transition-colors"
+                      >
+                        <Minus className="h-3 w-3" />
+                      </button>
+                      <span className="w-5 text-center text-xs font-mono font-bold text-stone-900 dark:text-white">
+                        {item.qty}
+                      </span>
+                      <button
+                        onClick={() => updateCartQty(item.id, 1)}
+                        className="p-1 rounded bg-stone-200 dark:bg-stone-800 hover:bg-stone-300 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-300 transition-colors"
+                      >
+                        <Plus className="h-3 w-3" />
+                      </button>
+                      <button
+                        onClick={() => removeCartItem(item.id)}
+                        className="p-1 rounded text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 transition-colors ms-0.5"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Cart Financial Summary & Staff Commission */}
+          {cart.length > 0 && (
+            <div className="space-y-1.5 pt-2 border-t border-stone-200 dark:border-stone-800 text-xs">
+              <div className="flex justify-between text-stone-600 dark:text-stone-400">
+                <span>{t('Subtotal:', 'ذیلی میزان:')}</span>
+                <span className="font-mono font-bold text-stone-900 dark:text-white">{formatMoney(cartSubtotal, settings)}</span>
+              </div>
+
+              <div className="flex justify-between items-center text-stone-600 dark:text-stone-400">
+                <span>{t('Discount:', 'رعایت:')}</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={discountAmount}
+                  onChange={(e) => setDiscountAmount(Number(e.target.value) || 0)}
+                  className="w-20 text-center bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 rounded-lg py-0.5 text-xs font-mono text-stone-900 dark:text-amber-400"
+                />
+              </div>
+
+              <div className="flex justify-between text-stone-600 dark:text-stone-400">
+                <span>{t(`GST / Sales Tax (${settings.gstRate}%):`, `سیلز ٹیکس (${settings.gstRate}%):`)}</span>
+                <span className="font-mono font-bold text-stone-800 dark:text-stone-200">{formatMoney(taxAmount, settings)}</span>
+              </div>
+
+              {orderType === 'dine_in' && (
+                <div className="flex justify-between text-stone-600 dark:text-stone-400">
+                  <span>{t(`Service Charges (${settings.serviceChargeRate}%):`, `سروس چارجز (${settings.serviceChargeRate}%):`)}</span>
+                  <span className="font-mono font-bold text-stone-800 dark:text-stone-200">{formatMoney(serviceCharges, settings)}</span>
+                </div>
+              )}
+
+              {orderType === 'delivery' && (
+                <div className="flex justify-between text-stone-600 dark:text-stone-400">
+                  <span>{t('Delivery Charges:', 'ڈلیوری چارجز:')}</span>
+                  <span className="font-mono font-bold text-stone-800 dark:text-stone-200">{formatMoney(deliveryFee, settings)}</span>
+                </div>
+              )}
+
+              {/* Delivery Details Summary Badge */}
+              {orderType === 'delivery' && (
+                <div className="p-2 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-500/30 text-[11px] space-y-1">
+                  <div className="flex justify-between text-purple-900 dark:text-purple-300 font-bold">
+                    <span>{t('Rider:', 'رائڈر:')}</span>
+                    <span>{employees.find(e => e.employeeId === selectedRiderId || e.id === selectedRiderId)?.name || t('Not Assigned', 'غیر مقرر')}</span>
+                  </div>
+                  {deliveryAddress && (
+                    <div className="text-stone-600 dark:text-stone-400 truncate">
+                      🏠 {deliveryAddress}
+                    </div>
+                  )}
+                  {deliveryLocationUrl && (
+                    <div className="text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-1">
+                      <MapPin className="h-3 w-3" />
+                      <span>{t('Google Maps Pin Attached', 'گوگل میپس پن منسلک')}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Waiter Commission Preview */}
+              {currentWaiter && (
+                <div className="flex justify-between text-cyan-700 dark:text-cyan-400/90 text-[11px] pt-1 border-t border-stone-200 dark:border-stone-800/80">
+                  <span>{t('Staff Commission Earned:', 'ویٹر کمیشن رقم:')}</span>
+                  <span className="font-mono font-bold">{formatMoney(estimatedCommission, settings)} ({currentWaiter.commissionRate}%)</span>
+                </div>
+              )}
+
+              <div className="flex justify-between text-sm font-black text-stone-900 dark:text-white pt-2 border-t border-dashed border-stone-300 dark:border-stone-700">
+                <span>{t('Net Payable:', 'کل واجب الادا:')}</span>
+                <span className="text-base font-mono text-amber-700 dark:text-amber-400 font-black">{formatMoney(grandTotal, settings)}</span>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="space-y-2 pt-2">
+                {activeTableOrder && cart.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={handleAddIncrementalKotToTable}
+                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>{t('Send Extra Dishes (Incremental KOT) to Kitchen', 'اضافی کھانا کچن کو روانہ کریں (KOT)')}</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleGenerateKot}
+                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer"
+                  >
+                    <ChefHat className="h-4 w-4" />
+                    {orderType === 'delivery' ? t('Send Delivery to Kitchen (KOT)', 'ڈلیوری آرڈر کچن کو روانہ کریں (KOT)') : t('Send Order to Kitchen (KOT)', 'KOT کچن کو روانہ کریں')}
+                  </button>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => handleSettleBill('cash')}
+                    className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <Receipt className="h-3.5 w-3.5" />
+                    {t('Cash Bill', 'کیش بل')}
+                  </button>
+
+                  <button
+                    onClick={() => handleSettleBill('card')}
+                    className="py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <Receipt className="h-3.5 w-3.5" />
+                    {t('Card POS', 'کارڈ POS')}
+                  </button>
+
+                  {orderType === 'room_service' && (
+                    <button
+                      onClick={() => handleSettleBill('room_folio')}
+                      className="col-span-2 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      <Building2 className="h-3.5 w-3.5" />
+                      {t('Post to Room Folio', 'کمرے کے کھاتے میں شامل کریں')}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Barcode Quick Scan Modal */}
+      {barcodeModalOpen && (
+        <div 
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          onClick={() => setBarcodeModalOpen(false)}
+        >
+          <div 
+            className="w-full max-w-sm bg-stone-900 rounded-3xl border border-amber-500/30 p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-stone-800">
+              <div className="flex items-center gap-2">
+                <Barcode className="h-5 w-5 text-amber-400" />
+                <h3 className="font-bold text-sm text-white">
+                  {t('Scan / Enter Barcode', 'بارکوڈ اسکینر')}
+                </h3>
+              </div>
+              <button
+                onClick={() => setBarcodeModalOpen(false)}
+                className="p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-stone-400 leading-relaxed">
+              {t(
+                'Scan dish barcode with your laser scanner or enter item code:',
+                'لیزر اسکینر سے بارکوڈ اسکین کریں یا کوڈ درج کریں:'
+              )}
+            </p>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (barcodeInput.trim()) {
+                  handleProcessBarcode(barcodeInput.trim());
+                }
+              }}
+              className="space-y-3"
+            >
+              <input
+                type="text"
+                autoFocus
+                placeholder="1001, 1002..."
+                value={barcodeInput}
+                onChange={(e) => setBarcodeInput(e.target.value)}
+                className="w-full bg-stone-950 border border-stone-700 rounded-2xl px-4 py-2.5 text-center text-sm font-mono text-amber-400 tracking-wider focus:ring-2 focus:ring-amber-500"
+              />
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-amber-500 text-black font-bold text-xs hover:bg-amber-600 cursor-pointer shadow-md"
+              >
+                {t('Add to Cart', 'کارٹ میں شامل کریں')}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Dish Modal */}
+      {dishModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+          <div className="w-full max-w-lg bg-stone-900 rounded-3xl border border-amber-500/30 p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-stone-800">
+              <div className="flex items-center gap-2">
+                <UtensilsCrossed className="h-5 w-5 text-amber-400" />
+                <h3 className="font-bold text-sm text-white">
+                  {editingDish ? t('Edit Menu Dish', 'کھانے کی ترمیم') : t('Add New Menu Dish', 'نیا کھانا شامل کریں')}
+                </h3>
+              </div>
+              <button
+                onClick={() => setDishModalOpen(false)}
+                className="p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveDish} className="space-y-3.5 text-xs">
+              {/* Dish Names */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">{t('Dish Name (English)', 'ڈش کا نام (انگریزی)')}</label>
+                  <input
+                    type="text"
+                    required
+                    value={dishFormData.name}
+                    onChange={e => setDishFormData({ ...dishFormData, name: e.target.value })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white"
+                    placeholder="e.g. Chicken Shinwari Karahi"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">{t('Dish Name (Urdu)', 'ڈش کا نام (اردو)')}</label>
+                  <input
+                    type="text"
+                    value={dishFormData.nameUrdu}
+                    onChange={e => setDishFormData({ ...dishFormData, nameUrdu: e.target.value })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white font-serif"
+                    placeholder="مثلاً چکن شنواری کڑاہی"
+                  />
+                </div>
+              </div>
+
+              {/* Category & Portion Type */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">{t('Category', 'کیٹگری')}</label>
+                  <select
+                    value={dishFormData.category}
+                    onChange={e => setDishFormData({ ...dishFormData, category: e.target.value as MenuItemCategory })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white cursor-pointer"
+                  >
+                    {categories.map(c => (
+                      <option key={c.id} value={c.id}>
+                        {c.icon ? `${c.icon} ` : ''}{c.name} ({c.nameUrdu})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">{t('Portion Style', 'پورشن انداز')}</label>
+                  <select
+                    value={dishFormData.portionType}
+                    onChange={e => setDishFormData({ ...dishFormData, portionType: e.target.value as PortionType })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white cursor-pointer"
+                  >
+                    <option value="custom_variants">Multiple Types &amp; Individual Prices (مختلف اقسام و الگ قیمتیں)</option>
+                    <option value="half_full">Half &amp; Full Portions (نصف اور فل)</option>
+                    <option value="single">Single Fixed Price (سنگل قیمت)</option>
+                    <option value="sizes">Sizes (Small / Medium / Large)</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Pricing: Half & Full */}
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">{t(`Base / Starting Price (${settings.currencySymbol})`, `بنیادی قیمت (${settings.currencySymbol})`)}</label>
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    value={dishFormData.fullPrice || dishFormData.price}
+                    onChange={e => setDishFormData({ ...dishFormData, fullPrice: Number(e.target.value), price: Number(e.target.value) })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-amber-400 font-mono font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">{t(`Half Price (${settings.currencySymbol})`, `نصف قیمت (${settings.currencySymbol})`)}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={dishFormData.halfPrice || ''}
+                    onChange={e => setDishFormData({ ...dishFormData, halfPrice: Number(e.target.value) || undefined })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white font-mono"
+                    placeholder="e.g. 650"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">{t(`Cost Price (${settings.currencySymbol})`, `لاگت قیمت (${settings.currencySymbol})`)}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={dishFormData.costPrice || ''}
+                    onChange={e => setDishFormData({ ...dishFormData, costPrice: Number(e.target.value) || 0 })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white font-mono"
+                    placeholder="e.g. 500"
+                  />
+                </div>
+              </div>
+
+              {/* Types & Sub-Variants Builder */}
+              <div className="p-3.5 rounded-2xl bg-stone-950 border border-stone-800 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <label className="text-xs font-bold text-amber-400 block flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {t('Dish Varieties & Prices (اقسام و قیمتیں)', 'ڈش کی اقسام و الگ الگ قیمتیں')}
+                    </label>
+                    <p className="text-[10px] text-stone-400">
+                      {t('Add different types/flavors with individual prices (e.g. Zinger, Beef, Tower, or Mango Shake, Oreo Shake).', 'مختلف ورائٹی یا فلیورز مع قیمتیں شامل کریں (مثلاً زنگر، بیف، یا مینگو شیک، چاکلیٹ شیک)۔')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddVariantRow}
+                    className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/40 text-xs font-bold hover:bg-amber-500 hover:text-black transition-all flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {t('Add Type', 'قسم شامل کریں')}
+                  </button>
+                </div>
+
+                {dishVariants.length === 0 ? (
+                  <div className="p-3 rounded-xl bg-stone-900/60 border border-dashed border-stone-800 text-center text-xs text-stone-500">
+                    {t('No special varieties added. Standard base price applies.', 'کوئی ذیلی قسم شامل نہیں۔ بیس قیمت لاگو ہوگی۔')}
+                  </div>
+                ) : (
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                    {dishVariants.map((v, vIdx) => (
+                      <div key={v.id || vIdx} className="grid grid-cols-12 gap-1.5 items-center bg-stone-900 p-2 rounded-xl border border-stone-800">
+                        <input
+                          type="text"
+                          placeholder={t('Type Name (e.g. Zinger)', 'قسم کا نام (انگریزی)')}
+                          value={v.name}
+                          onChange={e => handleUpdateVariantRow(vIdx, 'name', e.target.value)}
+                          className="col-span-5 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-white"
+                          required
+                        />
+                        <input
+                          type="text"
+                          placeholder={t('Urdu Name', 'اردو نام')}
+                          value={v.nameUrdu || ''}
+                          onChange={e => handleUpdateVariantRow(vIdx, 'nameUrdu', e.target.value)}
+                          className="col-span-4 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-white font-serif"
+                        />
+                        <input
+                          type="number"
+                          placeholder="Price"
+                          min={0}
+                          value={v.price}
+                          onChange={e => handleUpdateVariantRow(vIdx, 'price', Number(e.target.value))}
+                          className="col-span-2 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-amber-400 font-mono font-bold"
+                          required
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveVariantRow(vIdx)}
+                          className="col-span-1 p-1 text-stone-500 hover:text-rose-400 text-center transition-colors cursor-pointer"
+                          title="Remove"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 mx-auto" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Spicy Level & Prep Time */}
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">{t('Spicy Level', 'مرچ کی شدت')}</label>
+                  <select
+                    value={dishFormData.spicyLevel}
+                    onChange={e => setDishFormData({ ...dishFormData, spicyLevel: e.target.value as SpicyLevel })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white cursor-pointer"
+                  >
+                    <option value="none">No Spice (نارمل)</option>
+                    <option value="mild">Mild 🌶️ (ہلکی)</option>
+                    <option value="medium">Medium 🌶️🌶️ (درمیانی)</option>
+                    <option value="hot">Hot 🌶️🌶️🌶️ (تیز)</option>
+                    <option value="extra_hot">Extra Spicy 🔥</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">{t('Prep Time (Mins)', 'تیاری کا وقت')}</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={dishFormData.prepTimeMins || 15}
+                    onChange={e => setDishFormData({ ...dishFormData, prepTimeMins: Number(e.target.value) || 15 })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">{t('Barcode / SKU', 'بارکوڈ')}</label>
+                  <input
+                    type="text"
+                    value={dishFormData.barcode}
+                    onChange={e => setDishFormData({ ...dishFormData, barcode: e.target.value })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white font-mono"
+                    placeholder="1001"
+                  />
+                </div>
+              </div>
+
+              {/* Photo Upload & Preset Picker */}
+              <div className="space-y-2">
+                <label className="block text-stone-300 font-bold">{t('Dish Photo (تصویر منتخب کریں)', 'کھانے کی تصویر')}</label>
+                
+                <div className="flex items-center gap-3">
+                  {dishFormData.image ? (
+                    <img src={dishFormData.image} alt="Preview" className="h-16 w-16 rounded-xl object-cover border border-stone-700 shrink-0" />
+                  ) : (
+                    <div className="h-16 w-16 rounded-xl bg-stone-950 border border-dashed border-stone-700 flex items-center justify-center shrink-0">
+                      <ImageIcon className="h-6 w-6 text-stone-600" />
+                    </div>
+                  )}
+
+                  <div className="flex-1 space-y-1.5">
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => dishImageInputRef.current?.click()}
+                        className="px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400 font-bold hover:bg-amber-500 hover:text-black transition-all cursor-pointer flex items-center gap-1.5"
+                      >
+                        <Upload className="h-3 w-3" />
+                        {t('Upload File', 'فائل اپلوڈ کریں')}
+                      </button>
+                      <input
+                        ref={dishImageInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={handleDishImageUpload}
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      placeholder={t('Or paste image URL...', 'یا تصویر کا یو آر ایل درج کریں...')}
+                      value={dishFormData.image}
+                      onChange={e => setDishFormData({ ...dishFormData, image: e.target.value })}
+                      className="w-full bg-stone-950 border border-stone-700 rounded-xl px-2.5 py-1 text-[11px] text-stone-300"
+                    />
+                  </div>
+                </div>
+
+                {/* Preset Image Thumbnails */}
+                <div>
+                  <span className="text-[10px] text-stone-400 block mb-1">{t('Quick Presets:', 'تجویز کردہ تصاویر:')}</span>
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                    {PRESET_FOOD_IMAGES.map((preset, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setDishFormData({ ...dishFormData, image: preset.url })}
+                        className="px-2 py-1 rounded bg-stone-800 hover:bg-amber-500 hover:text-black text-[10px] text-stone-300 font-bold shrink-0 transition-colors cursor-pointer"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Description */}
+              <div>
+                <label className="block text-stone-300 font-bold mb-1">{t('Description / Recipe Notes', 'تفصیل')}</label>
+                <textarea
+                  rows={2}
+                  value={dishFormData.description}
+                  onChange={e => setDishFormData({ ...dishFormData, description: e.target.value })}
+                  className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white text-xs resize-none"
+                  placeholder={t('Ingredients, cooking style...', 'اجزاء، پکانے کا طریقہ...')}
+                />
+              </div>
+
+              <div className="pt-3 border-t border-stone-800 flex items-center justify-between gap-2">
+                {editingDish ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDishModalOpen(false);
+                      handleDeleteDish(editingDish);
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/30 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>{t('Delete Dish', 'ڈش حذف کریں')}</span>
+                  </button>
+                ) : (
+                  <div />
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDishModalOpen(false)}
+                    className="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold cursor-pointer"
+                  >
+                    {t('Cancel', 'منسوخ')}
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black shadow-md cursor-pointer"
+                  >
+                    {t('Save Dish to Menu', 'ڈش محفوظ کریں')}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Item Customization & Variety Selection Modal */}
+      {selectedItemForModal && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
+          <div className="w-full max-w-xl bg-stone-900 rounded-3xl border border-amber-500/40 p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+            {/* Top Modal Header with Dish Photo & Info */}
+            <div className="flex items-start justify-between pb-3 border-b border-stone-800 gap-3">
+              <div className="flex items-center gap-3">
+                {selectedItemForModal.image && (
+                  <img
+                    src={selectedItemForModal.image}
+                    alt={selectedItemForModal.name}
+                    className="h-16 w-16 rounded-2xl object-cover border border-amber-500/30 shadow-md shrink-0"
+                  />
+                )}
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="font-black text-base sm:text-lg text-white">
+                      {isEn ? selectedItemForModal.name : selectedItemForModal.nameUrdu}
+                    </h3>
+                    <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                      {selectedItemForModal.category}
+                    </span>
+                  </div>
+                  <p className="text-xs text-amber-400/90 font-serif font-bold">
+                    {isEn ? selectedItemForModal.nameUrdu : selectedItemForModal.name}
+                  </p>
+                  {selectedItemForModal.description && (
+                    <p className="text-[11px] text-stone-400 line-clamp-1 mt-0.5">
+                      {selectedItemForModal.description}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <button
+                onClick={() => setSelectedItemForModal(null)}
+                className="p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer shrink-0"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* List of Types & Sub-Variants */}
+            {selectedItemForModal.variants && selectedItemForModal.variants.length > 0 && (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-black text-amber-400 flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {t('Choose Type / Variety (اقسام منتخب کریں):', 'مطلوبہ قسم منتخب کریں:')}
+                  </label>
+                  <span className="text-[10px] text-stone-400 font-mono">
+                    {selectedItemForModal.variants.length} {isEn ? 'Options' : 'اقسام دستیاب'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {selectedItemForModal.variants.map((v) => {
+                    const isChosen = activeVariant?.id === v.id;
+                    return (
+                      <div
+                        key={v.id}
+                        onClick={() => setActiveVariant(v)}
+                        className={`p-3 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-2 relative ${
+                          isChosen
+                            ? 'bg-amber-500/15 border-amber-500 shadow-md shadow-amber-500/10'
+                            : 'bg-stone-950/80 border-stone-800 hover:border-amber-500/40 hover:bg-stone-800/50'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-1">
+                            <span className="font-bold text-xs text-white leading-snug">
+                              {v.name}
+                            </span>
+                            <span className="font-mono font-black text-xs px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-400 shrink-0">
+                              {formatMoney(v.price, settings)}
+                            </span>
+                          </div>
+                          {v.nameUrdu && (
+                            <p className="text-[11px] font-serif text-stone-400 font-bold mt-0.5">
+                              {v.nameUrdu}
+                            </p>
+                          )}
+                          {v.description && (
+                            <p className="text-[10px] text-stone-500 line-clamp-1 mt-0.5">
+                              {v.description}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Direct Add Button & Select indicator */}
+                        <div className="pt-1.5 border-t border-stone-800/80 flex items-center justify-between">
+                          <div className="flex items-center gap-1 text-[10px] text-stone-400">
+                            <span className={`h-3 w-3 rounded-full border flex items-center justify-center ${isChosen ? 'border-amber-500 bg-amber-500' : 'border-stone-600'}`}>
+                              {isChosen && <Check className="h-2 w-2 text-black stroke-[3]" />}
+                            </span>
+                            <span>{isChosen ? t('Selected', 'منتخب') : t('Customize', 'ترتیب')}</span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleAddSpecificVariantDirect(selectedItemForModal, v);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-black text-[11px] transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-105 active:scale-95"
+                            title={t('Add this specific type to cart', 'یہ قسم کارٹ میں شامل کریں')}
+                          >
+                            <Plus className="h-3 w-3 stroke-[3]" />
+                            <span>{t('Add', 'شامل کریں')}</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Modifiers & Add-ons */}
+            {selectedItemForModal.modifiers && selectedItemForModal.modifiers.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-stone-800">
+                <label className="text-xs font-bold text-stone-300 block flex items-center gap-1.5">
+                  <Plus className="h-3.5 w-3.5 text-amber-400" />
+                  {t('Add-ons & Extras (اضافی لوازمات):', 'اضافی لوازمات:')}
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {selectedItemForModal.modifiers.map(mod => {
+                    const isSelected = activeModifiers.some(m => m.id === mod.id);
+                    return (
+                      <div
+                        key={mod.id}
+                        onClick={() => {
+                          if (isSelected) {
+                            setActiveModifiers(prev => prev.filter(m => m.id !== mod.id));
+                          } else {
+                            setActiveModifiers(prev => [...prev, mod]);
+                          }
+                        }}
+                        className={`p-2.5 rounded-xl border flex items-center justify-between text-xs font-bold cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-amber-500/15 border-amber-500 text-amber-300'
+                            : 'bg-stone-950 border-stone-800 text-stone-300 hover:border-stone-700'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className={`h-4 w-4 rounded-md border flex items-center justify-center ${isSelected ? 'bg-amber-500 border-amber-400 text-black' : 'border-stone-700'}`}>
+                            {isSelected && <Check className="h-3 w-3 stroke-[3]" />}
+                          </span>
+                          <span>{mod.name}</span>
+                        </div>
+                        {mod.price > 0 && <span className="font-mono text-amber-400">+{formatMoney(mod.price, settings)}</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Cooking Notes Input */}
+            <div className="space-y-1.5 pt-1">
+              <label className="text-xs font-bold text-stone-300 block">
+                {t('Special Kitchen Notes / Instructions:', 'شیف کے لیے خصوصی ہدایات:')}
+              </label>
+              <input
+                type="text"
+                placeholder={t('e.g. Less spicy, extra sauce, well done...', 'مثلاً: کم مرچ، تیز ساس، کرسپی...')}
+                value={specialNotesInput}
+                onChange={(e) => setSpecialNotesInput(e.target.value)}
+                className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-xs text-white placeholder-stone-500 focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+
+            {/* Bottom Confirm Action Bar */}
+            <div className="pt-2 border-t border-stone-800 flex items-center justify-between gap-3">
+              <div className="text-xs font-mono">
+                <span className="text-stone-400 block">{t('Selected Total:', 'کل رقم:')}</span>
+                <span className="text-base font-black text-amber-400">
+                  {formatMoney(((activeVariant ? activeVariant.price : selectedItemForModal.price) + activeModifiers.reduce((s, m) => s + m.price, 0)), settings)}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedItemForModal(null)}
+                  className="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs cursor-pointer transition-colors"
+                >
+                  {t('Done', 'مکمل')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmCustomItem}
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-xs shadow-lg cursor-pointer transition-all active:scale-95 flex items-center gap-1.5"
+                >
+                  <Plus className="h-4 w-4 stroke-[3]" />
+                  <span>{t('Add Customized Item', 'کارٹ میں شامل کریں')}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Category Manager Modal */}
+      {categoryModalOpen && (
+        <div 
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          onClick={() => setCategoryModalOpen(false)}
+        >
+          <div 
+            className="w-full max-w-lg bg-stone-900 rounded-3xl border border-amber-500/40 p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-stone-800">
+              <div className="flex items-center gap-2">
+                <Tag className="h-5 w-5 text-amber-400" />
+                <h3 className="font-bold text-base text-white">
+                  {t('Menu Category Manager', 'مینیو کیٹیگریز منیجر')}
+                </h3>
+              </div>
+              <button
+                onClick={() => setCategoryModalOpen(false)}
+                className="p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Add / Edit Form */}
+            <form onSubmit={handleSaveCategory} className="p-4 rounded-2xl bg-stone-950/80 border border-stone-800 space-y-3">
+              <h4 className="text-xs font-black text-amber-400 uppercase tracking-wider">
+                {editingCategory ? t('Edit Category', 'کیٹیگری ترمیم کریں') : t('Add New Category', 'نئی کیٹیگری شامل کریں')}
+              </h4>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-[11px] font-bold text-stone-300 block mb-1">
+                    {t('Category Name (English)', 'نام (انگریزی)')} *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Drinks, Ice Cream, Desserts"
+                    value={categoryFormData.name}
+                    onChange={(e) => setCategoryFormData(prev => ({ ...prev, name: e.target.value }))}
+                    className="w-full bg-stone-900 border border-stone-700 rounded-xl px-3 py-2 text-xs text-white focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold text-stone-300 block mb-1">
+                    {t('Category Name (Urdu)', 'نام (اردو)')}
+                  </label>
+                  <input
+                    type="text"
+                    dir="rtl"
+                    placeholder="مثلاً کولڈ ڈرنکس، آئس کریم"
+                    value={categoryFormData.nameUrdu}
+                    onChange={(e) => setCategoryFormData(prev => ({ ...prev, nameUrdu: e.target.value }))}
+                    className="w-full bg-stone-900 border border-stone-700 rounded-xl px-3 py-2 text-xs text-amber-400 font-serif focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-stone-300 block mb-1">
+                  {t('Icon / Emoji', 'آئیکون / ایموجی')}
+                </label>
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  {['🍽️', '🥤', '🍔', '🍗', '🥩', '🍚', '🍨', '☕', '🍕', '🍰', '🍟', '🍹'].map(emoji => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => setCategoryFormData(prev => ({ ...prev, icon: emoji }))}
+                      className={`h-8 w-8 rounded-lg text-sm flex items-center justify-center border cursor-pointer transition-all shrink-0 ${
+                        categoryFormData.icon === emoji
+                          ? 'bg-amber-500/20 border-amber-500 scale-110 shadow-sm'
+                          : 'bg-stone-900 border-stone-800 hover:border-stone-600'
+                      }`}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="submit"
+                  className="flex-1 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  <Check className="h-3.5 w-3.5 stroke-[3]" />
+                  <span>{editingCategory ? t('Update Category', 'اپڈیٹ کریں') : t('Save Category', 'محفوظ کریں')}</span>
+                </button>
+                {editingCategory && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCategory(null);
+                      setCategoryFormData({ name: '', nameUrdu: '', icon: '🍽️' });
+                    }}
+                    className="px-3 py-2 rounded-xl bg-stone-800 text-stone-300 text-xs font-bold hover:bg-stone-700 cursor-pointer"
+                  >
+                    {t('Cancel Edit', 'منسوخ')}
+                  </button>
+                )}
+              </div>
+            </form>
+
+            {/* List of Existing Categories */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold text-stone-400">
+                {t('Existing Categories', 'موجودہ کیٹیگریز')} ({categories.length})
+              </h4>
+              <div className="space-y-1.5 max-h-56 overflow-y-auto pe-1">
+                {categories.map(cat => {
+                  const itemCount = menuItems.filter(m => m.category === cat.id).length;
+                  return (
+                    <div
+                      key={cat.id}
+                      className="p-2.5 rounded-xl bg-stone-950/60 border border-stone-800/80 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-lg">{cat.icon || '🍽️'}</span>
+                        <div>
+                          <span className="font-bold text-white text-xs block">{cat.name}</span>
+                          <span className="text-[10px] text-amber-500/80 block font-serif">{cat.nameUrdu}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-stone-900 border border-stone-800 text-stone-400">
+                          {itemCount} {t('items', 'آئٹمز')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleEditCategory(cat)}
+                          className="p-1.5 rounded-lg text-stone-400 hover:text-amber-400 hover:bg-stone-800 cursor-pointer"
+                          title={t('Edit Category', 'ترمیم کریں')}
+                        >
+                          <Edit className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCategory(cat)}
+                          className="p-1.5 rounded-lg text-stone-400 hover:text-rose-400 hover:bg-stone-800 cursor-pointer"
+                          title={t('Delete Category', 'حذف کریں')}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Dish Confirm Modal */}
+      {deleteConfirmDish && (
+        <div 
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          onClick={() => setDeleteConfirmDish(null)}
+        >
+          <div 
+            className="w-full max-w-sm bg-stone-900 rounded-3xl border border-rose-500/50 p-6 shadow-2xl space-y-4 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 border border-rose-500/40 flex items-center justify-center mx-auto">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+
+            <div>
+              <h3 className="text-base font-black text-white">
+                {t('Delete Dish from Menu?', 'کیا آپ یہ ڈش مینیو سے حذف کرنا چاہتے ہیں؟')}
+              </h3>
+              <p className="text-xs text-amber-400 font-bold mt-1">
+                {deleteConfirmDish.name} ({deleteConfirmDish.nameUrdu})
+              </p>
+              <p className="text-[11px] text-stone-400 mt-1">
+                {t('This dish will be permanently removed from the POS and Waiter App.', 'یہ ڈش مستقل طور پر مینیو اور ویٹر ایپ سے ختم کر دی جائے گی۔')}
+              </p>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={handleConfirmDeleteDish}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer"
+              >
+                {t('Yes, Delete Dish', 'ہاں، ڈش حذف کریں')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmDish(null)}
+                className="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-bold cursor-pointer"
+              >
+                {t('Cancel', 'منسوخ')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Category Confirm Modal */}
+      {deleteConfirmCategory && (
+        <div 
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          onClick={() => setDeleteConfirmCategory(null)}
+        >
+          <div 
+            className="w-full max-w-sm bg-stone-900 rounded-3xl border border-rose-500/50 p-6 shadow-2xl space-y-4 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 border border-rose-500/40 flex items-center justify-center mx-auto">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+
+            <div>
+              <h3 className="text-base font-black text-white">
+                {t('Delete Category?', 'کیٹیگری حذف کریں؟')}
+              </h3>
+              <p className="text-xs text-amber-400 font-bold mt-1">
+                {deleteConfirmCategory.name} ({deleteConfirmCategory.nameUrdu})
+              </p>
+              <p className="text-[11px] text-stone-400 mt-1">
+                {t('Dishes under this category will remain, but the category tab will be removed.', 'اس کیٹیگری کے کھانے محفوظ رہیں گے لیکن ٹیب ہٹا دیا جائے گا۔')}
+              </p>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={handleConfirmDeleteCategory}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer"
+              >
+                {t('Yes, Delete Category', 'ہاں، کیٹیگری حذف کریں')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmCategory(null)}
+                className="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-bold cursor-pointer"
+              >
+                {t('Cancel', 'منسوخ')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pending Waiter Orders Review & KOT Purchi Dispatch Modal */}
+      {waiterOrderModalOpen && (
+        <div 
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 animate-in fade-in"
+          onClick={() => setWaiterOrderModalOpen(false)}
+        >
+          <div 
+            className="w-full max-w-3xl bg-stone-900 rounded-3xl border border-amber-500/40 p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-stone-800 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2.5 rounded-2xl bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                  <ChefHat className="h-6 w-6" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
+                    <span>{t('Waiter Orders & KOT Purchi Dispatch', 'ویٹر آرڈرز و کچن پرچی ڈسپیچ', 'مراجعة طلبات الويتر وطباعة الپرچی')}</span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-black font-mono font-black text-xs">
+                      {pendingWaiterOrders.length}
+                    </span>
+                  </h3>
+                  <p className="text-xs text-stone-400">
+                    {t(
+                      'Cashier Counter: Review booked items, print thermal KOT purchi (پرچی), and dispatch to Kitchen cook.',
+                      'کاؤنٹر کیشئر: آئٹمز چیک کر کے پرچی نکالیں تاکہ کچن شیف کھانا پکانا شروع کرے۔'
+                    )}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setWaiterOrderModalOpen(false)}
+                className="p-2 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Orders List Container */}
+            <div className="flex-1 overflow-y-auto space-y-3.5 pe-1">
+              {pendingWaiterOrders.length === 0 ? (
+                <div className="p-12 text-center text-stone-400 space-y-3">
+                  <CheckCheck className="h-12 w-12 text-emerald-400 mx-auto opacity-70" />
+                  <p className="font-bold text-sm text-white">
+                    {t('All caught up! No pending waiter orders.', 'تمام آرڈرز مکمل ہیں! کوئی آرڈر زیر التواء نہیں ہے۔', 'لا توجد طلبات معلقة من الويتر.')}
+                  </p>
+                  <p className="text-xs text-stone-500">
+                    {t('New table orders from waiter mobile phones will appear here instantly.', 'ویٹر کے موبائل سے بھیجے گئے نئے آرڈرز یہاں فوری طور پر ظاہر ہوں گے۔')}
+                  </p>
+                </div>
+              ) : (
+                pendingWaiterOrders.map(order => (
+                  <div
+                    key={order.id}
+                    className="p-4 rounded-2xl bg-stone-950/90 border border-amber-500/30 hover:border-amber-500/60 transition-all space-y-3 shadow-lg"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-stone-800/80">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-black text-amber-400 text-sm sm:text-base">
+                            {order.orderNumber}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md bg-stone-800 text-stone-300 font-bold text-[10px] uppercase">
+                            {order.orderType.replace('_', ' ')}
+                          </span>
+                          <span className="text-xs text-stone-400">
+                            • {new Date(order.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                        <div className="text-xs text-stone-300 mt-1 flex items-center gap-3">
+                          {order.tableNumber && (
+                            <span className="font-bold text-white">
+                              🪑 {t('Table:', 'ٹیبل:')} <span className="text-amber-400 font-mono text-sm">{order.tableNumber}</span>
+                            </span>
+                          )}
+                          {order.roomNumber && (
+                            <span className="font-bold text-white">
+                              🏨 {t('Room:', 'کمرہ:')} <span className="text-amber-400 font-mono text-sm">{order.roomNumber}</span>
+                            </span>
+                          )}
+                          <span className="text-stone-400">
+                            👤 {t('Waiter:', 'ویٹر:')} <strong className="text-emerald-400">{order.waiterName || order.waiterId || 'Staff'}</strong>
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="text-start sm:text-end">
+                        <span className="text-[10px] text-stone-400 block">{t('Total Amount', 'کل رقم')}</span>
+                        <span className="font-mono font-black text-white text-base">
+                          {formatMoney(order.totalAmount, settings)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Items List */}
+                    <div className="space-y-1.5 bg-stone-900/90 p-3 rounded-xl border border-stone-800/80">
+                      <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider block mb-1">
+                        {t('Ordered Items to Cook:', 'پکوان کی تفصیل برائے کچن:')}
+                      </span>
+                      {order.items.map((it, idx) => (
+                        <div key={idx} className="flex justify-between items-center text-xs text-stone-200">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-black text-amber-400 text-sm">
+                              {it.qty}x
+                            </span>
+                            <span>
+                              <strong className="text-white">{it.menuItem.name}</strong>
+                              {it.menuItem.nameUrdu && <span className="text-stone-400 text-[11px]"> ({it.menuItem.nameUrdu})</span>}
+                              {it.selectedVariant && <span className="text-amber-400 text-[11px]"> [{it.selectedVariant.name}]</span>}
+                              {it.portionSelected && <span className="text-stone-400 text-[10px]"> ({it.portionSelected.toUpperCase()})</span>}
+                              {it.specialNotes && <span className="text-rose-400 text-[10px] block">★ {it.specialNotes}</span>}
+                            </span>
+                          </div>
+                          <span className="font-mono text-stone-400">
+                            {formatMoney(it.menuItem.price * it.qty, settings)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Action Buttons: 1-Click Print KOT Purchi & Dispatch, or Reject */}
+                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 pt-1">
+                      <div className="text-[11px] text-stone-400">
+                        {t('Status:', 'کیفیت:')}{' '}
+                        <span className="text-amber-400 font-bold uppercase">
+                          {order.status.replace('_', ' ')}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                        <button
+                          type="button"
+                          onClick={() => handleRejectWaiterOrder(order.id)}
+                          className="px-3 py-2 rounded-xl bg-stone-800 hover:bg-rose-950/40 text-stone-400 hover:text-rose-400 border border-stone-700 hover:border-rose-500/50 text-xs font-bold transition-all cursor-pointer"
+                        >
+                          {t('Reject / Cancel', 'مسترد کریں', 'إلغاء')}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleApproveWaiterOrder(order.id)}
+                          className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-white font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition-all active:scale-95 cursor-pointer flex items-center gap-2"
+                        >
+                          <Printer className="h-4 w-4" />
+                          <span>{t('Print KOT Purchi & Dispatch to Kitchen', 'پرچی نکالیں اور کچن بھیجیں', 'طباعة الپرچی وإرسال للمطبخ')}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="pt-2 border-t border-stone-800 flex justify-between items-center text-xs text-stone-400 shrink-0">
+              <span>
+                {t('Auto-refreshing live every 3s', 'ہر 3 سیکنڈ بعد ازخود اپڈیٹ')}
+              </span>
+              <button
+                type="button"
+                onClick={() => setWaiterOrderModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-white font-bold cursor-pointer"
+              >
+                {t('Close', 'بند کریں', 'إغلاق')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* KOT Modal */}
+      <KotModal kot={activeKot} onClose={() => setActiveKot(null)} />
+
+      {/* Final Receipt Modal */}
+      <ReceiptModal order={activeReceipt} onClose={() => setActiveReceipt(null)} />
+    </div>
+  );
+};

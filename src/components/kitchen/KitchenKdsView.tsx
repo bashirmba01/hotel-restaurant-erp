@@ -1,0 +1,598 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { RestaurantOrder, OrderStatus, KotTicket } from '../../types';
+import { dataService } from '../../services/dataService';
+import { useLanguage } from '../../context/LanguageContext';
+import { KotModal } from '../restaurant/KotModal';
+import {
+  ChefHat,
+  Clock,
+  CheckCircle2,
+  AlertCircle,
+  Bell,
+  Volume2,
+  VolumeX,
+  Printer,
+  Sparkles,
+  UtensilsCrossed,
+  Flame,
+  ArrowRight,
+  RotateCcw,
+  Bike,
+  ShoppingBag,
+  Building2,
+  UserCheck,
+  MapPin,
+  X,
+  Check
+} from 'lucide-react';
+
+export const KitchenKdsView: React.FC = () => {
+  const { isEn, t } = useLanguage();
+  const [orders, setOrders] = useState<RestaurantOrder[]>(() => dataService.getOrders());
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [activeKot, setActiveKot] = useState<KotTicket | null>(null);
+  const [now, setNow] = useState(Date.now());
+
+  // Refresh timer every 5 seconds for smooth cook time display
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(Date.now());
+      setOrders(dataService.getOrders());
+    }, 5000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const playChime = () => {
+    if (!soundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.35);
+    } catch {}
+  };
+
+  const handleUpdateStatus = (orderId: string, nextStatus: OrderStatus) => {
+    playChime();
+    dataService.updateOrderStatus(orderId, nextStatus);
+    setOrders(dataService.getOrders());
+  };
+
+  const handleReprintKot = (order: RestaurantOrder) => {
+    const kots = dataService.getKots();
+    const existing = kots.find(k => k.orderId === order.id);
+    if (existing) {
+      setActiveKot(existing);
+    } else {
+      const tempKot: KotTicket = {
+        id: `kot_${Date.now()}`,
+        kotNumber: order.kotNumber,
+        orderId: order.id,
+        orderType: order.orderType,
+        tableNumber: order.tableNumber,
+        roomNumber: order.roomNumber,
+        waiterName: order.waiterName,
+        timestamp: order.timestamp,
+        items: order.items.map(i => ({
+          name: i.menuItem.name,
+          nameUrdu: i.menuItem.nameUrdu,
+          qty: i.qty,
+          portion: i.portionSelected,
+          variant: i.selectedVariant?.name,
+          notes: i.specialNotes
+        }))
+      };
+      setActiveKot(tempKot);
+    }
+  };
+
+  // Waiter & Order Type Filters
+  const [selectedFilterWaiter, setSelectedFilterWaiter] = useState<string>('all');
+  const [selectedOrderType, setSelectedOrderType] = useState<string>('all');
+  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
+  const [readyToast, setReadyToast] = useState<string | null>(null);
+
+  // Group active orders by waiter / counter
+  const waiterCounts = useMemo(() => {
+    const active = orders.filter(o => o.status !== 'completed' && o.status !== 'cancelled');
+    const map: Record<string, { id: string; name: string; count: number }> = {};
+    active.forEach(o => {
+      const id = o.waiterId || (o.waiterName ? o.waiterName.replace(/[^a-zA-Z0-9]/g, '_') : 'counter');
+      const name = o.waiterName ? o.waiterName.split('(')[0].trim() : 'Counter';
+      if (!map[id]) {
+        map[id] = { id, name, count: 0 };
+      }
+      map[id].count++;
+    });
+    return Object.values(map);
+  }, [orders]);
+
+  // Filtered orders list
+  const filteredOrders = useMemo(() => {
+    return orders.filter(o => {
+      if (selectedFilterWaiter !== 'all') {
+        const matchesWaiter = 
+          o.waiterId === selectedFilterWaiter || 
+          (o.waiterName && o.waiterName.includes(selectedFilterWaiter)) ||
+          (!o.waiterId && selectedFilterWaiter === 'counter');
+        if (!matchesWaiter) return false;
+      }
+      if (selectedOrderType !== 'all') {
+        if (o.orderType !== selectedOrderType) return false;
+      }
+      return true;
+    });
+  }, [orders, selectedFilterWaiter, selectedOrderType]);
+
+  // Pipeline categorization
+  const newOrders = filteredOrders.filter(o => o.status === 'booked' || o.status === 'kot_printed');
+  const preparingOrders = filteredOrders.filter(o => o.status === 'preparing');
+  const readyOrders = filteredOrders.filter(o => o.status === 'ready');
+  const servedOrders = filteredOrders.filter(o => o.status === 'served').slice(0, 10);
+
+  const toggleItemChecked = (itemId: string) => {
+    setCheckedItems(prev => ({ ...prev, [itemId]: !prev[itemId] }));
+  };
+
+  const getElapsedTimeStr = (startedAt?: string, fallbackTimestamp?: string) => {
+    const ref = startedAt ? new Date(startedAt).getTime() : (fallbackTimestamp ? new Date(fallbackTimestamp).getTime() : now);
+    const diffSecs = Math.max(0, Math.floor((now - ref) / 1000));
+    const mins = Math.floor(diffSecs / 60);
+    const secs = diffSecs % 60;
+    if (mins >= 1440) {
+      const days = Math.floor(mins / 1440);
+      const remHours = Math.floor((mins % 1440) / 60);
+      return `${days}d ${remHours}h`;
+    }
+    if (mins >= 60) {
+      const hours = Math.floor(mins / 60);
+      const remMins = mins % 60;
+      return `${hours}h ${remMins}m`;
+    }
+    return `${mins}m ${secs < 10 ? '0' : ''}${secs}s`;
+  };
+
+  const getTimerColor = (startedAt?: string, fallbackTimestamp?: string) => {
+    const ref = startedAt ? new Date(startedAt).getTime() : (fallbackTimestamp ? new Date(fallbackTimestamp).getTime() : now);
+    const mins = Math.floor((now - ref) / 60000);
+    if (mins < 15) return 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30';
+    if (mins < 25) return 'text-amber-400 bg-amber-500/10 border-amber-500/30';
+    return 'text-rose-400 bg-rose-500/15 border-rose-500/40 animate-pulse';
+  };
+
+  const renderOrderCard = (order: RestaurantOrder, currentColumn: 'new' | 'preparing' | 'ready' | 'served') => {
+    const timerColor = getTimerColor(order.prepStartedAt, order.timestamp);
+    const elapsedStr = getElapsedTimeStr(order.prepStartedAt, order.timestamp);
+
+    return (
+      <div
+        key={order.id}
+        className="p-4 rounded-2xl glass-card neon-card border border-stone-800 shadow-xl space-y-3 relative overflow-hidden transition-all hover:border-amber-500/50"
+      >
+        {/* Header: Table / Destination & Timer */}
+        <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-stone-800">
+          <div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-xs font-mono font-black px-2 py-0.5 rounded-lg bg-stone-800 text-stone-300 border border-stone-700">
+                #{order.orderNumber}
+              </span>
+              <span className="text-xs font-mono font-bold text-amber-400">
+                KOT #{order.kotNumber}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 mt-1 text-sm font-black text-white">
+              {order.orderType === 'dine_in' && (
+                <>
+                  <UtensilsCrossed className="h-4 w-4 text-amber-400" />
+                  <span>{t('Table', 'ٹیبل')} {order.tableNumber || 'N/A'}</span>
+                </>
+              )}
+              {order.orderType === 'room_service' && (
+                <>
+                  <Building2 className="h-4 w-4 text-cyan-400" />
+                  <span>{t('Room', 'کمرہ')} {order.roomNumber}</span>
+                </>
+              )}
+              {order.orderType === 'takeaway' && (
+                <>
+                  <ShoppingBag className="h-4 w-4 text-emerald-400" />
+                  <span>{t('Takeaway', 'ٹیک اوے')}</span>
+                </>
+              )}
+              {order.orderType === 'delivery' && (
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 text-purple-400 font-bold text-xs">
+                    <Bike className="h-4 w-4" />
+                    <span>{t('Home Delivery', 'ہوم ڈلیوری')}</span>
+                  </div>
+                  {order.customerName && (
+                    <div className="text-[11px] text-stone-200 font-bold">
+                      {order.customerName} {order.customerPhone ? `(${order.customerPhone})` : ''}
+                    </div>
+                  )}
+                  {order.deliveryAddress && (
+                    <div className="text-[10px] text-stone-400 truncate max-w-[200px]" title={order.deliveryAddress}>
+                      🏠 {order.deliveryAddress}
+                    </div>
+                  )}
+                  {order.riderName && (
+                    <div className="text-[10px] text-amber-400 font-bold">
+                      🚴 Rider: {order.riderName}
+                    </div>
+                  )}
+                  {order.deliveryLocationUrl && (
+                    <a
+                      href={order.deliveryLocationUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold hover:bg-emerald-500/30"
+                    >
+                      <MapPin className="h-3 w-3" />
+                      <span>Maps Pin ↗</span>
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+            {order.waiterName && order.orderType !== 'delivery' && (
+              <p className="text-[11px] text-stone-400 flex items-center gap-1 mt-0.5 whitespace-nowrap truncate max-w-[200px]">
+                <UserCheck className="h-3 w-3 text-stone-500 shrink-0" />
+                <span className="truncate">{order.waiterName}</span>
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col items-end gap-1">
+            <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-lg border flex items-center gap-1 ${timerColor}`}>
+              <Clock className="h-3 w-3" />
+              {elapsedStr}
+            </span>
+            <button
+              onClick={() => handleReprintKot(order)}
+              className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-white transition-colors cursor-pointer"
+              title={t('Reprint KOT', 'کے او ٹی دوبارہ پرنٹ کریں')}
+            >
+              <Printer className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Dishes List with Click-to-Done Checklist */}
+        <div className="space-y-1.5 max-h-48 overflow-y-auto pe-1 custom-scrollbar">
+          {order.items.map((item, idx) => {
+            const itemKey = `${order.id}_${item.id || idx}`;
+            const isDone = !!checkedItems[itemKey];
+
+            return (
+              <div
+                key={idx}
+                onClick={() => toggleItemChecked(itemKey)}
+                className={`p-2 rounded-xl border flex items-start justify-between gap-2 cursor-pointer transition-all ${
+                  isDone
+                    ? 'bg-emerald-950/20 border-emerald-500/30 opacity-60'
+                    : 'bg-stone-900/90 border-stone-800/80 hover:border-amber-500/30'
+                }`}
+                title={isEn ? "Click to mark item prepared" : "آئٹم تیار نشان زد کرنے کے لیے کلک کریں"}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className={`text-xs font-black leading-tight ${isDone ? 'line-through text-stone-400' : 'text-white'}`}>
+                      {isEn ? item.menuItem.name : item.menuItem.nameUrdu}
+                    </span>
+                    {isDone && <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />}
+                    {item.portionSelected && (
+                      <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-400 font-bold uppercase">
+                        {item.portionSelected}
+                      </span>
+                    )}
+                  </div>
+                  {item.selectedVariant && (
+                    <span className="text-[10px] text-stone-400 block font-mono">
+                      [{item.selectedVariant.name}]
+                    </span>
+                  )}
+                  {item.selectedModifiers && item.selectedModifiers.length > 0 && (
+                    <span className="text-[9px] text-amber-500/80 block">
+                      + {item.selectedModifiers.map(m => m.name).join(', ')}
+                    </span>
+                  )}
+                  {item.specialNotes && (
+                    <span className="text-[9px] text-rose-400 font-bold block">
+                      ★ {item.specialNotes}
+                    </span>
+                  )}
+                </div>
+                <span className={`h-6 w-6 rounded-lg font-mono font-black text-xs flex items-center justify-center shrink-0 border ${
+                  isDone
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                    : 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                }`}>
+                  x{item.qty}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Workflow Action Buttons */}
+        <div className="pt-2 border-t border-stone-800">
+          {currentColumn === 'new' && (
+            <button
+              onClick={() => handleUpdateStatus(order.id, 'preparing')}
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+            >
+              <Flame className="h-4 w-4" />
+              {t('Start Cooking (شروع کریں)', 'کھانا پکانا شروع کریں')}
+            </button>
+          )}
+
+          {currentColumn === 'preparing' && (
+            <button
+              onClick={() => handleUpdateStatus(order.id, 'ready')}
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-md shadow-emerald-600/30 transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+            >
+              <Bell className="h-4 w-4" />
+              {t('Food is Ready! (تیار ہے)', 'کھانا تیار ہے — ویٹر کو مطلع کریں')}
+            </button>
+          )}
+
+          {currentColumn === 'ready' && (
+            <button
+              onClick={() => handleUpdateStatus(order.id, 'served')}
+              className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {order.orderType === 'delivery'
+                ? t('Dispatch with Rider (روانہ کریں)', 'ڈلیوری رائڈر کے ساتھ روانہ کریں')
+                : t('Mark Served to Table (پیش کیا)', 'ٹیبل پر پیش کر دیا گیا')}
+            </button>
+          )}
+
+          {currentColumn === 'served' && (
+            <div className="flex items-center justify-between text-xs text-stone-400">
+              <span className="text-emerald-400 font-bold flex items-center gap-1">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {t('Served', 'پیش شدہ')}
+              </span>
+              <button
+                onClick={() => handleUpdateStatus(order.id, 'preparing')}
+                className="text-[10px] text-stone-500 hover:text-stone-300 flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" /> {t('Reopen', 'دوبارہ کھولیں')}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-4 w-full">
+      {/* Header & KDS Controls */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-3xl glass-card border border-amber-500/30 shadow-xl">
+        <div>
+          <h2 className="text-lg sm:text-xl font-black text-white flex items-center gap-2.5">
+            <ChefHat className="h-6 w-6 text-amber-500" />
+            {t('Live Kitchen Display System (KDS)', 'باورچی خانہ لائیو آرڈر مانیٹر (KDS)')}
+          </h2>
+          <p className="text-xs text-stone-400 mt-0.5">
+            {t('Real-time order pipeline from order booking to cooking, plating & table delivery', 'آرڈر کی بکنگ سے لے کر تیاری، تیار ہونے اور ٹیبل تک پہنچنے کا مکمل لائیو ٹریکر')}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setSoundEnabled(!soundEnabled)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
+              soundEnabled
+                ? 'bg-amber-500/15 border-amber-500/30 text-amber-400'
+                : 'bg-stone-900 border-stone-800 text-stone-500'
+            }`}
+          >
+            {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            <span>{soundEnabled ? t('Chime ON', 'گھنٹی آن') : t('Muted', 'آواز بند')}</span>
+          </button>
+
+          <div className="flex items-center gap-2 text-xs font-mono font-bold">
+            <span className="px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30">
+              {newOrders.length + preparingOrders.length} {t('Active Orders', 'فعال آرڈرز')}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Ready Alert Toast */}
+      {readyToast && (
+        <div className="p-3.5 rounded-2xl bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 text-xs font-bold flex items-center justify-between gap-2 shadow-xl animate-in fade-in">
+          <div className="flex items-center gap-2">
+            <Bell className="h-4 w-4 text-emerald-400 animate-bounce" />
+            <span>{readyToast}</span>
+          </div>
+          <button onClick={() => setReadyToast(null)} className="text-emerald-400 hover:text-white">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Waiter & Order Origin Dispatch Summary Bar */}
+      <div className="p-3 rounded-2xl bg-stone-900/90 border border-stone-800 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-inner">
+        {/* Waiter Selector Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-scrollbar">
+          <span className="text-[11px] text-stone-400 font-bold shrink-0 flex items-center gap-1 me-1">
+            <UserCheck className="h-3.5 w-3.5 text-amber-400" />
+            <span>{t('By Staff / Waiter:', 'ویٹر کے لحاظ سے:')}</span>
+          </span>
+
+          <button
+            onClick={() => setSelectedFilterWaiter('all')}
+            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 border ${
+              selectedFilterWaiter === 'all'
+                ? 'bg-amber-500 text-black border-amber-500 shadow-sm'
+                : 'bg-stone-800 hover:bg-stone-700 text-stone-300 border-stone-700'
+            }`}
+          >
+            {t('All Staff', 'تمام اسٹاف')} ({orders.filter(o => o.status !== 'completed' && o.status !== 'cancelled').length})
+          </button>
+
+          {waiterCounts.map(w => (
+            <button
+              key={w.id}
+              onClick={() => setSelectedFilterWaiter(w.id)}
+              className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 border flex items-center gap-1.5 ${
+                selectedFilterWaiter === w.id
+                  ? 'bg-amber-500 text-black border-amber-500 shadow-sm'
+                  : 'bg-stone-800 hover:bg-stone-700 text-stone-300 border-stone-700'
+              }`}
+            >
+              <span>{w.name}</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
+                selectedFilterWaiter === w.id ? 'bg-black text-amber-300' : 'bg-stone-950 text-amber-400'
+              }`}>
+                {w.count}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {/* Order Type Filter */}
+        <div className="flex items-center gap-1.5 shrink-0 self-end md:self-auto">
+          {(['all', 'dine_in', 'delivery', 'takeaway', 'room_service'] as const).map(type => (
+            <button
+              key={type}
+              onClick={() => setSelectedOrderType(type)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer capitalize ${
+                selectedOrderType === type
+                  ? 'bg-stone-700 text-amber-300 border border-amber-500/40 shadow-xs'
+                  : 'text-stone-400 hover:text-white'
+              }`}
+            >
+              {type === 'all' ? t('All', 'سب') :
+               type === 'dine_in' ? t('Dine-In', 'ڈائن ان') :
+               type === 'delivery' ? t('Delivery', 'ڈلیوری') :
+               type === 'takeaway' ? t('Takeaway', 'ٹیک اوے') : t('Room', 'روم')}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* 4-Stage Kanban Pipeline */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
+        {/* Column 1: New Orders (Booked / KOT Generated) */}
+        <div className="space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-amber-500/30 min-h-[500px]">
+          <div className="flex items-center justify-between pb-2 border-b border-stone-800">
+            <div className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-500 animate-ping" />
+              <h3 className="font-black text-sm text-white">
+                {t('1. New Orders (KOT)', '1. نئے آرڈرز (KOT)')}
+              </h3>
+            </div>
+            <span className="text-xs font-mono font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400">
+              {newOrders.length}
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {newOrders.length === 0 ? (
+              <div className="text-center py-16 text-stone-600 text-xs">
+                <ChefHat className="h-8 w-8 mx-auto mb-2 opacity-20" />
+                {t('No new orders waiting', 'کوئی نیا آرڈر نہیں')}
+              </div>
+            ) : (
+              newOrders.map(o => renderOrderCard(o, 'new'))
+            )}
+          </div>
+        </div>
+
+        {/* Column 2: In Kitchen / Preparing */}
+        <div className="space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-orange-500/30 min-h-[500px]">
+          <div className="flex items-center justify-between pb-2 border-b border-stone-800">
+            <div className="flex items-center gap-2">
+              <Flame className="h-4 w-4 text-orange-400 animate-bounce" />
+              <h3 className="font-black text-sm text-white">
+                {t('2. Cooking (تیاری جاری)', '2. تیاری جاری (کوکنگ)')}
+              </h3>
+            </div>
+            <span className="text-xs font-mono font-black px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-400">
+              {preparingOrders.length}
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {preparingOrders.length === 0 ? (
+              <div className="text-center py-16 text-stone-600 text-xs">
+                <Flame className="h-8 w-8 mx-auto mb-2 opacity-20" />
+                {t('No food currently cooking', 'کوئی کھانا زیرِ تیاری نہیں')}
+              </div>
+            ) : (
+              preparingOrders.map(o => renderOrderCard(o, 'preparing'))
+            )}
+          </div>
+        </div>
+
+        {/* Column 3: Ready for Serving */}
+        <div className="space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-emerald-500/30 min-h-[500px]">
+          <div className="flex items-center justify-between pb-2 border-b border-stone-800">
+            <div className="flex items-center gap-2">
+              <Bell className="h-4 w-4 text-emerald-400 animate-pulse" />
+              <h3 className="font-black text-sm text-white">
+                {t('3. Ready to Serve (تیار ہے)', '3. پیش کرنے کے لیے تیار')}
+              </h3>
+            </div>
+            <span className="text-xs font-mono font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">
+              {readyOrders.length}
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {readyOrders.length === 0 ? (
+              <div className="text-center py-16 text-stone-600 text-xs">
+                <Bell className="h-8 w-8 mx-auto mb-2 opacity-20" />
+                {t('No plated dishes waiting', 'کوئی تیار کھانا منتظر نہیں')}
+              </div>
+            ) : (
+              readyOrders.map(o => renderOrderCard(o, 'ready'))
+            )}
+          </div>
+        </div>
+
+        {/* Column 4: Served / Completed */}
+        <div className="space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-blue-500/30 min-h-[500px]">
+          <div className="flex items-center justify-between pb-2 border-b border-stone-800">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-blue-400" />
+              <h3 className="font-black text-sm text-white">
+                {t('4. Served to Table', '4. ٹیبل پر پیش شدہ')}
+              </h3>
+            </div>
+            <span className="text-xs font-mono font-black px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400">
+              {servedOrders.length}
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {servedOrders.length === 0 ? (
+              <div className="text-center py-16 text-stone-600 text-xs">
+                <UtensilsCrossed className="h-8 w-8 mx-auto mb-2 opacity-20" />
+                {t('No served orders yet', 'ابھی تک کوئی آرڈر پیش نہیں ہوا')}
+              </div>
+            ) : (
+              servedOrders.map(o => renderOrderCard(o, 'served'))
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* KOT Modal if reprint requested */}
+      <KotModal kot={activeKot} onClose={() => setActiveKot(null)} />
+    </div>
+  );
+};

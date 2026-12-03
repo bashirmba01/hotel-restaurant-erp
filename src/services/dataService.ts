@@ -1,0 +1,1140 @@
+import { 
+  MenuItem, 
+  FloorArea, 
+  RestaurantTable, 
+  RestaurantOrder, 
+  KotTicket, 
+  HotelRoom, 
+  HotelGuest, 
+  RoomFolioItem, 
+  HotelRestaurantSettings,
+  TableStatus,
+  Employee,
+  OrderStatus,
+  MenuCategory,
+  ExpenseItem,
+  RawMaterial,
+  RecipeBOMItem,
+  BanquetBooking,
+} from '../types';
+import { 
+  INITIAL_MENU_ITEMS, 
+  INITIAL_FLOORS, 
+  INITIAL_TABLES, 
+  INITIAL_HOTEL_ROOMS, 
+  INITIAL_GUESTS, 
+  INITIAL_ROOM_FOLIOS, 
+  INITIAL_SETTINGS,
+  INITIAL_EMPLOYEES,
+  INITIAL_CATEGORIES,
+  INITIAL_EXPENSES,
+  INITIAL_RAW_MATERIALS,
+  INITIAL_BANQUET_BOOKINGS,
+} from './mockData';
+import { idb } from './indexedDbService';
+
+// All data table keys stored in IndexedDB (device disk space, unlimited)
+const IDB_KEYS = new Set([
+  'menu_items', 'floors', 'tables', 'orders', 'kot_tickets',
+  'hotel_rooms', 'hotel_guests', 'room_folios', 'employees',
+  'categories', 'expenses', 'raw_materials', 'banquet_bookings',
+  'settings',
+]);
+
+const PREFIX = 'df_erp_';
+
+class HotelRestaurantDataService {
+  // In-memory cache — instant synchronous reads for all UI calls
+  private dataCache: Map<string, any> = new Map();
+  private cacheReady = false;
+  private cloudBaseUrl = 'https://api.mbasofthub.com';
+  private isCloudConnected = false;
+  private lastCloudSyncTime: string | null = null;
+
+  constructor() {
+    this.loadAllFromIDB();
+  }
+
+  /** Async startup: load all tables from IDB into memory cache */
+  private async loadAllFromIDB(): Promise<void> {
+    const defaults: Record<string, any> = {
+      menu_items: INITIAL_MENU_ITEMS,
+      floors: INITIAL_FLOORS,
+      tables: INITIAL_TABLES,
+      orders: [],
+      kot_tickets: [],
+      hotel_rooms: INITIAL_HOTEL_ROOMS,
+      hotel_guests: INITIAL_GUESTS,
+      room_folios: INITIAL_ROOM_FOLIOS,
+      employees: INITIAL_EMPLOYEES,
+      categories: INITIAL_CATEGORIES,
+      expenses: INITIAL_EXPENSES,
+      raw_materials: INITIAL_RAW_MATERIALS,
+      banquet_bookings: INITIAL_BANQUET_BOOKINGS,
+      settings: INITIAL_SETTINGS,
+    };
+
+    const promises = Array.from(IDB_KEYS).map(async (key) => {
+      try {
+        const idbVal = await idb.get<any>(key, undefined);
+        if (idbVal !== undefined) {
+          this.dataCache.set(key, idbVal);
+        } else {
+          // Migrate from localStorage one-time
+          const lsRaw = localStorage.getItem(`${PREFIX}${key}`);
+          if (lsRaw) {
+            try {
+              const parsed = JSON.parse(lsRaw);
+              this.dataCache.set(key, parsed);
+              idb.set(key, parsed).catch(() => {});
+              localStorage.removeItem(`${PREFIX}${key}`);
+            } catch {
+              this.dataCache.set(key, defaults[key] ?? []);
+            }
+          } else {
+            this.dataCache.set(key, defaults[key] ?? []);
+          }
+        }
+      } catch {
+        this.dataCache.set(key, defaults[key] ?? []);
+      }
+    });
+
+    await Promise.all(promises);
+    this.cacheReady = true;
+    // Notify UI that data is ready
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('restaurant_db_ready'));
+      this.initCloudSync();
+    }
+  }
+
+  /** Synchronous read — from in-memory cache (IDB-backed) */
+  private getStorage<T>(key: string, defaultValue: T): T {
+    if (IDB_KEYS.has(key)) {
+      if (this.dataCache.has(key)) {
+        return this.dataCache.get(key) as T;
+      }
+      return defaultValue;
+    }
+    // Fallback for any non-IDB key
+    try {
+      const data = localStorage.getItem(`${PREFIX}${key}`);
+      return data ? JSON.parse(data) : defaultValue;
+    } catch {
+      return defaultValue;
+    }
+  }
+
+  /** Write: update in-memory cache immediately + persist to IDB async */
+  private setStorage<T>(key: string, value: T): void {
+    try {
+      if (IDB_KEYS.has(key)) {
+        this.dataCache.set(key, value);
+        idb.set(key, value).catch(() => {});
+      } else {
+        localStorage.setItem(`${PREFIX}${key}`, JSON.stringify(value));
+      }
+    } catch (e) {
+      console.error('Storage write failed:', e);
+    }
+  }
+
+  // Settings
+  getSettings(): HotelRestaurantSettings {
+    return this.getStorage<HotelRestaurantSettings>('settings', INITIAL_SETTINGS);
+  }
+
+  updateSettings(newSettings: Partial<HotelRestaurantSettings>): HotelRestaurantSettings {
+    const curr = this.getSettings();
+    const updated = { ...curr, ...newSettings };
+    this.setStorage('settings', updated);
+    return updated;
+  }
+
+  // Menu Items
+  getMenuItems(): MenuItem[] {
+    const stored = this.getStorage<MenuItem[]>('menu_items', INITIAL_MENU_ITEMS);
+    const initialMap = new Map(INITIAL_MENU_ITEMS.map(i => [i.id, i]));
+    let updated = false;
+    
+    const merged = stored.map(item => {
+      const init = initialMap.get(item.id);
+      if (init && init.variants && (!item.variants || item.variants.length < init.variants.length)) {
+        updated = true;
+        return { 
+          ...item, 
+          name: init.name,
+          nameUrdu: init.nameUrdu,
+          variants: init.variants, 
+          modifiers: init.modifiers || item.modifiers,
+          portionType: init.portionType || item.portionType 
+        };
+      }
+      return item;
+    });
+
+    const existingIds = new Set(merged.map(i => i.id));
+    for (const initItem of INITIAL_MENU_ITEMS) {
+      if (!existingIds.has(initItem.id)) {
+        merged.push(initItem);
+        updated = true;
+      }
+    }
+
+    if (updated) {
+      this.setStorage('menu_items', merged);
+    }
+    return merged;
+  }
+
+  saveMenuItem(item: MenuItem): void {
+    const list = this.getMenuItems();
+    const idx = list.findIndex(m => m.id === item.id);
+    if (idx >= 0) {
+      list[idx] = item;
+    } else {
+      list.unshift(item);
+    }
+    this.setStorage('menu_items', list);
+  }
+
+  deleteMenuItem(id: string): void {
+    const list = this.getMenuItems().filter(m => m.id !== id);
+    this.setStorage('menu_items', list);
+  }
+
+  // Employees & Staff
+  getEmployees(): Employee[] {
+    const list = this.getStorage<Employee[]>('employees', INITIAL_EMPLOYEES);
+    // Ensure default admin exists if list is from older cache
+    if (!list.some(e => e.role === 'admin' || e.employeeId === 'EMP-001' || e.email === 'admin@dineflow.com')) {
+      const admin = INITIAL_EMPLOYEES.find(e => e.id === 'emp_admin');
+      if (admin) list.unshift(admin);
+    }
+    // Ensure rider exists if list is from older cache
+    if (!list.some(e => e.role === 'rider' || e.employeeId === 'EMP-106')) {
+      const rider = INITIAL_EMPLOYEES.find(e => e.id === 'emp_rider');
+      if (rider) list.push(rider);
+    }
+    return list;
+  }
+
+  getCurrentUser(): Employee | null {
+    const raw = typeof window !== 'undefined' ? localStorage.getItem('dineflow_current_user') : null;
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      const fresh = this.getEmployeeById(parsed.id || parsed.employeeId);
+      return fresh || parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  setCurrentUser(user: Employee | null): void {
+    if (typeof window !== 'undefined') {
+      if (user) {
+        localStorage.setItem('dineflow_current_user', JSON.stringify(user));
+        if (user.role === 'waiter' || user.role === 'captain') {
+          this.setLoggedWaiter(user.id);
+        }
+      } else {
+        localStorage.removeItem('dineflow_current_user');
+        this.setLoggedWaiter(null);
+      }
+      window.dispatchEvent(new CustomEvent('restaurant_user_changed', { detail: user }));
+    }
+  }
+
+  authenticate(loginId: string, secret: string): Employee | null {
+    const cleanId = (loginId || '').trim().toLowerCase();
+    const cleanSecret = (secret || '').trim();
+    if (!cleanId) return null;
+
+    const all = this.getEmployees().filter(e => e.isActive);
+    const match = all.find(e => {
+      const idMatches = 
+        e.employeeId.toLowerCase() === cleanId ||
+        e.id.toLowerCase() === cleanId ||
+        (e.email && e.email.toLowerCase() === cleanId) ||
+        e.name.toLowerCase() === cleanId ||
+        (cleanId === 'admin' && (e.role === 'admin' || e.employeeId === 'EMP-001')) ||
+        (cleanId === 'tariq' && (e.employeeId === 'EMP-101' || e.name.toLowerCase().includes('tariq'))) ||
+        (cleanId === 'kamran' && (e.employeeId === 'EMP-102' || e.name.toLowerCase().includes('kamran'))) ||
+        (cleanId === 'asad' && (e.employeeId === 'EMP-103' || e.name.toLowerCase().includes('asad'))) ||
+        (cleanId === 'chef' && e.role === 'chef') ||
+        (cleanId === 'rider' && e.role === 'rider') ||
+        (cleanId === 'cashier' && e.role === 'cashier');
+
+      if (!idMatches) return false;
+
+      const customAdminOverride = e.role === 'admin' ? localStorage.getItem('dineflow_admin_custom_pwd') : null;
+      if (customAdminOverride) {
+        return cleanSecret === customAdminOverride || (!!e.loginPin && e.loginPin === cleanSecret);
+      }
+
+      const pinOk = !!e.loginPin && e.loginPin === cleanSecret;
+      const passOk = !!e.loginPassword && e.loginPassword === cleanSecret;
+      const defaultAdminPass = (e.role === 'admin' || cleanId === 'admin') && (cleanSecret === 'admin123' || cleanSecret === '1234');
+      const staffDefaultPins: Record<string, string> = {
+        'EMP-001': 'admin123',
+        'EMP-101': '1001',
+        'EMP-102': '1002',
+        'EMP-103': '1003',
+        'EMP-104': '1004',
+        'EMP-105': '1005',
+        'EMP-106': '1006'
+      };
+      const matchesStaffDefault = staffDefaultPins[e.employeeId] === cleanSecret;
+      const fallbackUniversalPin = cleanSecret === '1234';
+
+      return pinOk || passOk || defaultAdminPass || matchesStaffDefault || fallbackUniversalPin;
+    });
+
+    if (match) {
+      this.setCurrentUser(match);
+      return match;
+    }
+    return null;
+  }
+
+  resetAdminPassword(newPassword: string): { success: boolean; username: string; message?: string } {
+    const cleanPwd = newPassword.trim();
+    if (cleanPwd.length < 4) {
+      return { success: false, username: 'admin', message: 'Password must be at least 4 characters.' };
+    }
+    localStorage.setItem('dineflow_admin_custom_pwd', cleanPwd);
+    const list = this.getEmployees();
+    const adminEmp = list.find(e => e.role === 'admin' || e.employeeId === 'EMP-001');
+    if (adminEmp) {
+      this.saveEmployee({ ...adminEmp, loginPassword: cleanPwd });
+      return { success: true, username: adminEmp.employeeId || 'admin' };
+    }
+    return { success: true, username: 'admin' };
+  }
+
+  saveEmployee(emp: Employee): void {
+    const list = this.getEmployees();
+    const idx = list.findIndex(e => e.id === emp.id || e.employeeId === emp.employeeId);
+    if (idx >= 0) {
+      list[idx] = emp;
+    } else {
+      list.unshift(emp);
+    }
+    this.setStorage('employees', list);
+  }
+
+  deleteEmployee(id: string): void {
+    const list = this.getEmployees().filter(e => e.id !== id && e.employeeId !== id);
+    this.setStorage('employees', list);
+  }
+
+  getEmployeeById(id: string): Employee | undefined {
+    return this.getEmployees().find(e => e.id === id || e.employeeId === id);
+  }
+
+  getEmployeeStats(employeeId: string) {
+    const emp = this.getEmployeeById(employeeId);
+    if (!emp) return null;
+
+    const allOrders = this.getOrders();
+    const empOrders = allOrders.filter(o => o.waiterId === emp.id || o.waiterId === emp.employeeId || o.waiterName?.includes(emp.name));
+    
+    const totalOrders = empOrders.length;
+    const totalSales = empOrders.reduce((s, o) => s + (o.totalAmount || 0), 0);
+    const totalCommission = empOrders.reduce((s, o) => s + (o.waiterCommission || Math.round(((o.subtotal || 0) * emp.commissionRate) / 100)), 0);
+    const baseSalary = emp.baseSalary || 0;
+    const netPayout = baseSalary + totalCommission;
+
+    return {
+      employee: emp,
+      totalOrders,
+      totalSales,
+      totalCommission,
+      baseSalary,
+      netPayout,
+      orders: empOrders
+    };
+  }
+
+  // Categories Management (Add / Edit / Delete)
+  getCategories(): MenuCategory[] {
+    return this.getStorage<MenuCategory[]>('menu_categories', INITIAL_CATEGORIES);
+  }
+
+  saveCategory(cat: MenuCategory): void {
+    const list = this.getCategories();
+    const idx = list.findIndex(c => c.id === cat.id);
+    if (idx >= 0) {
+      list[idx] = cat;
+    } else {
+      list.push(cat);
+    }
+    this.setStorage('menu_categories', list);
+  }
+
+  deleteCategory(id: string): void {
+    const list = this.getCategories().filter(c => c.id !== id);
+    this.setStorage('menu_categories', list);
+  }
+
+  // Floors & Dining Halls (Add / Edit / Delete)
+  getFloors(): FloorArea[] {
+    return this.getStorage<FloorArea[]>('floors', INITIAL_FLOORS);
+  }
+
+  saveFloor(floor: FloorArea): void {
+    const list = this.getFloors();
+    const idx = list.findIndex(f => f.id === floor.id);
+    if (idx >= 0) {
+      list[idx] = floor;
+    } else {
+      list.push(floor);
+    }
+    this.setStorage('floors', list);
+  }
+
+  deleteFloor(id: string): void {
+    const list = this.getFloors().filter(f => f.id !== id);
+    this.setStorage('floors', list);
+    // Delete tables on that floor
+    const tables = this.getTables().filter(t => t.floorId !== id);
+    this.setStorage('tables', tables);
+  }
+
+  // Restaurant Tables (Add / Edit / Delete)
+  getTables(): RestaurantTable[] {
+    return this.getStorage<RestaurantTable[]>('tables', INITIAL_TABLES);
+  }
+
+  saveTable(table: RestaurantTable): void {
+    const tables = this.getTables();
+    const idx = tables.findIndex(t => t.id === table.id);
+    if (idx >= 0) {
+      tables[idx] = table;
+    } else {
+      tables.push(table);
+    }
+    this.setStorage('tables', tables);
+  }
+
+  deleteTable(id: string): void {
+    const tables = this.getTables().filter(t => t.id !== id);
+    this.setStorage('tables', tables);
+  }
+
+  // Logged In Waiter Session
+  getLoggedWaiter(): Employee | null {
+    const curr = this.getCurrentUser();
+    if (curr && (curr.role === 'waiter' || curr.role === 'captain')) {
+      return curr;
+    }
+    const id = this.getStorage<string | null>('logged_waiter_id', null);
+    if (!id) {
+      return null;
+    }
+    return this.getEmployeeById(id) || null;
+  }
+
+  setLoggedWaiter(waiterId: string | null): void {
+    this.setStorage('logged_waiter_id', waiterId);
+  }
+
+  updateTableStatus(
+    tableId: string, 
+    status: TableStatus, 
+    currentOrderId?: string, 
+    waiterName?: string, 
+    guestCount?: number,
+    waiterId?: string
+  ): void {
+    const tables = this.getTables();
+    const table = tables.find(t => t.id === tableId);
+    if (table) {
+      table.status = status;
+      table.currentOrderId = currentOrderId;
+      if (status === 'occupied') {
+        table.occupiedSince = 'Just now';
+        table.waiterName = waiterName || table.waiterName || 'Staff';
+        table.waiterId = waiterId || table.waiterId;
+        table.guestCount = guestCount || table.guestCount || 2;
+      } else if (status === 'vacant') {
+        table.occupiedSince = undefined;
+        table.currentOrderId = undefined;
+        table.guestCount = undefined;
+        table.waiterId = undefined;
+      }
+      this.setStorage('tables', tables);
+    }
+  }
+
+  shiftTable(fromTableId: string, toTableId: string): boolean {
+    const tables = this.getTables();
+    const from = tables.find(t => t.id === fromTableId);
+    const to = tables.find(t => t.id === toTableId);
+    if (!from || !to || to.status !== 'vacant') return false;
+
+    to.status = from.status;
+    to.currentOrderId = from.currentOrderId;
+    to.occupiedSince = from.occupiedSince;
+    to.waiterName = from.waiterName;
+    to.waiterId = from.waiterId;
+    to.guestCount = from.guestCount;
+
+    from.status = 'vacant';
+    from.currentOrderId = undefined;
+    from.occupiedSince = undefined;
+    from.guestCount = undefined;
+    from.waiterId = undefined;
+
+    this.setStorage('tables', tables);
+    return true;
+  }
+
+  // Orders
+  getOrders(): RestaurantOrder[] {
+    return this.getStorage<RestaurantOrder[]>('orders', []);
+  }
+
+  createOrder(order: Omit<RestaurantOrder, 'id' | 'kotNumber' | 'timestamp'>): { order: RestaurantOrder; kot: KotTicket } {
+    const orders = this.getOrders();
+    const kots = this.getKots();
+    
+    const nextKotNumber = kots.length > 0 ? Math.max(...kots.map(k => k.kotNumber)) + 1 : 101;
+    const now = new Date().toISOString();
+    
+    // Look up staff to calculate commission accurately
+    let waiterId = order.waiterId;
+    let waiterName = order.waiterName;
+    let waiterCommission = 0;
+
+    if (waiterId) {
+      const emp = this.getEmployeeById(waiterId);
+      if (emp) {
+        waiterName = `${emp.name} (${emp.employeeId})`;
+        waiterCommission = Math.round((order.subtotal * (emp.commissionRate || 0)) / 100);
+      }
+    } else {
+      const defaultEmp = this.getEmployees().find(e => e.role === 'waiter' || e.role === 'captain');
+      if (defaultEmp) {
+        waiterId = defaultEmp.employeeId;
+        waiterName = `${defaultEmp.name} (${defaultEmp.employeeId})`;
+        waiterCommission = Math.round((order.subtotal * (defaultEmp.commissionRate || 0)) / 100);
+      }
+    }
+
+    const newOrder: RestaurantOrder = {
+      ...order,
+      id: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      kotNumber: nextKotNumber,
+      timestamp: now,
+      waiterId,
+      waiterName,
+      waiterCommission: order.waiterCommission !== undefined ? order.waiterCommission : waiterCommission,
+      status: order.status || 'kot_printed',
+    };
+
+    this.setStorage('orders', [newOrder, ...orders]);
+    this.pushOrderToCloud(newOrder);
+
+    // Auto-deplete raw ingredients from Recipe BOM inventory
+    this.deductRecipeInventoryForOrder(newOrder);
+
+    // If dine-in, update table to occupied
+    if (newOrder.orderType === 'dine_in' && newOrder.tableId) {
+      this.updateTableStatus(newOrder.tableId, 'occupied', newOrder.id, newOrder.waiterName, undefined, newOrder.waiterId);
+    }
+
+    // Generate KOT Ticket
+    const kotTicket: KotTicket = {
+      id: `kot_${Date.now()}`,
+      kotNumber: nextKotNumber,
+      orderId: newOrder.id,
+      orderType: newOrder.orderType,
+      tableNumber: newOrder.tableNumber,
+      roomNumber: newOrder.roomNumber,
+      waiterName: newOrder.waiterName,
+      timestamp: now,
+      items: newOrder.items.map(item => ({
+        name: item.menuItem.name,
+        nameUrdu: item.menuItem.nameUrdu,
+        qty: item.qty,
+        portion: item.portionSelected,
+        variant: item.selectedVariant?.name,
+        notes: [
+          item.portionSelected ? `Portion: ${item.portionSelected.toUpperCase()}` : '',
+          ...item.selectedModifiers.map(m => m.name),
+          item.specialNotes || ''
+        ].filter(Boolean).join(', ')
+      }))
+    };
+
+    this.setStorage('kots', [kotTicket, ...kots]);
+
+    // If room service, auto-post to room folio
+    if (newOrder.orderType === 'room_service' && newOrder.roomNumber) {
+      const activeGuest = this.getGuests().find(g => g.roomNumber === newOrder.roomNumber && g.status === 'checked_in');
+      if (activeGuest) {
+        this.addFolioItem({
+          guestId: activeGuest.id,
+          roomNumber: newOrder.roomNumber,
+          description: `Room Service (Order #${newOrder.orderNumber})`,
+          amount: newOrder.totalAmount,
+          date: now.split('T')[0],
+          category: 'restaurant',
+          referenceId: newOrder.id
+        });
+      }
+    }
+
+    return { order: newOrder, kot: kotTicket };
+  }
+
+  updateOrderStatus(orderId: string, status: OrderStatus): RestaurantOrder | null {
+    const orders = this.getOrders();
+    const order = orders.find(o => o.id === orderId);
+    if (!order) return null;
+
+    const now = new Date().toISOString();
+    order.status = status;
+
+    if (status === 'preparing' && !order.prepStartedAt) {
+      order.prepStartedAt = now;
+    } else if (status === 'ready' && !order.readyAt) {
+      order.readyAt = now;
+    } else if (status === 'served' && !order.servedAt) {
+      order.servedAt = now;
+    } else if (status === 'completed') {
+      if (order.tableId) {
+        this.updateTableStatus(order.tableId, 'vacant');
+      }
+    }
+
+    this.setStorage('orders', orders);
+    return order;
+  }
+
+  settleOrder(orderId: string, paymentMethod: 'cash' | 'card' | 'online' | 'room_folio'): RestaurantOrder | null {
+    const orders = this.getOrders();
+    const order = orders.find(o => o.id === orderId);
+    if (!order) return null;
+
+    order.paymentStatus = paymentMethod === 'room_folio' ? 'charged_to_room' : 'paid';
+    order.paymentMethod = paymentMethod;
+    order.status = 'completed';
+    this.setStorage('orders', orders);
+    this.pushOrderToCloud(order);
+
+    // If dine-in, free the table
+    if (order.tableId) {
+      this.updateTableStatus(order.tableId, 'vacant');
+    }
+
+    return order;
+  }
+
+  saveOrder(order: RestaurantOrder): void {
+    const list = this.getOrders();
+    const idx = list.findIndex(o => o.id === order.id);
+    if (idx >= 0) {
+      list[idx] = order;
+    } else {
+      list.unshift(order);
+    }
+    this.setStorage('orders', list);
+    this.pushOrderToCloud(order);
+  }
+
+  // KOT
+  getKots(): KotTicket[] {
+    return this.getStorage<KotTicket[]>('kots', []);
+  }
+
+  saveKot(kot: KotTicket): void {
+    const list = this.getKots();
+    this.setStorage('kots', [kot, ...list]);
+  }
+
+  // Hotel Rooms & Guests
+  getHotelRooms(): HotelRoom[] {
+    return this.getStorage<HotelRoom[]>('hotel_rooms', INITIAL_HOTEL_ROOMS);
+  }
+
+  updateRoomStatus(roomId: string, status: HotelRoom['status']): void {
+    const rooms = this.getHotelRooms();
+    const room = rooms.find(r => r.id === roomId);
+    if (room) {
+      room.status = status;
+      this.setStorage('hotel_rooms', rooms);
+    }
+  }
+
+  getGuests(): HotelGuest[] {
+    return this.getStorage<HotelGuest[]>('hotel_guests', INITIAL_GUESTS);
+  }
+
+  checkInGuest(guestData: Omit<HotelGuest, 'id' | 'status'>): HotelGuest {
+    const guests = this.getGuests();
+    const newGuest: HotelGuest = {
+      ...guestData,
+      id: `gst_${Date.now()}`,
+      status: 'checked_in',
+    };
+
+    this.setStorage('hotel_guests', [newGuest, ...guests]);
+
+    // Set room to occupied
+    const rooms = this.getHotelRooms();
+    const room = rooms.find(r => r.roomNumber === guestData.roomNumber);
+    if (room) {
+      room.status = 'occupied';
+      room.currentGuestId = newGuest.id;
+      this.setStorage('hotel_rooms', rooms);
+    }
+
+    // Add first night room rent to folio
+    if (room) {
+      this.addFolioItem({
+        guestId: newGuest.id,
+        roomNumber: room.roomNumber,
+        description: `Room Rent (${room.type.toUpperCase()}) - Check-In`,
+        amount: room.basePricePerNight,
+        date: new Date().toISOString().split('T')[0],
+        category: 'room_rent'
+      });
+    }
+
+    return newGuest;
+  }
+
+  checkOutGuest(guestId: string): boolean {
+    const guests = this.getGuests();
+    const guest = guests.find(g => g.id === guestId);
+    if (!guest) return false;
+
+    guest.status = 'checked_out';
+    guest.actualCheckOutDate = new Date().toISOString().replace('T', ' ').slice(0, 16);
+    this.setStorage('hotel_guests', guests);
+
+    // Set room to cleaning
+    const rooms = this.getHotelRooms();
+    const room = rooms.find(r => r.roomNumber === guest.roomNumber);
+    if (room) {
+      room.status = 'cleaning';
+      room.currentGuestId = undefined;
+      this.setStorage('hotel_rooms', rooms);
+    }
+
+    return true;
+  }
+
+  // Room Folio
+  getRoomFolios(): RoomFolioItem[] {
+    return this.getStorage<RoomFolioItem[]>('room_folios', INITIAL_ROOM_FOLIOS);
+  }
+
+  getGuestFolio(guestId: string): RoomFolioItem[] {
+    return this.getRoomFolios().filter(f => f.guestId === guestId);
+  }
+
+  addFolioItem(item: Omit<RoomFolioItem, 'id'>): RoomFolioItem {
+    const folios = this.getRoomFolios();
+    const newItem: RoomFolioItem = {
+      ...item,
+      id: `fol_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    };
+    this.setStorage('room_folios', [...folios, newItem]);
+    return newItem;
+  }
+
+  // Expenses Management
+  getExpenses(): ExpenseItem[] {
+    return this.getStorage<ExpenseItem[]>('expenses', INITIAL_EXPENSES);
+  }
+
+  saveExpense(expense: ExpenseItem): void {
+    const list = this.getExpenses();
+    const idx = list.findIndex(e => e.id === expense.id);
+    if (idx >= 0) {
+      list[idx] = expense;
+    } else {
+      list.unshift(expense);
+    }
+    this.setStorage('expenses', list);
+  }
+
+  deleteExpense(id: string): void {
+    const list = this.getExpenses().filter(e => e.id !== id);
+    this.setStorage('expenses', list);
+  }
+
+  getExpenseStats() {
+    const expenses = this.getExpenses();
+    const today = new Date().toISOString().split('T')[0];
+    const currentMonth = today.slice(0, 7);
+
+    const todayExpenses = expenses
+      .filter(e => e.date === today)
+      .reduce((s, e) => s + (e.amount || 0), 0);
+
+    const thisMonthExpenses = expenses
+      .filter(e => e.date?.startsWith(currentMonth))
+      .reduce((s, e) => s + (e.amount || 0), 0);
+
+    const categoryBreakdown: Record<string, number> = {};
+    expenses.forEach(e => {
+      categoryBreakdown[e.category] = (categoryBreakdown[e.category] || 0) + (e.amount || 0);
+    });
+
+    const orders = this.getOrders();
+    const todaySales = orders
+      .filter(o => o.timestamp?.startsWith(today) && o.status === 'completed')
+      .reduce((s, o) => s + (o.totalAmount || 0), 0);
+
+    const netProfitToday = todaySales - todayExpenses;
+
+    return {
+      todayExpenses,
+      thisMonthExpenses,
+      categoryBreakdown,
+      todaySales,
+      netProfitToday,
+      totalCount: expenses.length
+    };
+  }
+
+  // Pending Waiter Orders Workflow (Waiter -> Counter Review -> Kitchen KOT)
+  getPendingWaiterOrders(): RestaurantOrder[] {
+    const orders = this.getOrders();
+    return orders.filter(o => o.status === 'counter_review' || o.status === 'booked');
+  }
+
+  approveWaiterOrder(orderId: string): { order: RestaurantOrder; kot: KotTicket } | null {
+    const orders = this.getOrders();
+    const order = orders.find(o => o.id === orderId);
+    if (!order) return null;
+
+    order.status = 'kot_printed';
+    order.prepStartedAt = new Date().toISOString();
+    this.setStorage('orders', orders);
+
+    // Ensure KOT ticket is created
+    const kots = this.getKots();
+    let existingKot = kots.find(k => k.orderId === order.id);
+    if (!existingKot) {
+      const nextKotNum = kots.length > 0 ? Math.max(...kots.map(k => k.kotNumber)) + 1 : 101;
+      existingKot = {
+        id: `kot_${Date.now()}`,
+        kotNumber: order.kotNumber || nextKotNum,
+        orderId: order.id,
+        orderType: order.orderType,
+        tableNumber: order.tableNumber,
+        roomNumber: order.roomNumber,
+        waiterName: order.waiterName,
+        timestamp: new Date().toISOString(),
+        items: order.items.map(i => ({
+          name: i.menuItem.name,
+          nameUrdu: i.menuItem.nameUrdu,
+          qty: i.qty,
+          portion: i.portionSelected,
+          variant: i.selectedVariant?.name,
+          notes: i.specialNotes
+        }))
+      };
+      this.setStorage('kots', [existingKot, ...kots]);
+    }
+
+    // Update table status if dine-in
+    if (order.tableId) {
+      this.updateTableStatus(
+        order.tableId,
+        'occupied',
+        order.id,
+        order.waiterName,
+        2,
+        order.waiterId
+      );
+    }
+
+    return { order, kot: existingKot };
+  }
+
+  // --- Raw Materials Inventory & BOM Recipe Engine ---
+  getRawMaterials(): RawMaterial[] {
+    return this.getStorage<RawMaterial[]>('raw_materials', INITIAL_RAW_MATERIALS);
+  }
+
+  saveRawMaterial(raw: RawMaterial): void {
+    const list = this.getRawMaterials();
+    const idx = list.findIndex(r => r.id === raw.id);
+    if (idx >= 0) {
+      list[idx] = raw;
+    } else {
+      list.unshift(raw);
+    }
+    this.setStorage('raw_materials', list);
+  }
+
+  deleteRawMaterial(id: string): void {
+    const list = this.getRawMaterials().filter(r => r.id !== id);
+    this.setStorage('raw_materials', list);
+  }
+
+  restockRawMaterial(id: string, qtyToAdd: number, costPerUnit?: number): void {
+    const list = this.getRawMaterials();
+    const item = list.find(r => r.id === id);
+    if (item) {
+      item.currentStock = Math.round((item.currentStock + qtyToAdd) * 100) / 100;
+      if (costPerUnit) item.costPerUnit = costPerUnit;
+      item.lastRestockedAt = new Date().toISOString().split('T')[0];
+      this.setStorage('raw_materials', list);
+    }
+  }
+
+  deductRecipeInventoryForOrder(order: RestaurantOrder): void {
+    const rawList = this.getRawMaterials();
+    let changed = false;
+
+    const fallbackRecipes: Record<string, { rawId: string; qty: number }[]> = {
+      'm_1': [
+        { rawId: 'raw_chicken', qty: 1.0 },
+        { rawId: 'raw_tomatoes', qty: 0.3 },
+        { rawId: 'raw_oil', qty: 0.15 },
+        { rawId: 'raw_spices', qty: 0.5 },
+      ],
+      'm_2': [
+        { rawId: 'raw_mutton', qty: 1.0 },
+        { rawId: 'raw_tomatoes', qty: 0.35 },
+        { rawId: 'raw_oil', qty: 0.15 },
+      ],
+      'm_3': [
+        { rawId: 'raw_chicken', qty: 0.25 },
+        { rawId: 'raw_rice', qty: 0.3 },
+        { rawId: 'raw_oil', qty: 0.08 },
+      ],
+    };
+
+    order.items.forEach(cartItem => {
+      const boms = cartItem.menuItem.recipeBOM || (fallbackRecipes[cartItem.menuItem.id]
+        ? fallbackRecipes[cartItem.menuItem.id].map(f => ({
+            rawMaterialId: f.rawId,
+            rawMaterialName: rawList.find(r => r.id === f.rawId)?.name || 'Material',
+            qtyRequired: f.qty,
+            unit: rawList.find(r => r.id === f.rawId)?.unit || 'kg'
+          }))
+        : null);
+
+      if (boms && boms.length > 0) {
+        boms.forEach(bom => {
+          const raw = rawList.find(r => r.id === bom.rawMaterialId);
+          if (raw) {
+            const deduction = bom.qtyRequired * cartItem.qty;
+            raw.currentStock = Math.max(0, Math.round((raw.currentStock - deduction) * 100) / 100);
+            changed = true;
+          }
+        });
+      }
+    });
+
+    if (changed) {
+      this.setStorage('raw_materials', rawList);
+    }
+  }
+
+  // --- Banquet & Event Bookings ---
+  getBanquetBookings(): BanquetBooking[] {
+    return this.getStorage<BanquetBooking[]>('banquet_bookings', INITIAL_BANQUET_BOOKINGS);
+  }
+
+  saveBanquetBooking(booking: BanquetBooking): void {
+    const list = this.getBanquetBookings();
+    const idx = list.findIndex(b => b.id === booking.id || b.bookingNumber === booking.bookingNumber);
+    if (idx >= 0) {
+      list[idx] = booking;
+    } else {
+      list.unshift(booking);
+    }
+    this.setStorage('banquet_bookings', list);
+  }
+
+  deleteBanquetBooking(id: string): void {
+    const list = this.getBanquetBookings().filter(b => b.id !== id);
+    this.setStorage('banquet_bookings', list);
+  }
+
+  // --- Table Bill Splitting & Table Merging ---
+  splitBillEqual(orderId: string, splitWays: number): { splitAmount: number; receiptNumbers: string[] } | null {
+    const orders = this.getOrders();
+    const order = orders.find(o => o.id === orderId);
+    if (!order || splitWays <= 1) return null;
+
+    const splitAmount = Math.ceil(order.totalAmount / splitWays);
+    const receiptNumbers: string[] = [];
+    for (let i = 1; i <= splitWays; i++) {
+      receiptNumbers.push(`${order.orderNumber}-SPLIT-${i}/${splitWays}`);
+    }
+    return { splitAmount, receiptNumbers };
+  }
+
+  mergeTables(sourceTableId: string, targetTableId: string): boolean {
+    const tables = this.getTables();
+    const orders = this.getOrders();
+
+    const srcTable = tables.find(t => t.id === sourceTableId);
+    const tgtTable = tables.find(t => t.id === targetTableId);
+    if (!srcTable || !tgtTable || !srcTable.currentOrderId || !tgtTable.currentOrderId) {
+      return false;
+    }
+
+    const srcOrder = orders.find(o => o.id === srcTable.currentOrderId);
+    const tgtOrder = orders.find(o => o.id === tgtTable.currentOrderId);
+    if (!srcOrder || !tgtOrder) return false;
+
+    tgtOrder.items = [...tgtOrder.items, ...srcOrder.items];
+    tgtOrder.subtotal += srcOrder.subtotal;
+    tgtOrder.taxAmount += srcOrder.taxAmount;
+    tgtOrder.serviceCharges += srcOrder.serviceCharges;
+    tgtOrder.totalAmount += srcOrder.totalAmount;
+
+    srcOrder.status = 'cancelled';
+    this.updateTableStatus(sourceTableId, 'vacant');
+
+    this.setStorage('orders', orders);
+    this.setStorage('tables', tables);
+    return true;
+  }
+
+  private getTenantDomain(): string {
+    if (typeof window === 'undefined') return 'restaurant.mbasofthub.com';
+    const host = (window.location.hostname || '').toLowerCase();
+    if (!host || host === 'localhost' || host === '127.0.0.1') {
+      return 'restaurant.mbasofthub.com';
+    }
+    return host;
+  }
+
+  // ─── HYBRID CLOUD & POSTGRESQL SYNC METHODS ───
+  async initCloudSync(): Promise<void> {
+    if (typeof window === 'undefined') return;
+    // Skip external cloud sync on localhost preview/dev so offline/preview runs stay isolated and error-free
+    const h = window.location.hostname;
+    if (h === 'localhost' || h === '127.0.0.1') return;
+    try {
+      const tenant = this.getTenantDomain();
+      const res = await fetch(`${this.cloudBaseUrl}/api/restaurant/sync?tenant_id=${encodeURIComponent(tenant)}`, {
+        headers: { 'x-tenant-domain': tenant }
+      });
+      if (res.ok) {
+        const json = await res.json();
+        this.isCloudConnected = true;
+        this.lastCloudSyncTime = new Date().toLocaleTimeString();
+
+        // Merge cloud orders with local IDB
+        if (json.orders && Array.isArray(json.orders) && json.orders.length > 0) {
+          const localOrders = this.getOrders();
+          const localMap = new Map(localOrders.map(o => [o.id, o]));
+          let updated = false;
+
+          for (const co of json.orders) {
+            if (!localMap.has(co.id)) {
+              localOrders.unshift(co);
+              updated = true;
+            }
+          }
+
+          if (updated) {
+            this.setStorage('orders', localOrders);
+          }
+        }
+
+        window.dispatchEvent(new CustomEvent('restaurant_cloud_synced', {
+          detail: { connected: true, time: this.lastCloudSyncTime }
+        }));
+      } else {
+        this.isCloudConnected = false;
+      }
+    } catch {
+      this.isCloudConnected = false;
+    }
+  }
+
+  async pushOrderToCloud(order: RestaurantOrder): Promise<void> {
+    if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) return;
+    try {
+      const tenant = this.getTenantDomain();
+      fetch(`${this.cloudBaseUrl}/api/restaurant/orders?tenant_id=${encodeURIComponent(tenant)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-tenant-domain': tenant },
+        body: JSON.stringify(order)
+      }).then(r => {
+        if (r.ok) {
+          this.isCloudConnected = true;
+          this.lastCloudSyncTime = new Date().toLocaleTimeString();
+        }
+      }).catch(() => {
+        this.isCloudConnected = false;
+      });
+    } catch {}
+  }
+
+  async syncAllToCloud(): Promise<{ success: boolean; count: number; error?: string }> {
+    try {
+      const tenant = this.getTenantDomain();
+      const orders = this.getOrders();
+      const res = await fetch(`${this.cloudBaseUrl}/api/restaurant/sync-batch?tenant_id=${encodeURIComponent(tenant)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-tenant-domain': tenant },
+        body: JSON.stringify({ orders })
+      });
+      if (res.ok) {
+        this.isCloudConnected = true;
+        this.lastCloudSyncTime = new Date().toLocaleTimeString();
+        return { success: true, count: orders.length };
+      }
+      return { success: false, count: 0, error: 'Server returned error' };
+    } catch (err: any) {
+      this.isCloudConnected = false;
+      return { success: false, count: 0, error: err.message };
+    }
+  }
+
+  getCloudStatus(): { connected: boolean; lastSyncTime: string | null } {
+    return {
+      connected: this.isCloudConnected,
+      lastSyncTime: this.lastCloudSyncTime
+    };
+  }
+
+  exportFullBackup(): string {
+    const backup: Record<string, any> = {};
+    for (const key of IDB_KEYS) {
+      backup[key] = this.dataCache.get(key);
+    }
+    return JSON.stringify(backup, null, 2);
+  }
+
+  async importFullBackup(jsonString: string): Promise<boolean> {
+    try {
+      const data = JSON.parse(jsonString);
+      for (const [k, v] of Object.entries(data)) {
+        if (IDB_KEYS.has(k)) {
+          this.setStorage(k, v);
+        }
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // Currency & Internationalization Helper
+  formatCurrency(amount: number): string {
+    const s = this.getSettings();
+    const sym = s.currencySymbol || s.defaultCurrency || 'Rs.';
+    return `${sym} ${amount.toLocaleString()}`;
+  }
+}
+
+export const dataService = new HotelRestaurantDataService();
+

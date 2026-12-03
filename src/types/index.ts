@@ -1,0 +1,335 @@
+export interface MenuCategory {
+  id: string;
+  name: string;
+  nameUrdu: string;
+  icon?: string;
+  description?: string;
+}
+
+export type MenuItemCategory = string;
+
+export interface MenuItemVariant {
+  id: string;
+  name: string;
+  nameUrdu?: string;
+  price: number;
+  description?: string;
+  image?: string;
+}
+
+export interface MenuItemModifier {
+  id: string;
+  name: string;
+  price: number;
+}
+
+export type SpicyLevel = 'none' | 'mild' | 'medium' | 'hot' | 'extra_hot';
+export type PortionType = 'single' | 'half_full' | 'sizes' | 'custom_variants';
+
+export interface MenuItem {
+  id: string;
+  name: string;
+  nameUrdu: string;
+  barcode?: string;
+  category: MenuItemCategory;
+  price: number; // Default or Full Price
+  costPrice: number;
+  isAvailable: boolean;
+  image?: string;
+  description?: string;
+  portionType?: PortionType;
+  halfPrice?: number;
+  fullPrice?: number;
+  quarterPrice?: number;
+  familyPrice?: number;
+  spicyLevel?: SpicyLevel;
+  calories?: number;
+  isPopular?: boolean;
+  variants?: MenuItemVariant[];
+  modifiers?: MenuItemModifier[];
+  prepTimeMins?: number;
+  recipeBOM?: RecipeBOMItem[];
+}
+
+export interface FloorArea {
+  id: string;
+  name: string;
+  nameUrdu: string;
+  badgeColor: string;
+}
+
+export type TableStatus = 'vacant' | 'occupied' | 'reserved' | 'billed';
+
+export interface RestaurantTable {
+  id: string;
+  tableNumber: string;
+  capacity: number;
+  floorId: string;
+  status: TableStatus;
+  currentOrderId?: string;
+  occupiedSince?: string;
+  waiterId?: string;
+  waiterName?: string;
+  guestCount?: number;
+}
+
+export type OrderType = 'dine_in' | 'takeaway' | 'delivery' | 'room_service';
+export type OrderStatus = 'counter_review' | 'booked' | 'kot_printed' | 'preparing' | 'ready' | 'served' | 'completed' | 'cancelled';
+
+export interface CartItem {
+  id: string;
+  menuItem: MenuItem;
+  qty: number;
+  portionSelected?: 'single' | 'half' | 'full' | 'quarter' | 'family';
+  selectedVariant?: MenuItemVariant;
+  selectedModifiers: MenuItemModifier[];
+  specialNotes?: string;
+}
+
+export interface RestaurantOrder {
+  id: string;
+  orderNumber: string;
+  orderType: OrderType;
+  tableId?: string;
+  tableNumber?: string;
+  roomNumber?: string;
+  customerName?: string;
+  customerPhone?: string;
+  deliveryAddress?: string;
+  deliveryLocationUrl?: string;
+  riderId?: string;
+  riderName?: string;
+  waiterId?: string;
+  waiterName?: string;
+  waiterCommission?: number;
+  items: CartItem[];
+  subtotal: number;
+  discount: number;
+  taxAmount: number;
+  serviceCharges: number;
+  deliveryFee: number;
+  totalAmount: number;
+  paymentStatus: 'paid' | 'pending' | 'charged_to_room';
+  paymentMethod?: 'cash' | 'card' | 'online' | 'room_folio';
+  kotNumber: number;
+  timestamp: string;
+  status: OrderStatus;
+  prepStartedAt?: string;
+  readyAt?: string;
+  servedAt?: string;
+}
+
+export interface KotTicket {
+  id: string;
+  kotNumber: number;
+  orderId: string;
+  orderType: OrderType;
+  tableNumber?: string;
+  roomNumber?: string;
+  waiterName?: string;
+  items: {
+    name: string;
+    nameUrdu?: string;
+    qty: number;
+    portion?: string;
+    variant?: string;
+    notes?: string;
+  }[];
+  timestamp: string;
+}
+
+export type EmployeeRole = 'admin' | 'manager' | 'captain' | 'waiter' | 'cashier' | 'chef' | 'rider';
+
+export interface Employee {
+  id: string;
+  employeeId: string; // e.g. EMP-101
+  name: string;
+  nameUrdu: string;
+  role: EmployeeRole;
+  phone: string;
+  email?: string;
+  cnic?: string;
+  loginPin?: string; // 4-digit PIN for waiter app
+  loginPassword?: string; // Waiter app password
+  baseSalary: number; // e.g. 25000
+  commissionRate: number; // percentage, e.g. 3%
+  isActive: boolean;
+  joiningDate: string;
+  avatarUrl?: string;
+}
+
+export interface ReceiptCustomSettings {
+  paperWidth: '58mm' | '80mm' | 'a4';
+  showLogo: boolean;
+  showUrduName: boolean;
+  showNtn: boolean;
+  showAddress: boolean;
+  showPhone: boolean;
+  showWaiter: boolean;
+  showTableRoom: boolean;
+  showOrderType: boolean;
+  showWifiPin: boolean;
+  wifiSsid?: string;
+  wifiPassword?: string;
+  customHeaderLine1?: string;
+  customHeaderLine2?: string;
+  customFooterLine1?: string;
+  customFooterLine2?: string;
+  showQrCode: boolean;
+  showItemUrdu: boolean;
+}
+
+export type RoomType = 'standard' | 'deluxe' | 'executive_suite' | 'family_suite';
+export type RoomStatus = 'available' | 'occupied' | 'cleaning' | 'maintenance';
+
+export interface HotelRoom {
+  id: string;
+  roomNumber: string;
+  floorNumber: number;
+  type: RoomType;
+  basePricePerNight: number;
+  capacity: number;
+  status: RoomStatus;
+  currentGuestId?: string;
+  amenities: string[];
+}
+
+export interface HotelGuest {
+  id: string;
+  fullName: string;
+  cnic: string;
+  phone: string;
+  city: string;
+  checkInDate: string;
+  expectedCheckOutDate: string;
+  actualCheckOutDate?: string;
+  totalGuests: number;
+  advanceDeposit: number;
+  roomNumber: string;
+  status: 'checked_in' | 'checked_out';
+}
+
+export interface RoomFolioItem {
+  id: string;
+  guestId: string;
+  roomNumber: string;
+  description: string;
+  amount: number;
+  date: string;
+  category: 'room_rent' | 'restaurant' | 'laundry' | 'other';
+  referenceId?: string;
+}
+
+export interface HotelRestaurantSettings {
+  businessName: string;
+  businessNameUrdu: string;
+  phone: string;
+  address: string;
+  addressUrdu: string;
+  ntnNumber: string;
+  gstRate: number; // Percentage, e.g. 5
+  serviceChargeRate: number; // Percentage, e.g. 5
+  deliveryFeeDefault: number; // e.g. 150
+  defaultCurrency: string; // e.g. 'Rs.'
+  activeMode: 'restaurant_only' | 'hotel_and_restaurant';
+  kotAutoPrint: boolean;
+  receiptFooterNote: string;
+  lanSyncPin: string;
+  logoUrl?: string;
+  brandBannerUrl?: string;
+  tagline?: string;
+  taglineUrdu?: string;
+  email?: string;
+  language?: 'en' | 'ur' | 'ar';
+  showSalesOnDashboard?: boolean;
+  receiptCustom?: ReceiptCustomSettings;
+  taxName?: string;
+  currencySymbol?: string;
+  currencyCode?: string;
+  countryPreset?: string;
+  countryPhoneCode?: string;
+}
+
+export type ExpenseCategory = 
+  | 'raw_meat' 
+  | 'vegetables' 
+  | 'dairy_milk' 
+  | 'groceries_spices' 
+  | 'utilities_gas_electricity' 
+  | 'staff_welfare_tea' 
+  | 'maintenance_repairs' 
+  | 'packaging_disposables' 
+  | 'rent' 
+  | 'miscellaneous';
+
+export interface ExpenseItem {
+  id: string;
+  title: string;
+  category: ExpenseCategory;
+  amount: number;
+  paymentMethod: 'cash' | 'bank_transfer' | 'online' | 'petty_cash';
+  paidTo?: string;
+  date: string;
+  time: string;
+  receiptNumber?: string;
+  notes?: string;
+  recordedBy?: string;
+}
+
+export type RawMaterialCategory =
+  | 'poultry_meat'
+  | 'rice_grains'
+  | 'oil_ghee'
+  | 'vegetables'
+  | 'dairy'
+  | 'spices_dry'
+  | 'beverages_supplies';
+
+export interface RawMaterial {
+  id: string;
+  name: string;
+  nameUrdu: string;
+  category: RawMaterialCategory;
+  unit: 'kg' | 'g' | 'liter' | 'ml' | 'piece' | 'dozen' | 'packet';
+  currentStock: number;
+  minAlertStock: number;
+  costPerUnit: number;
+  supplier?: string;
+  lastRestockedAt?: string;
+}
+
+export interface RecipeBOMItem {
+  rawMaterialId: string;
+  rawMaterialName: string;
+  qtyRequired: number;
+  unit: string;
+}
+
+export type BanquetEventType =
+  | 'wedding'
+  | 'valima'
+  | 'birthday'
+  | 'corporate_dinner'
+  | 'qawwali_night'
+  | 'get_together';
+
+export interface BanquetBooking {
+  id: string;
+  bookingNumber: string;
+  customerName: string;
+  customerPhone: string;
+  customerCnic?: string;
+  eventType: BanquetEventType;
+  eventDate: string;
+  timeSlot: 'lunch' | 'dinner' | 'full_day';
+  hallName: string;
+  guestCount: number;
+  perHeadRate: number;
+  totalAmount: number;
+  advancePaid: number;
+  remainingDue: number;
+  status: 'confirmed' | 'tentative' | 'completed' | 'cancelled';
+  menuPackageDetails: string;
+  specialArrangements?: string;
+  createdAt: string;
+}
