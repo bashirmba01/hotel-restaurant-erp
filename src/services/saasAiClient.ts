@@ -50,6 +50,7 @@ export interface SaasCopilotResponse {
   emotionHint?: string;
   newsItems?: SaasNewsItem[];
   needsKey?: boolean;
+  action?: Record<string, any> | null;
   speechText?: string;
   reply: string;
 }
@@ -179,6 +180,13 @@ export async function askSaasCloudCopilot(params: {
 }): Promise<SaasCopilotResponse> {
   const tenant = resolvePortalTenant(params.product);
   const url = `${getSaasAiApiBase()}/api/ai/copilot`;
+  const now = new Date();
+  const enrichedContext = {
+    ...(params.liveContext || {}),
+    clientTime: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }),
+    clientDate: now.toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' }),
+    clientTimezone: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return 'PKT'; } })(),
+  };
   try {
     const res = await fetch(url, {
       method: 'POST',
@@ -188,7 +196,7 @@ export async function askSaasCloudCopilot(params: {
         tenant,
         prompt: params.prompt,
         history: (params.history || []).slice(-6),
-        liveContext: params.liveContext || {},
+        liveContext: enrichedContext,
         userRole: params.userRole || 'admin',
         agentPersona: params.agentPersona || getSavedAgentPersona(params.product),
         languageMode: params.languageMode || getSavedLanguageMode(params.product),
@@ -256,7 +264,8 @@ function base64ToBlobUrl(b64: string, mime: string): string {
 
 export function formatTextForSpeech(text: string): string {
   let clean = String(text || '')
-    .replace(/<\/?speech>/gi, ' ')
+    .replace(/<action>[\s\S]*?(?:<\/action>|$)/gi, ' ')
+    .replace(/<\/?(?:speech|action)>/gi, ' ')
     .replace(/\[[^\]]{1,60}\]\s*/g, ' ')
     .replace(/<[a-z\- ]{2,20}>\s*/gi, ' ')
     .replace(/```[\s\S]*?```/g, ' ')
@@ -290,6 +299,7 @@ export function formatTextForSpeech(text: string): string {
     .replace(/([.,!?])\s*(?:[.,!?\-–—]+\s*)+/g, '$1 ')
     .replace(/\s+([.,!?])/g, '$1')
     .replace(/^\s*[.,!?;:\-–—]+\s*/g, '')
+    .replace(/[,;:\s]+$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 

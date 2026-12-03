@@ -276,19 +276,20 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
     }
     const lower = text.toLowerCase();
     const romanUrduWords = [
-      'kardo', 'kar do', 'kr do', 'kro', 'karo', 'karna', 'kese', 'kesy', 'kaise', 'batao', 'bata', 'kitna', 'kitni',
-      'kitnay', 'hai', 'hain', 'he', 'hin', 'mein', 'main', 'mai', 'me', 'ko', 'ka', 'ki', 'ke', 'aur', 'kuch', 'hoga', 'hogi',
+      'kardo', 'kar do', 'kr do', 'kro', 'kr', 'karo', 'karna', 'kese', 'kesy', 'kaise', 'batao', 'bata', 'kitna', 'kitni',
+      'kitnay', 'hai', 'hain', 'he', 'hin', 'ho', 'horha', 'raha', 'rahi', 'mein', 'main', 'mai', 'me', 'ko', 'ka', 'ki', 'ke', 'aur', 'kuch', 'hoga', 'hogi',
       'chahiye', 'khatam', 'dalo', 'daal', 'bhai', 'shamil', 'rupay', 'rupe', 'qeemat', 'keemat',
       'maal', 'tadad', 'tedad', 'aj', 'aaj', 'kal', 'konsa', 'konsi', 'kahan', 'kab', 'kyun', 'wala', 'wali',
-      'dish', 'khana', 'rate', 'badal', 'nikal', 'hata', 'bik', 'munafa', 'kamai', 'karo',
+      'dish', 'khana', 'rate', 'badal', 'nikal', 'hata', 'bik', 'munafa', 'kamai', 'khud', 'skty',
       'kya', 'kia', 'kaya', 'kiya', 'lay', 'le', 'lein', 'lo', 'liye', 'leye', 'chez', 'cheez', 'chiz',
-      'software', 'hotel', 'room', 'kamra', 'table', 'kds', 'waiter', 'menu', 'tariqa', 'tareeqa', 'kholein', 'kholo', 'khabar', 'khabrain'
+      'software', 'hotel', 'room', 'kamra', 'table', 'kds', 'waiter', 'menu', 'tariqa', 'tareeqa', 'kholein', 'kholo', 'khol',
+      'khabar', 'khabrain', 'ap', 'aap', 'koi', 'ye', 'yeh', 'wo', 'abi', 'abhi', 'tak', 'nai', 'nahi', 'han', 'haan', 'ji', 'deshbord', 'tarikh', 'waqt'
     ];
-    const words = lower.split(/[\s,.\-!?:;]+/);
+    const words = lower.split(/[\s,.\-!?:;]+/).filter(Boolean);
     const hits = words.filter(w => romanUrduWords.includes(w)).length;
     if (
       hits >= 1 ||
-      /kardo|krdo|kese|kesy|kaise|batao|kitna|kitnay|hoga|khatam|daal|bhai|hata|nikal|kya|kia|kaya|mai|mein|leye|liye/i.test(
+      /kardo|krdo|kese|kesy|kaise|batao|kitna|kitnay|hoga|khatam|daal|bhai|hata|nikal|kya|kia|kaya|mai|mein|leye|liye|khud|skty|horha|kholo|abhi|nahi/i.test(
         lower
       )
     ) {
@@ -662,6 +663,44 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
       };
     }
 
+    // 0C-1. INSTANT LIVE CLOCK / DATE QUERY
+    if (/(?:what\s+time|current\s+time|time\s+kya|kya\s+time|kitna\s+baja|kitne\s+baje|aaj\s+kya\s+date|today'?s?\s+date|tarikh|تاریخ|وقت|کتنے بجے)/i.test(q)) {
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+      const dateStr = now.toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+      return {
+        text: lang === 'roman_urdu' ? `🕒 Abhi waqt **${timeStr}** hai aur aaj **${dateStr}** hai.` : lang === 'ur_script' ? `🕒 اس وقت **${timeStr}** بجے ہیں اور آج **${dateStr}** ہے۔` : `🕒 Current time is **${timeStr}** on **${dateStr}**.`,
+        speechText: lang === 'roman_urdu' ? `Abhi ${timeStr} ho rahe hain.` : lang === 'ur_script' ? `اس وقت ${timeStr} بجے ہیں۔` : `The current time is ${timeStr}.`,
+      };
+    }
+
+    // 0C-2. INSTANT DIRECT NAVIGATION ("setting kholo", "kds open kro", "tables kholo")
+    if (!/kaise|kese|how to|tariqa|tareeqa|طریقہ|کیسے|guide/i.test(q) && /(?:\bopen\b|\bkholo\b|\bkhol\b|\bkholna\b|\bdikhao\b|\ble\s*jao\b|\bgo\s*to\b|کھولو|کھولیں)/i.test(q) && !/(?:\badd\b|\bdelete\b|\bremove\b|\bedit\b|\bupdate\b|\bshamil\b)/i.test(q)) {
+      const hotelNav: { match: RegExp; tab: string; label: string }[] = [
+        { match: /setting|سیٹنگ/i, tab: 'settings', label: 'Settings' },
+        { match: /kds|kitchen|کچن/i, tab: 'kds', label: 'Kitchen KDS' },
+        { match: /table|ٹیبل/i, tab: 'tables', label: 'Floor & Tables' },
+        { match: /room|hotel|کمرہ/i, tab: 'rooms', label: 'Hotel Rooms' },
+        { match: /menu|dish|مینو/i, tab: 'menu', label: 'Menu Items' },
+        { match: /inventory|stock|اسٹاک/i, tab: 'inventory', label: 'Inventory' },
+        { match: /expense|خرچ/i, tab: 'expenses', label: 'Expenses' },
+        { match: /staff|اسٹاف/i, tab: 'staff', label: 'Staff' },
+        { match: /rider|ڈلیوری/i, tab: 'riders', label: 'Riders' },
+        { match: /report|رپورٹ/i, tab: 'reports', label: 'Reports' },
+        { match: /pos|bill|کاؤنٹر/i, tab: 'pos', label: 'POS Counter' },
+        { match: /dashboard|deshbord|ڈیش بورڈ/i, tab: 'dashboard', label: 'Dashboard' },
+      ];
+      const hit = hotelNav.find((n) => n.match.test(q));
+      if (hit && onNavigateTab) {
+        onNavigateTab(hit.tab);
+        return {
+          text: lang === 'roman_urdu' ? `🚀 **${hit.label}** screen open kar di gayi hai!` : `🚀 Opened **${hit.label}** for you!`,
+          isAgentAction: true,
+          actions: [{ label: hit.label, tab: hit.tab }],
+        };
+      }
+    }
+
     // 0E. SOFTWARE OVERVIEW & MODULES / ہوٹل و ریسٹورنٹ ای آر پی مکمل خصوصیات و تعارف
     const isOverview =
       q.includes('kya kya') ||
@@ -897,12 +936,42 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
       });
       if (cloudRes && cloudRes.reply) {
         if (cloudRes.mood) setAiMood(cloudRes.mood);
+        let replyText = cloudRes.reply;
+        let executedAction = false;
+        let actButtons = localReply.actions;
+        const act = cloudRes.action;
+        if (act && typeof act === 'object' && act.type) {
+          if (act.type === 'navigate' && act.tab && onNavigateTab) {
+            onNavigateTab(String(act.tab));
+            executedAction = true;
+            actButtons = [{ label: `🚀 Open ${String(act.tab)}`, tab: String(act.tab) }];
+          } else if (act.type === 'add_dish' && act.name) {
+            const p = Number(String(act.price || '350').replace(/[^0-9.]/g, '')) || 350;
+            dataService.saveMenuItem({
+              id: `dish_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              name: String(act.name).trim(),
+              nameUrdu: String(act.name).trim(),
+              category: String(act.category || 'Special'),
+              price: p,
+              costPrice: Math.round(p * 0.7),
+              isAvailable: true,
+              portionType: 'single',
+              isPopular: true,
+            });
+            window.dispatchEvent(new CustomEvent('restaurant_menu_updated'));
+            setStatsTick((t) => t + 1);
+            executedAction = true;
+            replyText = `${replyText}\n\n✅ **Menu Updated:** **${String(act.name).trim()}** added at Rs. ${p}.`;
+            actButtons = [{ label: '🍽️ Open Menu', tab: 'menu' }];
+          }
+        }
         finalReply = {
-          text: cloudRes.reply,
+          text: replyText,
           speechText: cloudRes.speechText,
           emotionHint: cloudRes.emotionHint,
           mood: cloudRes.mood,
-          actions: localReply.actions,
+          isAgentAction: executedAction,
+          actions: actButtons,
         };
       }
     }
