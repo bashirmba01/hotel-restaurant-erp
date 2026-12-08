@@ -16,6 +16,10 @@ import {
   RawMaterial,
   RecipeBOMItem,
   BanquetBooking,
+  KitchenStation,
+  CustomerRecord,
+  HeldBill,
+  VoidAuditRecord,
 } from '../types';
 import { 
   INITIAL_MENU_ITEMS, 
@@ -32,12 +36,14 @@ import {
   INITIAL_BANQUET_BOOKINGS,
 } from './mockData';
 import { idb } from './indexedDbService';
+import { getRestaurantTenantDomain } from './saasSubscriptionService';
 
-// All data table keys stored in IndexedDB (device disk space, unlimited)
+// All data table keys stored in IndexedDB & synced to Cloud PostgreSQL per domain tenant
 const IDB_KEYS = new Set([
-  'menu_items', 'floors', 'tables', 'orders', 'kot_tickets',
+  'menu_items', 'floors', 'tables', 'orders', 'kots', 'kot_tickets',
   'hotel_rooms', 'hotel_guests', 'room_folios', 'employees',
   'categories', 'expenses', 'raw_materials', 'banquet_bookings',
+  'customers', 'held_orders', 'void_audits',
   'settings',
 ]);
 
@@ -47,6 +53,8 @@ class HotelRestaurantDataService {
   // In-memory cache — instant synchronous reads for all UI calls
   private dataCache: Map<string, any> = new Map();
   private cacheReady = false;
+  private isApplyingCloudPull = false;
+  private cloudSyncTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   private cloudBaseUrl = 'https://api.mbasofthub.com';
   private isCloudConnected = false;
   private lastCloudSyncTime: string | null = null;
@@ -62,6 +70,7 @@ class HotelRestaurantDataService {
       floors: INITIAL_FLOORS,
       tables: INITIAL_TABLES,
       orders: [],
+      kots: [],
       kot_tickets: [],
       hotel_rooms: INITIAL_HOTEL_ROOMS,
       hotel_guests: INITIAL_GUESTS,
@@ -71,6 +80,9 @@ class HotelRestaurantDataService {
       expenses: INITIAL_EXPENSES,
       raw_materials: INITIAL_RAW_MATERIALS,
       banquet_bookings: INITIAL_BANQUET_BOOKINGS,
+      customers: [],
+      held_orders: [],
+      void_audits: [],
       settings: INITIAL_SETTINGS,
     };
 
@@ -126,12 +138,13 @@ class HotelRestaurantDataService {
     }
   }
 
-  /** Write: update in-memory cache immediately + persist to IDB async */
+  /** Write: update in-memory cache immediately + persist to IDB & Tenant Cloud async */
   private setStorage<T>(key: string, value: T): void {
     try {
       if (IDB_KEYS.has(key)) {
         this.dataCache.set(key, value);
         idb.set(key, value).catch(() => {});
+        this.queueCloudPush(key, value);
       } else {
         localStorage.setItem(`${PREFIX}${key}`, JSON.stringify(value));
       }
@@ -140,9 +153,42 @@ class HotelRestaurantDataService {
     }
   }
 
+  private queueCloudPush(key: string, data: any): void {
+    if (this.isApplyingCloudPull || typeof window === 'undefined') return;
+    const h = window.location.hostname;
+    if (h === 'localhost' || h === '127.0.0.1' || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+    const prev = this.cloudSyncTimers.get(key);
+    if (prev) clearTimeout(prev);
+    const timer = setTimeout(() => {
+      this.cloudSyncTimers.delete(key);
+      const tenant = this.getTenantDomain();
+      fetch(`${this.cloudBaseUrl}/api/restaurant/update?tenant=${encodeURIComponent(tenant)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-tenant-domain': tenant },
+        body: JSON.stringify({ table: key, data }),
+      }).then((r) => {
+        if (r.ok) {
+          this.isCloudConnected = true;
+          this.lastCloudSyncTime = new Date().toLocaleTimeString();
+        }
+      }).catch(() => {});
+    }, 300);
+    this.cloudSyncTimers.set(key, timer);
+  }
+
   // Settings
   getSettings(): HotelRestaurantSettings {
-    return this.getStorage<HotelRestaurantSettings>('settings', INITIAL_SETTINGS);
+    const res = this.getStorage<HotelRestaurantSettings>('settings', INITIAL_SETTINGS);
+    try {
+      const activeTenant = getRestaurantTenantDomain();
+      const demoShop = sessionStorage.getItem('mba_restaurant_shop');
+      if (demoShop && demoShop.trim() && activeTenant !== 'restaurant.mbasofthub.com') {
+        if (!res.businessName || res.businessName === INITIAL_SETTINGS.businessName) {
+          return { ...res, businessName: demoShop.trim() };
+        }
+      }
+    } catch {}
+    return res;
   }
 
   updateSettings(newSettings: Partial<HotelRestaurantSettings>): HotelRestaurantSettings {
@@ -152,26 +198,87 @@ class HotelRestaurantDataService {
     return updated;
   }
 
+  // Resolve any human/AI category string to valid MenuCategory ID (auto-creating if truly custom)
+  resolveCategoryId(rawCategory?: string, dishHint = ''): string {
+    const cats = this.getCategories();
+    const raw = (rawCategory || '').trim();
+    const low = raw.toLowerCase();
+    const hintLow = (dishHint || '').toLowerCase();
+
+    const exact = cats.find(
+      (c) => c.id.toLowerCase() === low || c.name.toLowerCase() === low || (c.nameUrdu && c.nameUrdu === raw)
+    );
+    if (exact) return exact.id;
+
+    const aliasChecks: [RegExp, string][] = [
+      [/bbq|grill|tikka|kabab|boti|seekh|barbeque|باربی|تکہ|کباب/i, 'bbq'],
+      [/karahi|handi|desi|main course|curry|nihari|paya|haleem|korma|mutton|chicken curry|کڑاہی|ہانڈی/i, 'karahi'],
+      [/fast\s*food|burger|pizza|fries|sandwich|wrap|broast|zinger|shawarma|roll|برگر|پیزا/i, 'fastfood'],
+      [/drink|beverage|shake|tea|chai|coffee|juice|lassi|soda|bar|cola|mojito|مشروبات|شیک/i, 'beverages'],
+      [/chinese|rice|biryani|pulao|noodle|chowmein|manchurian|fried rice|چائنیز|رائس|بریانی/i, 'chinese'],
+      [/dessert|sweet|ice\s*cream|kheer|halwa|gulab|cake|pastry|bakery|میٹھے/i, 'desserts'],
+      [/deal|platter|combo|thali|buffet|package|ڈیل/i, 'deals'],
+    ];
+
+    for (const [rx, targetId] of aliasChecks) {
+      if ((raw && rx.test(low)) || (hintLow && rx.test(hintLow))) {
+        if (cats.some((c) => c.id === targetId)) return targetId;
+      }
+    }
+
+    if (raw && !['special', 'general', 'main course', 'other', 'misc'].includes(low)) {
+      const slug = low.replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `cat_${Date.now()}`;
+      const existingBySlug = cats.find((c) => c.id === slug);
+      if (existingBySlug) return existingBySlug.id;
+      this.saveCategory({ id: slug, name: raw, nameUrdu: raw, icon: '🍽️' });
+      return slug;
+    }
+
+    return cats[0]?.id || 'karahi';
+  }
+
+  // Classify Kitchen Display Station automatically from station field or category/name
+  getDishStation(item: Pick<MenuItem, 'station' | 'category' | 'name'>): KitchenStation {
+    if (item.station) return item.station;
+    const catLow = (item.category || '').toLowerCase();
+    const nameLow = (item.name || '').toLowerCase();
+    if (catLow === 'bbq' || /tikka|kabab|grill|boti|malai|chargha|bbq/i.test(nameLow)) return 'bbq';
+    if (catLow === 'fastfood' || /burger|pizza|fries|zinger|broast|club sandwich|wrap|roll/i.test(nameLow)) return 'fastfood';
+    if (catLow === 'beverages' || /shake|juice|chai|tea|coffee|drink|mojito|soda|lassi/i.test(nameLow)) return 'bar';
+    if (catLow === 'desserts' || /ice cream|kheer|cake|halwa|gulab|falooda|brownie/i.test(nameLow)) return 'bakery';
+    return 'kitchen';
+  }
+
   // Menu Items
   getMenuItems(): MenuItem[] {
     const stored = this.getStorage<MenuItem[]>('menu_items', INITIAL_MENU_ITEMS);
+    const cats = this.getCategories();
+    const validCatIds = new Set(cats.map(c => c.id));
     const initialMap = new Map(INITIAL_MENU_ITEMS.map(i => [i.id, i]));
     let updated = false;
     
     const merged = stored.map(item => {
       const init = initialMap.get(item.id);
-      if (init && init.variants && (!item.variants || item.variants.length < init.variants.length)) {
+      let next = item;
+      if (item.category && !validCatIds.has(item.category)) {
+        const resolvedCat = this.resolveCategoryId(item.category, item.name);
+        if (resolvedCat !== item.category) {
+          next = { ...next, category: resolvedCat };
+          updated = true;
+        }
+      }
+      if (init && init.variants && (!next.variants || next.variants.length < init.variants.length)) {
         updated = true;
-        return { 
-          ...item, 
+        next = { 
+          ...next, 
           name: init.name,
           nameUrdu: init.nameUrdu,
           variants: init.variants, 
-          modifiers: init.modifiers || item.modifiers,
-          portionType: init.portionType || item.portionType 
+          modifiers: init.modifiers || next.modifiers,
+          portionType: init.portionType || next.portionType 
         };
       }
-      return item;
+      return next;
     });
 
     const existingIds = new Set(merged.map(i => i.id));
@@ -189,19 +296,42 @@ class HotelRestaurantDataService {
   }
 
   saveMenuItem(item: MenuItem): void {
+    const normalized: MenuItem = {
+      ...item,
+      category: this.resolveCategoryId(item.category, item.name),
+      station: item.station || this.getDishStation(item),
+    };
     const list = this.getMenuItems();
-    const idx = list.findIndex(m => m.id === item.id);
+    const idx = list.findIndex(m => m.id === normalized.id);
     if (idx >= 0) {
-      list[idx] = item;
+      list[idx] = normalized;
     } else {
-      list.unshift(item);
+      list.unshift(normalized);
     }
     this.setStorage('menu_items', list);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('restaurant_menu_updated'));
+    }
+  }
+
+  toggleMenuItemAvailability(id: string): MenuItem | null {
+    const list = this.getMenuItems();
+    const idx = list.findIndex(m => m.id === id);
+    if (idx < 0) return null;
+    list[idx] = { ...list[idx], isAvailable: !list[idx].isAvailable };
+    this.setStorage('menu_items', list);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('restaurant_menu_updated'));
+    }
+    return list[idx];
   }
 
   deleteMenuItem(id: string): void {
     const list = this.getMenuItems().filter(m => m.id !== id);
     this.setStorage('menu_items', list);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('restaurant_menu_updated'));
+    }
   }
 
   // Employees & Staff
@@ -360,6 +490,8 @@ class HotelRestaurantDataService {
 
   // Categories Management (Add / Edit / Delete)
   getCategories(): MenuCategory[] {
+    const cats = this.getStorage<MenuCategory[]>('categories', INITIAL_CATEGORIES);
+    if (cats && cats.length > 0) return cats;
     return this.getStorage<MenuCategory[]>('menu_categories', INITIAL_CATEGORIES);
   }
 
@@ -371,12 +503,18 @@ class HotelRestaurantDataService {
     } else {
       list.push(cat);
     }
-    this.setStorage('menu_categories', list);
+    this.setStorage('categories', list);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('restaurant_menu_updated'));
+    }
   }
 
   deleteCategory(id: string): void {
     const list = this.getCategories().filter(c => c.id !== id);
-    this.setStorage('menu_categories', list);
+    this.setStorage('categories', list);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('restaurant_menu_updated'));
+    }
   }
 
   // Floors & Dining Halls (Add / Edit / Delete)
@@ -615,14 +753,36 @@ class HotelRestaurantDataService {
     return order;
   }
 
-  settleOrder(orderId: string, paymentMethod: 'cash' | 'card' | 'online' | 'room_folio'): RestaurantOrder | null {
+  settleOrder(
+    orderId: string,
+    paymentMethod: 'cash' | 'card' | 'online' | 'room_folio' | 'split',
+    splitPayments?: RestaurantOrder['splitPayments']
+  ): RestaurantOrder | null {
     const orders = this.getOrders();
     const order = orders.find(o => o.id === orderId);
     if (!order) return null;
 
     order.paymentStatus = paymentMethod === 'room_folio' ? 'charged_to_room' : 'paid';
     order.paymentMethod = paymentMethod;
+    if (splitPayments) {
+      order.splitPayments = splitPayments;
+    }
     order.status = 'completed';
+
+    // Record Customer CRM & Loyalty Points (1 pt per 100 units)
+    if (order.customerPhone || (order.customerName && order.customerName !== 'Walk-in Guest')) {
+      const cust = this.recordCustomerVisit({
+        name: order.customerName || 'Guest',
+        phone: order.customerPhone || '',
+        address: order.deliveryAddress,
+        spentAmount: order.totalAmount,
+      });
+      if (cust) {
+        order.customerId = cust.id;
+        order.loyaltyPointsEarned = Math.max(1, Math.floor(order.totalAmount / 100));
+      }
+    }
+
     this.setStorage('orders', orders);
     this.pushOrderToCloud(order);
 
@@ -632,6 +792,136 @@ class HotelRestaurantDataService {
     }
 
     return order;
+  }
+
+  verifyManagerPin(pin: string): Employee | null {
+    const clean = (pin || '').trim();
+    if (!clean) return null;
+    const customAdmin = typeof window !== 'undefined' ? localStorage.getItem('dineflow_admin_custom_pwd') : null;
+    const mgrs = this.getEmployees().filter(e => e.isActive && (e.role === 'admin' || e.role === 'manager' || e.role === 'captain'));
+    for (const emp of mgrs) {
+      if (emp.loginPin === clean || emp.loginPassword === clean) return emp;
+      if (emp.role === 'admin' && (clean === '1234' || clean === 'admin123' || (customAdmin && clean === customAdmin))) {
+        return emp;
+      }
+    }
+    return null;
+  }
+
+  getVoidAudits(): VoidAuditRecord[] {
+    return this.getStorage<VoidAuditRecord[]>('void_audits', []);
+  }
+
+  voidOrderWithAudit(orderId: string, managerPin: string, reason: string): { ok: boolean; error?: string; order?: RestaurantOrder } {
+    const approver = this.verifyManagerPin(managerPin);
+    if (!approver) {
+      return { ok: false, error: 'Invalid Manager / Admin PIN' };
+    }
+    const orders = this.getOrders();
+    const order = orders.find(o => o.id === orderId);
+    if (!order) return { ok: false, error: 'Order not found' };
+
+    order.status = 'cancelled';
+    order.voidReason = reason.trim() || 'Cancelled by Manager';
+    order.voidedBy = `${approver.name} (${approver.employeeId})`;
+    this.setStorage('orders', orders);
+    this.pushOrderToCloud(order);
+
+    // Restore Recipe BOM raw ingredients
+    this.restoreRecipeInventoryForOrder(order);
+
+    if (order.tableId) {
+      this.updateTableStatus(order.tableId, 'vacant');
+    }
+
+    const audits = this.getVoidAudits();
+    audits.unshift({
+      id: `void_${Date.now()}`,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      amount: order.totalAmount,
+      reason: order.voidReason,
+      approvedBy: order.voidedBy,
+      timestamp: new Date().toISOString(),
+    });
+    this.setStorage('void_audits', audits.slice(0, 200));
+
+    return { ok: true, order };
+  }
+
+  // Customer CRM & Loyalty Points
+  getCustomers(): CustomerRecord[] {
+    return this.getStorage<CustomerRecord[]>('customers', []);
+  }
+
+  findCustomerByPhone(phone: string): CustomerRecord | undefined {
+    const norm = (phone || '').replace(/[^0-9]/g, '');
+    if (norm.length < 5) return undefined;
+    return this.getCustomers().find(c => (c.phone || '').replace(/[^0-9]/g, '').includes(norm));
+  }
+
+  recordCustomerVisit(params: { name: string; phone: string; address?: string; spentAmount: number }): CustomerRecord | null {
+    const normPhone = (params.phone || '').replace(/[^0-9]/g, '');
+    if (!normPhone && (!params.name || params.name.trim().length < 2)) return null;
+    const list = this.getCustomers();
+    const idx = normPhone
+      ? list.findIndex(c => (c.phone || '').replace(/[^0-9]/g, '') === normPhone)
+      : list.findIndex(c => c.name.toLowerCase() === params.name.trim().toLowerCase());
+    const pts = Math.max(1, Math.floor((params.spentAmount || 0) / 100));
+    const now = new Date().toISOString();
+
+    if (idx >= 0) {
+      const existing = list[idx];
+      const updated: CustomerRecord = {
+        ...existing,
+        name: params.name.trim() || existing.name,
+        phone: params.phone.trim() || existing.phone,
+        address: params.address?.trim() || existing.address,
+        loyaltyPoints: (existing.loyaltyPoints || 0) + pts,
+        totalVisits: (existing.totalVisits || 0) + 1,
+        totalSpent: (existing.totalSpent || 0) + (params.spentAmount || 0),
+        lastVisitAt: now,
+      };
+      list[idx] = updated;
+      this.setStorage('customers', list);
+      return updated;
+    }
+
+    const created: CustomerRecord = {
+      id: `cust_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      name: params.name.trim() || 'Guest',
+      phone: params.phone.trim(),
+      address: params.address?.trim(),
+      loyaltyPoints: pts,
+      totalVisits: 1,
+      totalSpent: params.spentAmount || 0,
+      lastVisitAt: now,
+    };
+    list.unshift(created);
+    this.setStorage('customers', list);
+    return created;
+  }
+
+  // Hold / Park Bills
+  getHeldOrders(): HeldBill[] {
+    return this.getStorage<HeldBill[]>('held_orders', []);
+  }
+
+  holdOrder(bill: Omit<HeldBill, 'id' | 'savedAt'>): HeldBill {
+    const list = this.getHeldOrders();
+    const created: HeldBill = {
+      ...bill,
+      id: `hold_${Date.now()}`,
+      savedAt: new Date().toISOString(),
+    };
+    list.unshift(created);
+    this.setStorage('held_orders', list);
+    return created;
+  }
+
+  deleteHeldOrder(id: string): void {
+    const list = this.getHeldOrders().filter(h => h.id !== id);
+    this.setStorage('held_orders', list);
   }
 
   saveOrder(order: RestaurantOrder): void {
@@ -942,6 +1232,26 @@ class HotelRestaurantDataService {
     }
   }
 
+  restoreRecipeInventoryForOrder(order: RestaurantOrder): void {
+    const rawList = this.getRawMaterials();
+    let changed = false;
+    order.items.forEach(cartItem => {
+      const boms = cartItem.menuItem.recipeBOM;
+      if (boms && boms.length > 0) {
+        boms.forEach(bom => {
+          const raw = rawList.find(r => r.id === bom.rawMaterialId);
+          if (raw) {
+            raw.currentStock = Math.round((raw.currentStock + bom.qtyRequired * cartItem.qty) * 100) / 100;
+            changed = true;
+          }
+        });
+      }
+    });
+    if (changed) {
+      this.setStorage('raw_materials', rawList);
+    }
+  }
+
   // --- Banquet & Event Bookings ---
   getBanquetBookings(): BanquetBooking[] {
     return this.getStorage<BanquetBooking[]>('banquet_bookings', INITIAL_BANQUET_BOOKINGS);
@@ -1006,15 +1316,10 @@ class HotelRestaurantDataService {
   }
 
   private getTenantDomain(): string {
-    if (typeof window === 'undefined') return 'restaurant.mbasofthub.com';
-    const host = (window.location.hostname || '').toLowerCase();
-    if (!host || host === 'localhost' || host === '127.0.0.1') {
-      return 'restaurant.mbasofthub.com';
-    }
-    return host;
+    return getRestaurantTenantDomain();
   }
 
-  // ─── HYBRID CLOUD & POSTGRESQL SYNC METHODS ───
+  // ─── HYBRID CLOUD & POSTGRESQL SYNC METHODS (FULL MULTI-TABLE) ───
   async initCloudSync(): Promise<void> {
     if (typeof window === 'undefined') return;
     // Skip external cloud sync on localhost preview/dev so offline/preview runs stay isolated and error-free
@@ -1030,7 +1335,30 @@ class HotelRestaurantDataService {
         this.isCloudConnected = true;
         this.lastCloudSyncTime = new Date().toLocaleTimeString();
 
-        // Merge cloud orders with local IDB
+        // Sync full tenant store tables (menu_items, categories, tables, hotel_rooms, raw_materials, etc.)
+        if (json.data && typeof json.data === 'object') {
+          const entries = Object.entries(json.data);
+          if (entries.length > 0) {
+            this.isApplyingCloudPull = true;
+            let pulledMenu = false;
+            for (const [k, v] of entries) {
+              if (IDB_KEYS.has(k) && v !== undefined && v !== null) {
+                this.dataCache.set(k, v);
+                idb.set(k, v).catch(() => {});
+                if (k === 'menu_items' || k === 'categories') pulledMenu = true;
+              }
+            }
+            this.isApplyingCloudPull = false;
+            if (pulledMenu) {
+              window.dispatchEvent(new CustomEvent('restaurant_menu_updated'));
+            }
+          } else {
+            // First cloud sync for tenant: seed full store snapshot cleanly
+            void this.syncAllToCloud();
+          }
+        }
+
+        // Merge legacy/QR orders into local orders table
         if (json.orders && Array.isArray(json.orders) && json.orders.length > 0) {
           const localOrders = this.getOrders();
           const localMap = new Map(localOrders.map(o => [o.id, o]));
@@ -1048,6 +1376,7 @@ class HotelRestaurantDataService {
           }
         }
 
+        window.dispatchEvent(new CustomEvent('restaurant_db_ready'));
         window.dispatchEvent(new CustomEvent('restaurant_cloud_synced', {
           detail: { connected: true, time: this.lastCloudSyncTime }
         }));
@@ -1082,12 +1411,25 @@ class HotelRestaurantDataService {
     try {
       const tenant = this.getTenantDomain();
       const orders = this.getOrders();
-      const res = await fetch(`${this.cloudBaseUrl}/api/restaurant/sync-batch?tenant_id=${encodeURIComponent(tenant)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-tenant-domain': tenant },
-        body: JSON.stringify({ orders })
-      });
-      if (res.ok) {
+      const tablesSnapshot: Record<string, any> = {};
+      for (const k of IDB_KEYS) {
+        if (this.dataCache.has(k)) {
+          tablesSnapshot[k] = this.dataCache.get(k);
+        }
+      }
+      const [batchRes, storeRes] = await Promise.all([
+        fetch(`${this.cloudBaseUrl}/api/restaurant/sync-batch?tenant_id=${encodeURIComponent(tenant)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-tenant-domain': tenant },
+          body: JSON.stringify({ orders })
+        }),
+        fetch(`${this.cloudBaseUrl}/api/restaurant/update?tenant=${encodeURIComponent(tenant)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-tenant-domain': tenant },
+          body: JSON.stringify({ tables: tablesSnapshot })
+        }),
+      ]);
+      if (batchRes.ok || storeRes.ok) {
         this.isCloudConnected = true;
         this.lastCloudSyncTime = new Date().toLocaleTimeString();
         return { success: true, count: orders.length };

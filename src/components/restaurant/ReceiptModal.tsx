@@ -324,6 +324,20 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
             <div className="font-bold uppercase">
               PAYMENT METHOD: {order.paymentMethod ? order.paymentMethod.toUpperCase() : 'CASH'}
             </div>
+            {order.paymentMethod === 'split' && order.splitPayments && (
+              <div className="text-[9px] text-gray-600 font-mono">
+                {[
+                  order.splitPayments.cash ? `Cash: ${order.splitPayments.cash}` : '',
+                  order.splitPayments.card ? `Card: ${order.splitPayments.card}` : '',
+                  order.splitPayments.online ? `Online: ${order.splitPayments.online}` : '',
+                ].filter(Boolean).join(' • ')}
+              </div>
+            )}
+            {order.loyaltyPointsEarned ? (
+              <div className="text-[9px] font-bold text-gray-800">
+                ★ Loyalty Earned: +{order.loyaltyPointsEarned} pts
+              </div>
+            ) : null}
             <div className="font-semibold text-gray-700">
               {order.paymentStatus === 'charged_to_room'
                 ? '★ CHARGED TO GUEST ROOM FOLIO ★'

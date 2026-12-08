@@ -25,6 +25,7 @@ export interface MenuItemModifier {
 
 export type SpicyLevel = 'none' | 'mild' | 'medium' | 'hot' | 'extra_hot';
 export type PortionType = 'single' | 'half_full' | 'sizes' | 'custom_variants';
+export type KitchenStation = 'kitchen' | 'bbq' | 'fastfood' | 'bar' | 'bakery';
 
 export interface MenuItem {
   id: string;
@@ -32,6 +33,7 @@ export interface MenuItem {
   nameUrdu: string;
   barcode?: string;
   category: MenuItemCategory;
+  station?: KitchenStation;
   price: number; // Default or Full Price
   costPrice: number;
   isAvailable: boolean;
@@ -110,13 +112,58 @@ export interface RestaurantOrder {
   deliveryFee: number;
   totalAmount: number;
   paymentStatus: 'paid' | 'pending' | 'charged_to_room';
-  paymentMethod?: 'cash' | 'card' | 'online' | 'room_folio';
+  paymentMethod?: 'cash' | 'card' | 'online' | 'room_folio' | 'split';
+  splitPayments?: {
+    cash?: number;
+    card?: number;
+    online?: number;
+    room_folio?: number;
+  };
+  voidReason?: string;
+  voidedBy?: string;
+  customerId?: string;
+  loyaltyPointsEarned?: number;
+  source?: 'pos' | 'waiter' | 'qr_guest';
   kotNumber: number;
   timestamp: string;
   status: OrderStatus;
   prepStartedAt?: string;
   readyAt?: string;
   servedAt?: string;
+}
+
+export interface CustomerRecord {
+  id: string;
+  name: string;
+  phone: string;
+  address?: string;
+  loyaltyPoints: number;
+  totalVisits: number;
+  totalSpent: number;
+  lastVisitAt: string;
+  notes?: string;
+}
+
+export interface HeldBill {
+  id: string;
+  label: string;
+  orderType: OrderType;
+  tableId?: string;
+  customerName?: string;
+  customerPhone?: string;
+  discount: number;
+  items: CartItem[];
+  savedAt: string;
+}
+
+export interface VoidAuditRecord {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  amount: number;
+  reason: string;
+  approvedBy: string;
+  timestamp: string;
 }
 
 export interface KotTicket {

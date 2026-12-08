@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { RestaurantOrder, OrderStatus, KotTicket } from '../../types';
+import { RestaurantOrder, OrderStatus, KotTicket, KitchenStation } from '../../types';
 import { dataService } from '../../services/dataService';
 import { useLanguage } from '../../context/LanguageContext';
 import { KotModal } from '../restaurant/KotModal';
@@ -33,13 +33,18 @@ export const KitchenKdsView: React.FC = () => {
   const [activeKot, setActiveKot] = useState<KotTicket | null>(null);
   const [now, setNow] = useState(Date.now());
 
-  // Refresh timer every 5 seconds for smooth cook time display
+  // Refresh timer every 4 seconds + live DB event for instant cook tracking
   useEffect(() => {
+    const syncOrders = () => setOrders(dataService.getOrders());
+    window.addEventListener('restaurant_db_ready', syncOrders);
     const timer = setInterval(() => {
       setNow(Date.now());
-      setOrders(dataService.getOrders());
-    }, 5000);
-    return () => clearInterval(timer);
+      syncOrders();
+    }, 4000);
+    return () => {
+      window.removeEventListener('restaurant_db_ready', syncOrders);
+      clearInterval(timer);
+    };
   }, []);
 
   const playChime = () => {
@@ -93,9 +98,10 @@ export const KitchenKdsView: React.FC = () => {
     }
   };
 
-  // Waiter & Order Type Filters
+  // Waiter, Order Type & Kitchen Station Filters
   const [selectedFilterWaiter, setSelectedFilterWaiter] = useState<string>('all');
   const [selectedOrderType, setSelectedOrderType] = useState<string>('all');
+  const [selectedStation, setSelectedStation] = useState<KitchenStation | 'all'>('all');
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
   const [readyToast, setReadyToast] = useState<string | null>(null);
 
@@ -127,9 +133,30 @@ export const KitchenKdsView: React.FC = () => {
       if (selectedOrderType !== 'all') {
         if (o.orderType !== selectedOrderType) return false;
       }
+      if (selectedStation !== 'all') {
+        const hasStationItem = o.items.some(it => dataService.getDishStation(it.menuItem) === selectedStation);
+        if (!hasStationItem) return false;
+      }
       return true;
     });
-  }, [orders, selectedFilterWaiter, selectedOrderType]);
+  }, [orders, selectedFilterWaiter, selectedOrderType, selectedStation]);
+
+  // All-Day Batch Prep Aggregator (Toast / Petpooja standard: total qty per dish across New + Preparing)
+  const allDayCounts = useMemo(() => {
+    const map: Record<string, { name: string; qty: number; station: KitchenStation }> = {};
+    filteredOrders
+      .filter(o => o.status === 'booked' || o.status === 'kot_printed' || o.status === 'preparing')
+      .forEach(o => {
+        o.items.forEach(it => {
+          const st = dataService.getDishStation(it.menuItem);
+          if (selectedStation !== 'all' && st !== selectedStation) return;
+          const label = it.selectedVariant ? `${it.menuItem.name} (${it.selectedVariant.name})` : it.menuItem.name;
+          if (!map[label]) map[label] = { name: label, qty: 0, station: st };
+          map[label].qty += it.qty;
+        });
+      });
+    return Object.values(map).sort((a, b) => b.qty - a.qty).slice(0, 10);
+  }, [filteredOrders, selectedStation]);
 
   // Pipeline categorization
   const newOrders = filteredOrders.filter(o => o.status === 'booked' || o.status === 'kot_printed');
@@ -436,7 +463,7 @@ export const KitchenKdsView: React.FC = () => {
             onClick={() => setSelectedFilterWaiter('all')}
             className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 border ${
               selectedFilterWaiter === 'all'
-                ? 'bg-amber-500 text-black border-amber-500 shadow-sm'
+                ? 'bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 border-transparent font-black shadow-md shadow-amber-500/20'
                 : 'bg-stone-800 hover:bg-stone-700 text-stone-300 border-stone-700'
             }`}
           >
@@ -449,7 +476,7 @@ export const KitchenKdsView: React.FC = () => {
               onClick={() => setSelectedFilterWaiter(w.id)}
               className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 border flex items-center gap-1.5 ${
                 selectedFilterWaiter === w.id
-                  ? 'bg-amber-500 text-black border-amber-500 shadow-sm'
+                  ? 'bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 border-transparent font-black shadow-md shadow-amber-500/20'
                   : 'bg-stone-800 hover:bg-stone-700 text-stone-300 border-stone-700'
               }`}
             >
@@ -471,7 +498,7 @@ export const KitchenKdsView: React.FC = () => {
               onClick={() => setSelectedOrderType(type)}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer capitalize ${
                 selectedOrderType === type
-                  ? 'bg-stone-700 text-amber-300 border border-amber-500/40 shadow-xs'
+                  ? 'bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 font-black shadow-sm'
                   : 'text-stone-400 hover:text-white'
               }`}
             >
@@ -482,6 +509,44 @@ export const KitchenKdsView: React.FC = () => {
             </button>
           ))}
         </div>
+      </div>
+
+      {/* Kitchen Station Routing Bar + All-Day Batch Summary */}
+      <div className="flex flex-col lg:flex-row gap-3">
+        <div className="p-2.5 rounded-2xl bg-stone-900/90 border border-stone-800 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <span className="text-[11px] text-amber-400 font-black px-1.5 shrink-0">{t('Station:', 'اسٹیشن:')}</span>
+          {([
+            { id: 'all', label: t('All Stations', 'تمام کچن') },
+            { id: 'bbq', label: '🔥 BBQ & Grill' },
+            { id: 'kitchen', label: '🍲 Hot Kitchen' },
+            { id: 'fastfood', label: '🍔 Fast Food' },
+            { id: 'bar', label: '🥤 Cold Bar' },
+            { id: 'bakery', label: '🍨 Desserts' },
+          ] as const).map(st => (
+            <button
+              key={st.id}
+              onClick={() => setSelectedStation(st.id)}
+              className={`px-3 py-1 rounded-xl text-xs font-bold shrink-0 cursor-pointer border transition-colors ${
+                selectedStation === st.id
+                  ? 'bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 border-transparent font-black shadow-md shadow-amber-500/20'
+                  : 'bg-stone-950 text-stone-300 border-stone-800 hover:border-amber-500/40'
+              }`}
+            >
+              {st.label}
+            </button>
+          ))}
+        </div>
+
+        {allDayCounts.length > 0 && (
+          <div className="flex-1 p-2.5 rounded-2xl bg-stone-900/90 border border-emerald-500/20 flex items-center gap-2 overflow-x-auto no-scrollbar">
+            <span className="text-[11px] font-black text-emerald-400 shrink-0 px-1.5">{t('All-Day Prep:', 'مجموعی تیاری:')}</span>
+            {allDayCounts.map((c, idx) => (
+              <span key={idx} className="px-2.5 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs font-bold text-white whitespace-nowrap shrink-0">
+                <strong className="text-emerald-300 font-mono me-1">{c.qty}x</strong>{c.name}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* 4-Stage Kanban Pipeline */}

@@ -375,3 +375,38 @@ html:not(.dark) ::-webkit-scrollbar-thumb:hover {
     display: none !important;
   }
 }
+
+/* MBA Bento Luxury Studio Enhancements (Tokari + Horalo Suite) */
+.bento-capsule-bar {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: mbaCapsuleRise 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes mbaCapsuleRise {
+  from {
+    transform: scaleY(0.08);
+    opacity: 0.35;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.tokari-wallet-card {
+  background: linear-gradient(142deg, #422006 0%, #92400e 45%, #f59e0b 135%);
+  color: #fffbeb;
+  box-shadow: 0 18px 36px -12px rgba(245, 158, 11, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+html:not(.dark) .tokari-wallet-card {
+  background: linear-gradient(142deg, #fef08a 0%, #fbbf24 55%, #f59e0b 125%);
+  color: #1c1917;
+  box-shadow: 0 14px 32px -10px rgba(217, 119, 6, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+

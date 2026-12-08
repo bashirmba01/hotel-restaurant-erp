@@ -15,7 +15,8 @@ import {
   ArrowRight,
   Edit2,
   Trash2,
-  X
+  X,
+  Download,
 } from 'lucide-react';
 import { RawMaterial, RawMaterialCategory } from '../../types';
 import { dataService } from '../../services/dataService';
@@ -122,8 +123,29 @@ export const RawMaterialInventoryView: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => {
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => {
+              const headers = ['name', 'category', 'unit', 'currentStock', 'minAlertStock', 'costPerUnit', 'supplier'];
+              const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+              const rows = filteredMaterials.map((m) => headers.map((h) => esc((m as any)[h])).join(','));
+              const csv = '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
+              const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `restaurant-inventory-${new Date().toISOString().slice(0, 10)}.csv`;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 4000);
+            }}
+            className="flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-100 font-bold text-xs border border-stone-700 cursor-pointer"
+          >
+            <Download className="h-4 w-4" />
+            {isEn ? 'Export CSV' : 'ایکسپورٹ CSV'}
+          </button>
+          <button
+            onClick={() => {
             setFormData({
               name: '',
               nameUrdu: '',
@@ -138,9 +160,10 @@ export const RawMaterialInventoryView: React.FC = () => {
           }}
           className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 font-black text-sm shadow-md active:scale-95 transition-all cursor-pointer"
         >
-          <Plus className="h-4 w-4" />
-          {isEn ? 'Add Raw Material' : 'نیا را میٹریل شامل کریں'}
-        </button>
+            <Plus className="h-4 w-4" />
+            {isEn ? 'Add Raw Material' : 'نیا را میٹریل شامل کریں'}
+          </button>
+        </div>
       </div>
 
       {/* KPI Cards */}

@@ -406,6 +406,7 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
   const speakText = (text: string, emotionHint?: string, forcePlay = false) => {
     if (!forcePlay && !ttsEnabled) return;
     if (!text || !text.trim()) return;
+    if (forcePlay) unlockSaasAudio();
     const lm: SaasLanguageMode =
       speechLang === 'en' ? 'en' : speechLang === 'roman_urdu' || speechLang === 'hi' ? 'roman_urdu' : speechLang === 'urdu' ? 'urdu' : 'auto';
     void speakSaasNeuralVoice({
@@ -475,11 +476,13 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
 
       if (!name || name.length < 2) return;
 
+      const resolvedCatId = dataService.resolveCategoryId(category, name);
       const newItem: MenuItem = {
         id: `dish_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
         name: name.charAt(0).toUpperCase() + name.slice(1),
         nameUrdu: name,
-        category: category,
+        category: resolvedCatId,
+        station: dataService.getDishStation({ category: resolvedCatId, name }),
         price: price,
         costPrice: Math.round(price * 0.7),
         isAvailable: true,
@@ -940,18 +943,26 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
         let executedAction = false;
         let actButtons = localReply.actions;
         const act = cloudRes.action;
+        const normalizeTabAlias = (rawTab: string) => {
+          const map: Record<string, string> = { rooms: 'hotel', room: 'hotel', kds: 'kitchen', menu: 'pos', reports: 'dashboard', report: 'dashboard', riders: 'rider', billing: 'pos' };
+          const key = String(rawTab || 'pos').toLowerCase().trim();
+          return map[key] || key;
+        };
         if (act && typeof act === 'object' && act.type) {
           if (act.type === 'navigate' && act.tab && onNavigateTab) {
-            onNavigateTab(String(act.tab));
+            const targetTab = normalizeTabAlias(String(act.tab));
+            onNavigateTab(targetTab);
             executedAction = true;
-            actButtons = [{ label: `🚀 Open ${String(act.tab)}`, tab: String(act.tab) }];
+            actButtons = [{ label: `🚀 Open ${targetTab}`, tab: targetTab }];
           } else if (act.type === 'add_dish' && act.name) {
             const p = Number(String(act.price || '350').replace(/[^0-9.]/g, '')) || 350;
+            const resolvedCatId = dataService.resolveCategoryId(String(act.category || ''), String(act.name));
             dataService.saveMenuItem({
               id: `dish_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
               name: String(act.name).trim(),
               nameUrdu: String(act.name).trim(),
-              category: String(act.category || 'Special'),
+              category: resolvedCatId,
+              station: act.station || dataService.getDishStation({ category: resolvedCatId, name: String(act.name) }),
               price: p,
               costPrice: Math.round(p * 0.7),
               isAvailable: true,
@@ -961,8 +972,51 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
             window.dispatchEvent(new CustomEvent('restaurant_menu_updated'));
             setStatsTick((t) => t + 1);
             executedAction = true;
-            replyText = `${replyText}\n\n✅ **Menu Updated:** **${String(act.name).trim()}** added at Rs. ${p}.`;
-            actButtons = [{ label: '🍽️ Open Menu', tab: 'menu' }];
+            replyText = `${replyText}\n\n✅ **Menu Updated:** **${String(act.name).trim()}** added at Rs. ${p} (${resolvedCatId}).`;
+            actButtons = [{ label: '🍽️ Open Menu & POS', tab: 'pos' }];
+          } else if (act.type === 'update_dish' && act.name && act.price) {
+            const want = String(act.name).toLowerCase().trim();
+            const target = dataService.getMenuItems().find((m) => m.name.toLowerCase().includes(want) || want.includes(m.name.toLowerCase()));
+            const p = Number(String(act.price).replace(/[^0-9.]/g, '')) || 0;
+            if (target && p > 0) {
+              dataService.saveMenuItem({ ...target, price: p, costPrice: Math.round(p * 0.7) });
+              window.dispatchEvent(new CustomEvent('restaurant_menu_updated'));
+              setStatsTick((t) => t + 1);
+              executedAction = true;
+              replyText = `${replyText}\n\n✅ **Rate Updated:** **${target.name}** price set to Rs. ${p}.`;
+              actButtons = [{ label: '🍽️ Open Menu', tab: 'menu' }];
+            }
+          } else if (act.type === 'delete_dish' && act.name) {
+            const want = String(act.name).toLowerCase().trim();
+            const target = dataService.getMenuItems().find((m) => m.name.toLowerCase().includes(want) || want.includes(m.name.toLowerCase()));
+            if (target) {
+              dataService.deleteMenuItem(target.id);
+              window.dispatchEvent(new CustomEvent('restaurant_menu_updated'));
+              setStatsTick((t) => t + 1);
+              executedAction = true;
+              replyText = `${replyText}\n\n🗑️ **Dish Removed:** **${target.name}** deleted from menu.`;
+              actButtons = [{ label: '🍽️ Open Menu', tab: 'menu' }];
+            }
+          } else if (act.type === 'add_expense' && act.amount) {
+            const amt = Number(String(act.amount).replace(/[^0-9.]/g, '')) || 0;
+            if (amt > 0) {
+              const now = new Date();
+              dataService.saveExpense({
+                id: `exp_${Date.now()}`,
+                title: String(act.note || 'Kitchen Expense').trim(),
+                category: 'miscellaneous',
+                amount: amt,
+                paymentMethod: 'cash',
+                date: now.toISOString().split('T')[0],
+                time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                notes: 'Added via AI Copilot',
+                recordedBy: 'AI Copilot',
+              });
+              setStatsTick((t) => t + 1);
+              executedAction = true;
+              replyText = `${replyText}\n\n✅ **Expense Saved:** Rs. ${amt} (${String(act.note || 'Kitchen Expense')}).`;
+              actButtons = [{ label: '💸 View Expenses', tab: 'expenses' }];
+            }
           }
         }
         finalReply = {
@@ -998,8 +1052,10 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
   };
 
   const handleAction = (tab: string) => {
+    const map: Record<string, string> = { rooms: 'hotel', room: 'hotel', kds: 'kitchen', menu: 'pos', reports: 'dashboard', report: 'dashboard', riders: 'rider', billing: 'pos' };
+    const cleanTab = map[String(tab || '').toLowerCase()] || tab;
     if (onNavigateTab) {
-      onNavigateTab(tab);
+      onNavigateTab(cleanTab);
       setIsOpen(false);
     }
   };

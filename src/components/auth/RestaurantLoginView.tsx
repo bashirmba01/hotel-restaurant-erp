@@ -26,7 +26,7 @@ import {
 import { Employee } from '../../types';
 import { dataService } from '../../services/dataService';
 import { restaurantSaasService } from '../../services/saasSubscriptionService';
-import { useLanguage } from '../../context/LanguageContext';
+import { useLanguage, Language } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 
 interface RestaurantLoginViewProps {
@@ -34,7 +34,8 @@ interface RestaurantLoginViewProps {
 }
 
 export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLoginSuccess }) => {
-  const { isEn, setLanguage, t } = useLanguage();
+  const { language, isEn, setLanguage, t } = useLanguage();
+  const fontCls = isEn ? '' : 'font-urdu';
   const { isDark, toggleTheme } = useTheme();
   const settings = dataService.getSettings();
 
@@ -156,8 +157,8 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                 ERP Suite v1.0
               </span>
             </h1>
-            <p className="hidden sm:block text-[11px] text-stone-400 font-urdu truncate">
-              {settings.businessNameUrdu || (isEn ? 'Hotel & Restaurant Management System' : 'ہوٹل و ریسٹورنٹ مینجمنٹ سسٹم')}
+            <p className={`hidden sm:block text-[11px] text-stone-400 truncate ${fontCls}`}>
+              {t('Hotel & Restaurant Management System', settings.businessNameUrdu || 'ہوٹل و ریسٹورنٹ مینجمنٹ سسٹم', 'نظام إدارة الفنادق والمطاعم')}
             </p>
           </div>
         </div>
@@ -168,19 +169,24 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
             type="button"
             onClick={toggleTheme}
             className="p-2 rounded-xl bg-stone-900 hover:bg-stone-800 border border-stone-800 text-stone-300 hover:text-amber-400 transition-colors cursor-pointer"
-            title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            title={isDark ? t('Switch to Light Mode', 'روشن موڈ آن کریں') : t('Switch to Dark Mode', 'ڈارک موڈ آن کریں')}
           >
             {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-stone-600" />}
           </button>
 
-          <button
-            type="button"
-            onClick={() => setLanguage(isEn ? 'ur' : 'en')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 border border-stone-800 text-xs font-bold text-stone-300 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Languages className="w-3.5 h-3.5 text-amber-400" />
-            <span>{isEn ? 'اردو' : 'English'}</span>
-          </button>
+          <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 border border-stone-800 text-xs font-bold text-stone-300 transition-colors cursor-pointer whitespace-nowrap">
+            <Languages className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <select
+              aria-label={t('Select Language', 'زبان منتخب کریں', 'اختر اللغة')}
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as Language)}
+              className="bg-transparent text-xs font-bold text-stone-200 outline-none cursor-pointer"
+            >
+              <option value="en" className="bg-stone-900 text-white">English</option>
+              <option value="ur" className="bg-stone-900 text-white">اردو</option>
+              <option value="ar" className="bg-stone-900 text-white">العربية</option>
+            </select>
+          </label>
         </div>
       </header>
 
@@ -223,10 +229,10 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                   )}
                   <div className="min-w-0 flex-1">
                     <h2 className="text-sm sm:text-lg font-black text-white leading-snug line-clamp-2 drop-shadow-md">
-                      {settings.businessName || 'DineFlow & GrandStay'}
+                      {isEn ? (settings.businessName || 'DineFlow & GrandStay') : (settings.businessNameUrdu || settings.businessName || 'ڈائن فلو و گرینڈ اسٹے')}
                     </h2>
-                    <p className="text-[11px] sm:text-xs text-amber-300 font-urdu truncate drop-shadow-xs">
-                      {settings.businessNameUrdu || 'ڈائن فلو و گرینڈ اسٹے ہوٹل'}
+                    <p className={`text-[11px] sm:text-xs text-amber-300 truncate drop-shadow-xs ${fontCls}`}>
+                      {t('Hospitality & Culinary Suite', 'ہوٹل و ریسٹورنٹ مینجمنٹ سسٹم', 'إدارة الفنادق والمطاعم')}
                     </p>
                   </div>
                 </div>
@@ -234,14 +240,11 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
 
               {/* Taglines & About */}
               <div className="space-y-1 pt-0.5">
-                <h3 className="text-xs sm:text-sm font-bold text-amber-400">
-                  {settings.tagline || (isEn ? 'Luxury Dining, Gourmet Flavors & Grand Hospitality' : 'عمدہ ذائقہ، شاہانہ ماحول اور شاندار میزبانی')}
+                <h3 className={`text-xs sm:text-sm font-bold text-amber-400 ${fontCls}`}>
+                  {isEn
+                    ? (settings.tagline || 'Luxury Dining, Gourmet Flavors & Grand Hospitality')
+                    : (settings.taglineUrdu || t('Luxury Dining, Gourmet Flavors & Grand Hospitality', 'عمدہ ذائقہ، شاہانہ ماحول اور شاندار میزبانی', 'ضيافة فاخرة ومذاق رفيع'))}
                 </h3>
-                {settings.taglineUrdu && (
-                  <p className="text-xs text-stone-300 font-urdu">
-                    {settings.taglineUrdu}
-                  </p>
-                )}
               </div>
 
               {/* ERP Operations Capabilities Badges (Desktop) */}
@@ -317,6 +320,27 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
           {/* RIGHT COLUMN: Clean, Secure Unified Login Interface */}
           <div className="lg:col-span-6 bg-stone-900/90 border border-stone-800 rounded-3xl p-6 sm:p-8 flex flex-col justify-between backdrop-blur-md shadow-2xl relative">
             <div>
+              {(() => {
+                const qp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+                const customShop = qp?.get('shop');
+                const isTrialLink = qp?.get('trial') === '1' || Boolean(customShop);
+                if (!isTrialLink) return null;
+                return (
+                  <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-400/15 to-lime-400/15 border border-amber-400/35 text-xs flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className={`text-[10px] font-black uppercase tracking-wider text-amber-300 ${fontCls}`}>
+                        ⚡ {t('1-Month Restaurant Trial Workspace', '1 ماہ کا ریسٹورنٹ ٹرائل ورک اسپیس', 'مساحة تجربة المطعم لمدة شهر')}
+                      </div>
+                      <div className="font-bold text-white truncate">
+                        {customShop || settings.businessName || 'DineFlow & GrandStay'}
+                      </div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 font-black text-[10px] shrink-0 ${fontCls}`}>
+                      {t('30D ACTIVE', '30 دن فعال', '30 يوماً نشط')}
+                    </span>
+                  </div>
+                );
+              })()}
               {/* Form Title & Subtitle */}
               <div className="pb-5 border-b border-stone-800 mb-6">
                 <div className="flex items-center gap-2.5 mb-2">
@@ -484,14 +508,14 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                   placeholder="MBA-SAAS-RES-... or Phone / Email"
                   className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white font-mono"
                 />
-                <button type="submit" disabled={recoveryBusy || !recoveryInput.trim()} className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-black cursor-pointer disabled:opacity-50">
-                  {recoveryBusy ? 'Verifying...' : 'Verify & Continue'}
+                <button type="submit" disabled={recoveryBusy || !recoveryInput.trim()} className={`w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-black cursor-pointer disabled:opacity-50 ${fontCls}`}>
+                  {recoveryBusy ? t('Verifying...', 'تصدیق ہو رہی ہے...', 'جارٍ التحقق...') : t('Verify & Continue', 'تصدیق کریں اور آگے بڑھیں', 'تحقق ومتابعة')}
                 </button>
               </form>
             ) : (
               <form onSubmit={handleSaveRecoveredPwd} className="space-y-2.5">
                 <div className="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/30 flex items-center justify-between">
-                  <span className="text-stone-300">Admin Login ID:</span>
+                  <span className={`text-stone-300 ${fontCls}`}>{t('Admin Login ID:', 'ایڈمن لاگ ان آئی ڈی:', 'معرف المدير:')}</span>
                   <strong className="font-mono text-amber-300 text-sm">EMP-001 / admin</strong>
                 </div>
                 <input
@@ -500,11 +524,11 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                   minLength={4}
                   value={recoveryNewPwd}
                   onChange={e => setRecoveryNewPwd(e.target.value)}
-                  placeholder="New Admin Password (min 4 chars)"
+                  placeholder={t('New Admin Password (min 4 chars)', 'نیا ایڈمن پاس ورڈ (کم از کم 4 حروف)', 'كلمة مرور جديدة (4 أحرف على الأقل)')}
                   className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white font-mono"
                 />
-                <button type="submit" className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-black cursor-pointer">
-                  Save New Password &amp; Fill Login
+                <button type="submit" className={`w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-black cursor-pointer ${fontCls}`}>
+                  {t('Save New Password & Fill Login', 'نیا پاس ورڈ محفوظ کریں', 'حفظ كلمة المرور الجديدة')}
                 </button>
               </form>
             )}
@@ -514,7 +538,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
               </div>
             )}
             <div className="pt-2 border-t border-stone-800 flex flex-wrap items-center justify-between gap-2 text-[10px] text-stone-400">
-              <span>MBA SoftHub Support:</span>
+              <span className={fontCls}>{t('MBA SoftHub Support:', 'ایم بی اے سافٹ ہب سپورٹ:', 'دعم MBA SoftHub:')}</span>
               <div className="flex items-center gap-2 font-bold">
                 <a href="https://wa.me/923037700067" target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">+92 303 7700067</a>
                 <a href="mailto:support@mbasofthub.com" className="text-cyan-400 hover:underline">support@mbasofthub.com</a>

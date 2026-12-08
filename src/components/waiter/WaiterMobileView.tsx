@@ -85,11 +85,24 @@ export const WaiterMobileView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'menu' | 'orders' | 'commission' | 'wifi'>('menu');
 
   // Menu, Categories & Orders
-  const [menuItems] = useState<MenuItem[]>(() => dataService.getMenuItems());
-  const [categories] = useState<MenuCategory[]>(() => dataService.getCategories());
+  const [menuItems, setMenuItems] = useState<MenuItem[]>(() => dataService.getMenuItems());
+  const [categories, setCategories] = useState<MenuCategory[]>(() => dataService.getCategories());
   const [orders, setOrders] = useState<RestaurantOrder[]>(() => dataService.getOrders());
   const [activeCategory, setActiveCategory] = useState<MenuItemCategory | 'all'>('all');
   const [search, setSearch] = useState<string>('');
+
+  useEffect(() => {
+    const refreshMenu = () => {
+      setMenuItems(dataService.getMenuItems());
+      setCategories(dataService.getCategories());
+    };
+    window.addEventListener('restaurant_menu_updated', refreshMenu);
+    window.addEventListener('restaurant_db_ready', refreshMenu);
+    return () => {
+      window.removeEventListener('restaurant_menu_updated', refreshMenu);
+      window.removeEventListener('restaurant_db_ready', refreshMenu);
+    };
+  }, []);
 
   // Order Booking State
   const [selectedTableId, setSelectedTableId] = useState<string>(tables[0]?.id || '');

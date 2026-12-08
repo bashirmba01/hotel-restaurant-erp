@@ -11,7 +11,10 @@ import {
   KotTicket,
   SpicyLevel,
   PortionType,
-  MenuCategory
+  MenuCategory,
+  KitchenStation,
+  RecipeBOMItem,
+  HeldBill,
 } from '../../types';
 import { dataService } from '../../services/dataService';
 import { formatMoney } from '../../utils/money';
@@ -54,7 +57,14 @@ import {
   Bell,
   Send,
   FileText,
-  CheckCheck
+  CheckCheck,
+  PauseCircle,
+  PlayCircle,
+  Split,
+  ShieldAlert,
+  Ban,
+  Package,
+  Award,
 } from 'lucide-react';
 
 interface MenuPosViewProps {
@@ -136,10 +146,24 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
   const [dishModalOpen, setDishModalOpen] = useState(false);
   const [editingDish, setEditingDish] = useState<MenuItem | null>(null);
   const [dishVariants, setDishVariants] = useState<MenuItemVariant[]>([]);
+  const [dishModifiers, setDishModifiers] = useState<MenuItemModifier[]>([]);
+  const [dishRecipeBom, setDishRecipeBom] = useState<RecipeBOMItem[]>([]);
+  const [heldOrders, setHeldOrders] = useState<HeldBill[]>(() => dataService.getHeldOrders());
+  const [heldModalOpen, setHeldModalOpen] = useState(false);
+  const [splitModalOpen, setSplitModalOpen] = useState(false);
+  const [splitCashAmt, setSplitCashAmt] = useState<number>(0);
+  const [splitCardAmt, setSplitCardAmt] = useState<number>(0);
+  const [splitOnlineAmt, setSplitOnlineAmt] = useState<number>(0);
+  const [voidTargetOrder, setVoidTargetOrder] = useState<RestaurantOrder | null>(null);
+  const [voidPinInput, setVoidPinInput] = useState('');
+  const [voidReasonInput, setVoidReasonInput] = useState('');
+  const [voidErrorMsg, setVoidErrorMsg] = useState('');
+  const rawMaterialsList = useMemo(() => dataService.getRawMaterials(), [dishModalOpen]);
   const [dishFormData, setDishFormData] = useState<Partial<MenuItem>>({
     name: '',
     nameUrdu: '',
     category: 'karahi',
+    station: 'kitchen',
     price: 1200,
     costPrice: 700,
     portionType: 'half_full',
@@ -158,6 +182,21 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
   const [activeKot, setActiveKot] = useState<KotTicket | null>(null);
   const [activeReceipt, setActiveReceipt] = useState<RestaurantOrder | null>(null);
   const [orders, setOrders] = useState<RestaurantOrder[]>(() => dataService.getOrders());
+
+  useEffect(() => {
+    const refreshMenuAndDb = () => {
+      setMenuItems(dataService.getMenuItems());
+      setCategories(dataService.getCategories());
+      setOrders(dataService.getOrders());
+      setHeldOrders(dataService.getHeldOrders());
+    };
+    window.addEventListener('restaurant_menu_updated', refreshMenuAndDb);
+    window.addEventListener('restaurant_db_ready', refreshMenuAndDb);
+    return () => {
+      window.removeEventListener('restaurant_menu_updated', refreshMenuAndDb);
+      window.removeEventListener('restaurant_db_ready', refreshMenuAndDb);
+    };
+  }, []);
 
   // Active Dining Order for selected table (if occupied)
   const activeTableOrder = useMemo(() => {
@@ -460,6 +499,14 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
   }, [menuItems, activeCategory, search]);
 
   const handleOpenItem = (item: MenuItem) => {
+    if (item.isAvailable === false) {
+      setScanToast({
+        message: isEn ? `"${item.name}" is marked Sold Out (86)` : `"${item.nameUrdu}" اس وقت اسٹاک میں دستیاب نہیں ہے`,
+        sub: isEn ? 'Toggle availability on card to sell' : 'دستیاب کرنے کے لیے کارڈ پر کلک کریں',
+      });
+      setTimeout(() => setScanToast(null), 2500);
+      return;
+    }
     if ((item.variants && item.variants.length > 0) || (item.modifiers && item.modifiers.length > 0)) {
       setSelectedItemForModal(item);
       setActiveVariant(item.variants ? item.variants[0] : undefined);
@@ -467,6 +514,19 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       setSpecialNotesInput('');
     } else {
       addToCartDirect(item);
+    }
+  };
+
+  const handleToggleAvailability = (item: MenuItem) => {
+    const updated = dataService.toggleMenuItemAvailability(item.id);
+    setMenuItems(dataService.getMenuItems());
+    if (updated) {
+      setScanToast({
+        message: updated.isAvailable
+          ? (isEn ? `"${updated.name}" marked IN STOCK` : `"${updated.nameUrdu}" اب دستیاب ہے`)
+          : (isEn ? `"${updated.name}" marked SOLD OUT (86)` : `"${updated.nameUrdu}" ختم (Sold Out) نشان زد ہوگیا`),
+      });
+      setTimeout(() => setScanToast(null), 2200);
     }
   };
 
@@ -623,6 +683,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       name: '',
       nameUrdu: '',
       category: activeCategory !== 'all' ? activeCategory : 'fastfood',
+      station: dataService.getDishStation({ category: activeCategory !== 'all' ? activeCategory : 'fastfood', name: '' }),
       price: 450,
       costPrice: 240,
       portionType: 'custom_variants',
@@ -640,14 +701,81 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       { id: `v_1`, name: 'Special Type 1', nameUrdu: 'اسپیشل ورائٹی 1', price: 450, description: '' },
       { id: `v_2`, name: 'Special Type 2', nameUrdu: 'اسپیشل ورائٹی 2', price: 550, description: '' }
     ]);
+    setDishModifiers([]);
+    setDishRecipeBom([]);
     setDishModalOpen(true);
   };
 
   const handleOpenEditDish = (dish: MenuItem) => {
     setEditingDish(dish);
-    setDishFormData(dish);
+    setDishFormData({ ...dish, station: dish.station || dataService.getDishStation(dish) });
     setDishVariants(dish.variants ? [...dish.variants] : []);
+    setDishModifiers(dish.modifiers ? [...dish.modifiers] : []);
+    setDishRecipeBom(dish.recipeBOM ? [...dish.recipeBOM] : []);
     setDishModalOpen(true);
+  };
+
+  const handleAddModifierRow = () => {
+    setDishModifiers(prev => [...prev, { id: `mod_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`, name: '', price: 80 }]);
+  };
+
+  const handleAddBomRow = () => {
+    const firstRaw = rawMaterialsList[0];
+    if (!firstRaw) return;
+    setDishRecipeBom(prev => [...prev, { rawMaterialId: firstRaw.id, rawMaterialName: firstRaw.name, qtyRequired: 0.25, unit: firstRaw.unit }]);
+  };
+
+  const handleHoldCurrentCart = () => {
+    if (cart.length === 0) return;
+    const label = customerName.trim() || (orderType === 'dine_in' ? `Table ${selectedTable?.tableNumber || 'Dine'}` : `${orderType.toUpperCase()} (${cart.length} items)`);
+    dataService.holdOrder({
+      label,
+      orderType,
+      tableId: orderType === 'dine_in' ? currentTableId : undefined,
+      customerName: customerName || undefined,
+      customerPhone: customerPhone || undefined,
+      discount: discountAmount,
+      items: cart,
+    });
+    setHeldOrders(dataService.getHeldOrders());
+    setCart([]);
+    setDiscountAmount(0);
+    setScanToast({ message: isEn ? `Order parked: ${label}` : `آرڈر ہولڈ پر رکھ دیا گیا: ${label}` });
+    setTimeout(() => setScanToast(null), 2500);
+  };
+
+  const handleResumeHeldBill = (held: HeldBill) => {
+    setCart(held.items);
+    setOrderType(held.orderType);
+    if (held.tableId) setCurrentTableId(held.tableId);
+    if (held.customerName) setCustomerName(held.customerName);
+    if (held.customerPhone) setCustomerPhone(held.customerPhone);
+    setDiscountAmount(held.discount || 0);
+    dataService.deleteHeldOrder(held.id);
+    setHeldOrders(dataService.getHeldOrders());
+    setHeldModalOpen(false);
+    setScanToast({ message: isEn ? `Resumed bill: ${held.label}` : `ہولڈ بل دوبارہ کھل گیا: ${held.label}` });
+    setTimeout(() => setScanToast(null), 2200);
+  };
+
+  const handleConfirmVoidOrder = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!voidTargetOrder) return;
+    const res = dataService.voidOrderWithAudit(voidTargetOrder.id, voidPinInput, voidReasonInput);
+    if (!res.ok) {
+      setVoidErrorMsg(res.error || 'Invalid PIN');
+      return;
+    }
+    setOrders(dataService.getOrders());
+    setVoidTargetOrder(null);
+    setVoidPinInput('');
+    setVoidReasonInput('');
+    setVoidErrorMsg('');
+    setScanToast({
+      message: isEn ? `Order #${res.order?.orderNumber} Voided & Stock Restored` : `آرڈر #${res.order?.orderNumber} منسوخ اور اسٹاک بحال ہوگیا`,
+    });
+    setTimeout(() => setScanToast(null), 3000);
+    if (onOrderCompleted) onOrderCompleted();
   };
 
   const handleDishImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -682,11 +810,19 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       ? Math.min(...cleanVariants.map(v => v.price))
       : (Number(dishFormData.fullPrice) || Number(dishFormData.price) || 1000);
 
+    const cleanModifiers = dishModifiers
+      .filter(m => m.name && m.name.trim().length > 0)
+      .map(m => ({ id: m.id || `mod_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`, name: m.name.trim(), price: Number(m.price) || 0 }));
+
+    const cleanBom = dishRecipeBom.filter(b => b.rawMaterialId && b.qtyRequired > 0);
+    const resolvedCategory = dataService.resolveCategoryId(dishFormData.category || 'fastfood', dishFormData.name || '');
+
     const dishToSave: MenuItem = {
       id: editingDish ? editingDish.id : `m_${Date.now()}`,
       name: dishFormData.name!,
       nameUrdu: dishFormData.nameUrdu || dishFormData.name!,
-      category: (dishFormData.category as MenuItemCategory) || 'fastfood',
+      category: resolvedCategory,
+      station: dishFormData.station || dataService.getDishStation({ category: resolvedCategory, name: dishFormData.name! }),
       price: basePrice,
       costPrice: Number(dishFormData.costPrice) || Math.round(basePrice * 0.5),
       isAvailable: dishFormData.isAvailable ?? true,
@@ -700,7 +836,8 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       description: dishFormData.description || '',
       barcode: dishFormData.barcode || `${Math.floor(1000 + Math.random() * 9000)}`,
       variants: cleanVariants.length > 0 ? cleanVariants : undefined,
-      modifiers: editingDish?.modifiers
+      modifiers: cleanModifiers.length > 0 ? cleanModifiers : undefined,
+      recipeBOM: cleanBom.length > 0 ? cleanBom : undefined,
     };
 
     dataService.saveMenuItem(dishToSave);
@@ -808,8 +945,11 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     setActiveKot(kot);
   };
 
-  // Settle Bill Handler
-  const handleSettleBill = (method: 'cash' | 'card' | 'room_folio') => {
+  // Settle Bill Handler (supports cash, card, room_folio, online, split)
+  const handleSettleBill = (
+    method: 'cash' | 'card' | 'online' | 'room_folio' | 'split',
+    splitPayments?: RestaurantOrder['splitPayments']
+  ) => {
     if (cart.length === 0) return;
 
     const orderNumber = `ORD-${Date.now().toString().slice(-4)}`;
@@ -838,14 +978,17 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       serviceCharges,
       deliveryFee,
       totalAmount: grandTotal,
-      paymentMethod: method === 'room_folio' ? 'room_folio' : method,
+      paymentMethod: method,
       paymentStatus: isRoomCharged ? 'charged_to_room' : 'paid',
+      splitPayments,
       status: 'completed'
     });
 
-    dataService.settleOrder(order.id, method === 'room_folio' ? 'room_folio' : method);
+    const settled = dataService.settleOrder(order.id, method, splitPayments) || order;
 
-    setActiveReceipt(order);
+    setActiveReceipt(settled);
+    setOrders(dataService.getOrders());
+    setSplitModalOpen(false);
     setCart([]);
     setDiscountAmount(0);
     setDeliveryAddress('');
@@ -1235,6 +1378,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
             {categoryTabs.map(cat => {
               const isActive = activeCategory === cat.id;
+              const catCount = cat.id === 'all' ? menuItems.length : menuItems.filter(m => m.category === cat.id).length;
               return (
                 <button
                   key={cat.id}
@@ -1245,7 +1389,12 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                       : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white hover:border-amber-500/50 hover:bg-stone-50 dark:hover:bg-stone-800/80 shadow-xs'
                   }`}
                 >
-                  <span className="block font-bold">{cat.icon ? `${cat.icon} ` : ''}{isEn ? cat.label : cat.labelUrdu}</span>
+                  <span className="flex items-center gap-1.5 font-bold">
+                    <span>{cat.icon ? `${cat.icon} ` : ''}{isEn ? cat.label : cat.labelUrdu}</span>
+                    <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-mono ${isActive ? 'bg-black/20 text-stone-950' : 'bg-stone-200 dark:bg-stone-800 text-stone-600 dark:text-stone-400'}`}>
+                      {catCount}
+                    </span>
+                  </span>
                   <span className={`text-[10px] block font-normal ${isActive ? 'text-stone-900/80' : 'text-stone-500 dark:text-stone-400'}`}>
                     {isEn ? cat.labelUrdu : cat.label}
                   </span>
@@ -1259,7 +1408,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
             {filteredItems.map(item => (
               <div
                 key={item.id}
-                className="group p-3 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800/90 hover:border-amber-500/60 shadow-xs hover:shadow-md transition-all flex flex-col justify-between relative overflow-hidden min-h-[170px] min-w-0 w-full"
+                className={`group p-3 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800/90 hover:border-amber-500/60 shadow-xs hover:shadow-md transition-all flex flex-col justify-between relative overflow-hidden min-h-[170px] min-w-0 w-full ${item.isAvailable === false ? 'opacity-65 grayscale-[40%]' : ''}`}
               >
                 <div>
                   {/* Dish Photo */}
@@ -1279,7 +1428,15 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                       </div>
                     )}
 
-                    {item.isPopular && (
+                    {item.isAvailable === false && (
+                      <div className="absolute inset-0 bg-black/65 flex items-center justify-center">
+                        <span className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[10px] font-black tracking-wider uppercase shadow">
+                          {t('SOLD OUT (86)', 'اسٹاک ختم')}
+                        </span>
+                      </div>
+                    )}
+
+                    {item.isPopular && item.isAvailable !== false && (
                       <span className="absolute top-1.5 start-1.5 px-2 py-0.5 rounded-md bg-amber-500 text-stone-950 text-[9px] font-black uppercase shadow-xs">
                         ★ POPULAR
                       </span>
@@ -1384,6 +1541,21 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
+                        handleToggleAvailability(item);
+                      }}
+                      className={`px-1.5 py-0.5 rounded-md text-[9px] font-black border transition-colors cursor-pointer ${
+                        item.isAvailable === false
+                          ? 'bg-rose-500/15 text-rose-500 border-rose-500/40 hover:bg-emerald-500 hover:text-white'
+                          : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-rose-500 hover:text-white'
+                      }`}
+                      title={item.isAvailable === false ? t('Mark Back In Stock', 'دوبارہ دستیاب کریں') : t('Mark 86 Sold Out', 'آئٹم ختم نشان زد کریں')}
+                    >
+                      {item.isAvailable === false ? '86' : 'OK'}
+                    </button>
+
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
                         handleOpenEditDish(item);
                       }}
                       className="p-1 rounded-lg text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
@@ -1424,7 +1596,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
         </div>
 
         {/* Right Column: Fixed Ergonomic Cart Drawer */}
-        <div className="w-full lg:w-[390px] xl:w-[430px] 2xl:w-[460px] shrink-0 p-4 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-amber-500/30 shadow-lg space-y-3 sticky top-20">
+        <div className="w-full lg:w-[390px] xl:w-[430px] 2xl:w-[460px] shrink-0 p-4 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-amber-500/30 shadow-lg space-y-3 lg:sticky lg:top-24 z-10">
           <div className="flex items-center justify-between pb-2.5 border-b border-stone-200 dark:border-stone-800">
             <div className="flex items-center gap-2">
               <div className="p-1.5 rounded-xl bg-amber-100 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400">
@@ -1440,10 +1612,60 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                 </p>
               </div>
             </div>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-400 font-bold font-mono">
-              {cart.reduce((s, i) => s + i.qty, 0)} {t('Items', 'آئٹمز')}
-            </span>
+            <div className="flex items-center gap-1.5">
+              {heldOrders.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setHeldModalOpen(true)}
+                  className="px-2 py-1 rounded-lg bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30 text-[10px] font-black flex items-center gap-1 hover:bg-purple-500 hover:text-white transition-colors cursor-pointer"
+                  title={t('View Held / Parked Bills', 'ہولڈ بل دیکھیں')}
+                >
+                  <PlayCircle className="h-3 w-3" />
+                  <span>{heldOrders.length}</span>
+                </button>
+              )}
+              {cart.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleHoldCurrentCart}
+                  className="px-2 py-1 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-300 dark:border-stone-700 text-[10px] font-bold flex items-center gap-1 hover:border-amber-500 hover:text-amber-500 transition-colors cursor-pointer"
+                  title={t('Hold / Park Order for later', 'بل عارضی ہولڈ کریں')}
+                >
+                  <PauseCircle className="h-3 w-3" />
+                  <span>{t('Hold', 'ہولڈ')}</span>
+                </button>
+              )}
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-400 font-bold font-mono">
+                {cart.reduce((s, i) => s + i.qty, 0)} {t('Items', 'آئٹمز')}
+              </span>
+            </div>
           </div>
+
+          {/* CRM Returning Customer Quick Phone Lookup */}
+          {(() => {
+            const matchedCust = customerPhone.length >= 5 ? dataService.findCustomerByPhone(customerPhone) : undefined;
+            if (!matchedCust) return null;
+            return (
+              <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-500/30 flex items-center justify-between text-[11px]">
+                <div className="flex items-center gap-1.5 text-emerald-800 dark:text-emerald-300 font-bold">
+                  <Award className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                  <span>{matchedCust.name} • {matchedCust.totalVisits} Visits • {matchedCust.loyaltyPoints} Pts</span>
+                </div>
+                {!customerName && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomerName(matchedCust.name);
+                      if (matchedCust.address && !deliveryAddress) setDeliveryAddress(matchedCust.address);
+                    }}
+                    className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold cursor-pointer"
+                  >
+                    Fill
+                  </button>
+                )}
+              </div>
+            );
+          })()}
 
           {/* If the current selected table has an active dining session */}
           {activeTableOrder && (
@@ -1469,24 +1691,39 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                 <span className="font-mono text-emerald-700 dark:text-emerald-400 text-sm">{formatMoney(activeTableOrder.totalAmount, settings)}</span>
               </div>
 
-              {/* Table Bill Actions: Print Bill (کچا بل) & Settle Table */}
-              <div className="grid grid-cols-2 gap-1.5 pt-1">
+              {/* Table Bill Actions: Print Bill (کچا بل), Settle Table & Void (PIN) */}
+              <div className="grid grid-cols-3 gap-1.5 pt-1">
                 <button
                   type="button"
                   onClick={handlePrintActiveTableBill}
-                  className="py-1.5 px-2 rounded-lg bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-800 dark:text-amber-300 font-bold text-[11px] flex items-center justify-center gap-1.5 border border-stone-300 dark:border-amber-500/30 cursor-pointer shadow-xs transition-all active:scale-95"
+                  className="py-1.5 px-2 rounded-lg bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-800 dark:text-amber-300 font-bold text-[10px] flex items-center justify-center gap-1 border border-stone-300 dark:border-amber-500/30 cursor-pointer shadow-xs transition-all active:scale-95"
                 >
                   <Printer className="h-3 w-3 text-amber-600 dark:text-amber-400" />
-                  <span>{t('Print Bill (کچا بل)', 'کسٹمر بل پرنٹ')}</span>
+                  <span>{t('Print Bill', 'کچا بل')}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleSettleActiveTable('cash')}
-                  className="py-1.5 px-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-all active:scale-95"
+                  className="py-1.5 px-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-[10px] flex items-center justify-center gap-1 cursor-pointer shadow-xs transition-all active:scale-95"
                 >
                   <DollarSign className="h-3 w-3" />
-                  <span>{t('Settle & Free', 'بل وصولی و ٹیبل فارغ')}</span>
+                  <span>{t('Settle', 'بل وصولی')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVoidTargetOrder(activeTableOrder);
+                    setVoidPinInput('');
+                    setVoidReasonInput('');
+                    setVoidErrorMsg('');
+                  }}
+                  className="py-1.5 px-2 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-rose-500 hover:text-white font-bold text-[10px] flex items-center justify-center gap-1 border border-rose-500/30 cursor-pointer transition-all"
+                  title={t('Void Order with Manager PIN', 'منیجر پن سے آرڈر منسوخ کریں')}
+                >
+                  <Ban className="h-3 w-3" />
+                  <span>{t('Void', 'منسوخ')}</span>
                 </button>
               </div>
             </div>
@@ -1678,6 +1915,20 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   >
                     <Receipt className="h-3.5 w-3.5" />
                     {t('Card POS', 'کارڈ POS')}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSplitCashAmt(Math.floor(grandTotal / 2));
+                      setSplitCardAmt(grandTotal - Math.floor(grandTotal / 2));
+                      setSplitOnlineAmt(0);
+                      setSplitModalOpen(true);
+                    }}
+                    className="col-span-2 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500 text-amber-700 dark:text-amber-300 hover:text-black border border-amber-500/40 font-black text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <Split className="h-3.5 w-3.5" />
+                    {t('Split Payment (Cash + Card + Online)', 'مشترکہ ادائیگی (کیش + کارڈ + آن لائن)')}
                   </button>
 
                   {orderType === 'room_service' && (
@@ -1979,6 +2230,157 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                     placeholder="1001"
                   />
                 </div>
+              </div>
+
+              {/* Kitchen Station & Availability Toggle */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">{t('KDS Kitchen Station', 'کچن اسٹیشن روٹنگ')}</label>
+                  <select
+                    value={dishFormData.station || 'kitchen'}
+                    onChange={e => setDishFormData({ ...dishFormData, station: e.target.value as KitchenStation })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white cursor-pointer"
+                  >
+                    <option value="kitchen">🍲 Hot Kitchen / Karahi &amp; Rice</option>
+                    <option value="bbq">🔥 BBQ / Tandoor &amp; Grill</option>
+                    <option value="fastfood">🍔 Fast Food / Burger &amp; Fryer</option>
+                    <option value="bar">🥤 Drinks &amp; Cold Bar</option>
+                    <option value="bakery">🍨 Desserts &amp; Bakery</option>
+                  </select>
+                </div>
+
+                <div className="flex items-end">
+                  <button
+                    type="button"
+                    onClick={() => setDishFormData({ ...dishFormData, isAvailable: !(dishFormData.isAvailable ?? true) })}
+                    className={`w-full py-2 px-3 rounded-xl border font-bold text-xs cursor-pointer transition-colors ${
+                      (dishFormData.isAvailable ?? true)
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                        : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                    }`}
+                  >
+                    {(dishFormData.isAvailable ?? true) ? '✅ In Stock (Available on POS)' : '⛔ Sold Out (86 Hidden)'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Modifiers / Add-ons Builder */}
+              <div className="p-3.5 rounded-2xl bg-stone-950 border border-stone-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <label className="text-xs font-bold text-cyan-400 flex items-center gap-1.5">
+                      <Plus className="h-3.5 w-3.5" />
+                      {t('Add-ons & Modifiers (اضافی لوازمات)', 'اضافی ٹاپنگز و سائیڈ آئٹمز')}
+                    </label>
+                    <p className="text-[10px] text-stone-400">
+                      {t('Optional paid extras (e.g. Extra Cheese +100, Mint Raita +60)', 'اضافی چیز، رائتہ یا ڈرنک قیمت کے ساتھ شامل کریں')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddModifierRow}
+                    className="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-xs font-bold hover:bg-cyan-500 hover:text-black cursor-pointer"
+                  >
+                    + Add-on
+                  </button>
+                </div>
+                {dishModifiers.map((mod, mIdx) => (
+                  <div key={mod.id || mIdx} className="grid grid-cols-12 gap-1.5 items-center bg-stone-900 p-2 rounded-xl border border-stone-800">
+                    <input
+                      type="text"
+                      placeholder="e.g. Extra Cheese"
+                      value={mod.name}
+                      onChange={e => setDishModifiers(prev => prev.map((x, idx) => idx === mIdx ? { ...x, name: e.target.value } : x))}
+                      className="col-span-7 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-white"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={mod.price}
+                      onChange={e => setDishModifiers(prev => prev.map((x, idx) => idx === mIdx ? { ...x, price: Number(e.target.value) || 0 } : x))}
+                      className="col-span-3 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-amber-400 font-mono font-bold"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setDishModifiers(prev => prev.filter((_, idx) => idx !== mIdx))}
+                      className="col-span-2 p-1 text-stone-500 hover:text-rose-400 text-center cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 mx-auto" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Recipe BOM Linker (Auto Inventory Deduction + True COGS) */}
+              <div className="p-3.5 rounded-2xl bg-stone-950 border border-stone-800 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <label className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                      <Package className="h-3.5 w-3.5" />
+                      {t('Recipe BOM (Auto Stock Deduction)', 'ریسیپی اجزاء و خودکار اسٹاک کٹوتی')}
+                    </label>
+                    <p className="text-[10px] text-stone-400">
+                      {t('Raw materials auto-deducted per sold plate', 'ہر آرڈر پر کچن خام مال سے خودکار کٹوتی')}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {dishRecipeBom.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const calcCost = dishRecipeBom.reduce((sum, b) => {
+                            const rm = rawMaterialsList.find(r => r.id === b.rawMaterialId);
+                            return sum + (rm ? rm.costPerUnit * b.qtyRequired : 0);
+                          }, 0);
+                          setDishFormData(prev => ({ ...prev, costPrice: Math.round(calcCost) }));
+                        }}
+                        className="px-2 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold cursor-pointer"
+                      >
+                        Calc Cost
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleAddBomRow}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold hover:bg-emerald-500 hover:text-black cursor-pointer"
+                    >
+                      + Ingredient
+                    </button>
+                  </div>
+                </div>
+                {dishRecipeBom.map((bom, bIdx) => (
+                  <div key={bIdx} className="grid grid-cols-12 gap-1.5 items-center bg-stone-900 p-2 rounded-xl border border-stone-800">
+                    <select
+                      value={bom.rawMaterialId}
+                      onChange={e => {
+                        const rm = rawMaterialsList.find(r => r.id === e.target.value);
+                        if (!rm) return;
+                        setDishRecipeBom(prev => prev.map((x, idx) => idx === bIdx ? { ...x, rawMaterialId: rm.id, rawMaterialName: rm.name, unit: rm.unit } : x));
+                      }}
+                      className="col-span-6 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-white"
+                    >
+                      {rawMaterialsList.map(rm => (
+                        <option key={rm.id} value={rm.id}>{rm.name} ({rm.unit})</option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      step="0.05"
+                      min={0}
+                      value={bom.qtyRequired}
+                      onChange={e => setDishRecipeBom(prev => prev.map((x, idx) => idx === bIdx ? { ...x, qtyRequired: Number(e.target.value) || 0 } : x))}
+                      className="col-span-3 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-emerald-400 font-mono font-bold"
+                    />
+                    <span className="col-span-2 text-[10px] text-stone-400 text-center">{bom.unit}</span>
+                    <button
+                      type="button"
+                      onClick={() => setDishRecipeBom(prev => prev.filter((_, idx) => idx !== bIdx))}
+                      className="col-span-1 p-1 text-stone-500 hover:text-rose-400 text-center cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 mx-auto" />
+                    </button>
+                  </div>
+                ))}
               </div>
 
               {/* Photo Upload & Preset Picker */}
@@ -2709,6 +3111,138 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Held / Parked Bills Modal */}
+      {heldModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in" onClick={() => setHeldModalOpen(false)}>
+          <div className="w-full max-w-md bg-stone-900 rounded-3xl border border-purple-500/40 p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between pb-3 border-b border-stone-800">
+              <div className="flex items-center gap-2">
+                <PauseCircle className="h-5 w-5 text-purple-400" />
+                <h3 className="font-bold text-sm text-white">{t('Held / Parked Bills', 'ہولڈ شدہ بلز')}</h3>
+              </div>
+              <button onClick={() => setHeldModalOpen(false)} className="p-1.5 rounded-xl text-stone-400 hover:text-white"><X className="h-4 w-4" /></button>
+            </div>
+            {heldOrders.length === 0 ? (
+              <p className="text-xs text-stone-400 text-center py-6">{t('No held bills yet.', 'کوئی ہولڈ بل موجود نہیں۔')}</p>
+            ) : (
+              <div className="space-y-2.5">
+                {heldOrders.map(h => (
+                  <div key={h.id} className="p-3 rounded-2xl bg-stone-950 border border-stone-800 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-xs text-white truncate">{h.label}</p>
+                      <p className="text-[10px] text-stone-400">{h.items.length} items • {new Date(h.savedAt).toLocaleTimeString()}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleResumeHeldBill(h)}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                      >
+                        Resume
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { dataService.deleteHeldOrder(h.id); setHeldOrders(dataService.getHeldOrders()); }}
+                        className="p-1.5 rounded-xl bg-stone-800 text-rose-400 hover:bg-rose-600 hover:text-white cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Split Payment Checkout Modal (Cash + Card + Online) */}
+      {splitModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in" onClick={() => setSplitModalOpen(false)}>
+          <div className="w-full max-w-md bg-stone-900 rounded-3xl border border-amber-500/40 p-6 shadow-2xl space-y-4" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between pb-3 border-b border-stone-800">
+              <div className="flex items-center gap-2">
+                <Split className="h-5 w-5 text-amber-400" />
+                <h3 className="font-bold text-sm text-white">{t('Split Payment Tender', 'مشترکہ ادائیگی')}</h3>
+              </div>
+              <button onClick={() => setSplitModalOpen(false)} className="p-1.5 rounded-xl text-stone-400 hover:text-white"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 flex justify-between items-center text-xs">
+              <span className="text-stone-400">{t('Bill Total Payable:', 'کل بل رقم:')}</span>
+              <span className="text-base font-mono font-black text-amber-400">{formatMoney(grandTotal, settings)}</span>
+            </div>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block text-stone-300 font-bold mb-1">💵 {t('Cash Amount', 'نقد (Cash)')}</label>
+                <input type="number" min={0} value={splitCashAmt} onChange={e => setSplitCashAmt(Number(e.target.value) || 0)} className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-emerald-400 font-mono font-bold" />
+              </div>
+              <div>
+                <label className="block text-stone-300 font-bold mb-1">💳 {t('Card POS Amount', 'کارڈ ادائیگی')}</label>
+                <input type="number" min={0} value={splitCardAmt} onChange={e => setSplitCardAmt(Number(e.target.value) || 0)} className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-blue-400 font-mono font-bold" />
+              </div>
+              <div>
+                <label className="block text-stone-300 font-bold mb-1">📱 {t('Online / JazzCash / EasyPaisa', 'آن لائن / بینک')}</label>
+                <input type="number" min={0} value={splitOnlineAmt} onChange={e => setSplitOnlineAmt(Number(e.target.value) || 0)} className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-purple-400 font-mono font-bold" />
+              </div>
+            </div>
+            {(() => {
+              const splitSum = splitCashAmt + splitCardAmt + splitOnlineAmt;
+              const diff = grandTotal - splitSum;
+              return (
+                <div className="space-y-3 pt-2 border-t border-stone-800">
+                  <div className="flex justify-between text-xs font-mono">
+                    <span className="text-stone-400">Entered Sum:</span>
+                    <span className={diff === 0 ? 'text-emerald-400 font-black' : 'text-rose-400 font-bold'}>
+                      {formatMoney(splitSum, settings)} {diff !== 0 ? `(${diff > 0 ? `${diff} short` : `${Math.abs(diff)} excess`})` : '✓ Exact'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={splitSum < grandTotal}
+                    onClick={() => handleSettleBill('split', { cash: splitCashAmt, card: splitCardAmt, online: splitOnlineAmt })}
+                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 disabled:opacity-40 text-white font-black text-xs cursor-pointer"
+                  >
+                    {t('Complete Split Settlement & Print Receipt', 'بل مکمل کریں اور رسید نکالیں')}
+                  </button>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {/* Manager Void Order PIN Modal */}
+      {voidTargetOrder && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in" onClick={() => setVoidTargetOrder(null)}>
+          <form onSubmit={handleConfirmVoidOrder} className="w-full max-w-sm bg-stone-900 rounded-3xl border border-rose-500/40 p-6 shadow-2xl space-y-4" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between pb-3 border-b border-stone-800">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="h-5 w-5 text-rose-400" />
+                <h3 className="font-bold text-sm text-white">{t('Manager PIN Required to Void', 'آرڈر منسوخی (منیجر پن)')}</h3>
+              </div>
+              <button type="button" onClick={() => setVoidTargetOrder(null)} className="p-1.5 rounded-xl text-stone-400 hover:text-white"><X className="h-4 w-4" /></button>
+            </div>
+            <p className="text-xs text-stone-400">
+              Voiding <strong className="text-white">#{voidTargetOrder.orderNumber}</strong> ({formatMoney(voidTargetOrder.totalAmount, settings)}) will cancel the order, free the table, and restore recipe stock.
+            </p>
+            <div className="space-y-2.5 text-xs">
+              <div>
+                <label className="block text-stone-300 font-bold mb-1">Void Reason</label>
+                <input type="text" required value={voidReasonInput} onChange={e => setVoidReasonInput(e.target.value)} placeholder="e.g. Guest changed mind / Mistake" className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white" />
+              </div>
+              <div>
+                <label className="block text-stone-300 font-bold mb-1">Admin / Manager PIN</label>
+                <input type="password" required autoFocus value={voidPinInput} onChange={e => setVoidPinInput(e.target.value)} placeholder="1234" className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-amber-400 font-mono tracking-widest text-center" />
+              </div>
+              {voidErrorMsg && <p className="text-rose-400 text-[11px] font-bold">{voidErrorMsg}</p>}
+            </div>
+            <button type="submit" className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs cursor-pointer">
+              {t('Authorize & Void Order', 'تصدیق اور منسوخ کریں')}
+            </button>
+          </form>
         </div>
       )}
 

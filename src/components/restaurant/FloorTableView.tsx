@@ -23,8 +23,11 @@ import {
   GitMerge,
   Split,
   DollarSign,
-  Printer
+  Printer,
+  QrCode,
+  ExternalLink
 } from 'lucide-react';
+import QRCode from 'qrcode';
 
 interface FloorTableViewProps {
   onSelectTableForOrder: (tableId: string) => void;
@@ -51,6 +54,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
 
   // Table Add / Edit Modal State
   const [tableModalOpen, setTableModalOpen] = useState(false);
+  const [qrTableModal, setQrTableModal] = useState<{ table: RestaurantTable; dataUrl: string; url: string } | null>(null);
   const [editingTable, setEditingTable] = useState<RestaurantTable | null>(null);
   const [tableFormData, setTableFormData] = useState<{
     tableNumber: string;
@@ -360,10 +364,10 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
             <div key={floor.id} className="relative group shrink-0">
               <button
                 onClick={() => setActiveFloorId(floor.id)}
-                className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+                className={`px-4 py-2.5 rounded-2xl text-xs transition-all cursor-pointer flex items-center gap-2 ${
                   activeFloorId === floor.id
-                    ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20'
-                    : 'bg-stone-900 border border-stone-800 text-stone-400 hover:text-white hover:border-amber-500/40'
+                    ? 'bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 font-black shadow-lg shadow-amber-500/25'
+                    : 'bg-stone-900 border border-stone-800 text-stone-400 font-bold hover:text-white hover:border-amber-500/40'
                 }`}
               >
                 <div 
@@ -486,8 +490,20 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                     : 'border-stone-800 hover:border-emerald-500/50 hover:shadow-[0_0_20px_rgba(16,185,129,0.2)]'
                 }`}
               >
-                {/* Card Top: Quick Edit & Delete Controls */}
-                <div className="absolute top-3 end-3 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity z-10 bg-stone-900/90 rounded-xl p-1 border border-stone-800 shadow-md">
+                {/* Card Top: Quick QR, Edit & Delete Controls */}
+                <div className="absolute top-3 end-3 flex items-center gap-1 opacity-85 group-hover:opacity-100 transition-opacity z-10 bg-stone-900/90 rounded-xl p-1 border border-stone-800 shadow-md">
+                  <button
+                    onClick={async () => {
+                      const baseUrl = `${window.location.origin}${window.location.pathname}`;
+                      const url = `${baseUrl}?qr_table=${encodeURIComponent(table.tableNumber)}`;
+                      const dataUrl = await QRCode.toDataURL(url, { width: 280, margin: 2 });
+                      setQrTableModal({ table, dataUrl, url });
+                    }}
+                    className="p-1 rounded-lg text-stone-400 hover:text-cyan-400 hover:bg-stone-800 transition-colors cursor-pointer"
+                    title={t('Table QR Self-Order Code', 'ٹیبل QR مینیو کارڈ')}
+                  >
+                    <QrCode className="h-3.5 w-3.5" />
+                  </button>
                   <button
                     onClick={() => handleOpenEditTable(table)}
                     className="p-1 rounded-lg text-stone-400 hover:text-amber-400 hover:bg-stone-800 transition-colors"
@@ -1169,6 +1185,46 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
               >
                 <Receipt className="h-4 w-4" />
                 <span>{t('Card POS (کارڈ)', 'کارڈ وصولی')}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Table QR Self-Order Code Modal */}
+      {qrTableModal && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in" onClick={() => setQrTableModal(null)}>
+          <div className="w-full max-w-sm bg-stone-900 rounded-3xl border border-cyan-500/40 p-6 shadow-2xl space-y-4 text-center" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-stone-800 pb-3">
+              <div className="flex items-center gap-2">
+                <QrCode className="h-5 w-5 text-cyan-400" />
+                <h3 className="font-bold text-sm text-white">Table {qrTableModal.table.tableNumber} — QR Self-Order</h3>
+              </div>
+              <button onClick={() => setQrTableModal(null)} className="text-stone-400 hover:text-white"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="p-4 rounded-2xl bg-white inline-block mx-auto shadow-lg">
+              <img src={qrTableModal.dataUrl} alt={`Table ${qrTableModal.table.tableNumber} QR`} className="w-48 h-48 mx-auto" />
+            </div>
+            <p className="text-xs text-stone-400">
+              {t('Guests scan this QR code on their phone to browse menu & send dine-in orders directly to your counter & KDS.', 'مہمان فون سے یہ QR اسکین کر کے مینیو دیکھ سکتے ہیں اور خود آرڈر کر سکتے ہیں۔')}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <a
+                href={qrTableModal.url}
+                target="_blank"
+                rel="noreferrer"
+                className="py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-1.5"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>Preview Menu</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span>Print QR Card</span>
               </button>
             </div>
           </div>

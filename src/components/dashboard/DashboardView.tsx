@@ -138,6 +138,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
   }, [completedToday]);
 
   const [chartTab, setChartTab] = useState<'rush' | 'trend'>('rush');
+  const [chartVisual, setChartVisual] = useState<'capsules' | 'spline'>('capsules');
   const weeklyTrendData = useMemo(() => {
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Today'];
     const baseSales = [62000, 71500, 68000, 84000, 115000, 142000, todayRevenue > 0 ? todayRevenue : 95000];
@@ -594,7 +595,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              {/* Visual Mode Switcher: Capsules | Spline */}
+              <div className="inline-flex p-0.5 rounded-xl bg-stone-900 border border-stone-800">
+                <button
+                  type="button"
+                  onClick={() => setChartVisual('capsules')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                    chartVisual === 'capsules'
+                      ? 'bg-lime-400 text-stone-950 shadow-xs'
+                      : 'text-stone-400 hover:text-white'
+                  }`}
+                >
+                  Capsules
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartVisual('spline')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                    chartVisual === 'spline'
+                      ? 'bg-lime-400 text-stone-950 shadow-xs'
+                      : 'text-stone-400 hover:text-white'
+                  }`}
+                >
+                  Spline
+                </button>
+              </div>
+
               {/* Tab Selector Buttons */}
               <div className="inline-flex p-1 rounded-xl bg-stone-900 border border-stone-800">
                 <button
@@ -653,17 +680,65 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 );
               })}
 
-              {/* Shaded Area Fill */}
-              <path d={chartTab === 'rush' ? areaD : trendAreaD} fill={chartTab === 'rush' ? "url(#rushGradient)" : "url(#trendGradient)"} />
+              {chartVisual === 'spline' ? (
+                <>
+                  {/* Shaded Area Fill */}
+                  <path d={chartTab === 'rush' ? areaD : trendAreaD} fill={chartTab === 'rush' ? "url(#rushGradient)" : "url(#trendGradient)"} />
 
-              {/* Glowing Outline Curve */}
-              <path
-                d={chartTab === 'rush' ? pathD : trendPathD}
-                fill="none"
-                stroke={chartTab === 'rush' ? "#F59E0B" : "#06B6D4"}
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
+                  {/* Glowing Outline Curve */}
+                  <path
+                    d={chartTab === 'rush' ? pathD : trendPathD}
+                    fill="none"
+                    stroke={chartTab === 'rush' ? "#F59E0B" : "#06B6D4"}
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                  />
+                </>
+              ) : (
+                <g>
+                  <defs>
+                    <linearGradient id="restCapAmber" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#fde047" />
+                      <stop offset="100%" stopColor="#f59e0b" />
+                    </linearGradient>
+                    <linearGradient id="restCapCyan" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#bdf246" />
+                      <stop offset="100%" stopColor="#06b6d4" />
+                    </linearGradient>
+                  </defs>
+                  {(chartTab === 'rush' ? points : trendPoints).map((pt, idx, arr) => {
+                    const capW = Math.max(12, Math.min(28, (plotW / Math.max(1, arr.length)) * 0.56));
+                    const rx = pt.x - capW / 2;
+                    const fillH = Math.max(capW, padT + plotH - pt.y);
+                    return (
+                      <g
+                        key={`rcap-${idx}`}
+                        className="cursor-pointer"
+                        onMouseEnter={() => setHoveredHourIndex(idx)}
+                        onMouseLeave={() => setHoveredHourIndex(null)}
+                      >
+                        <rect
+                          x={rx}
+                          y={padT}
+                          width={capW}
+                          height={plotH}
+                          rx={capW / 2}
+                          fill="rgba(120, 113, 108, 0.16)"
+                        />
+                        <rect
+                          x={rx}
+                          y={padT + plotH - fillH}
+                          width={capW}
+                          height={fillH}
+                          rx={capW / 2}
+                          fill={chartTab === 'rush' ? 'url(#restCapAmber)' : 'url(#restCapCyan)'}
+                          className="bento-capsule-bar"
+                        />
+                      </g>
+                    );
+                  })}
+                </g>
+              )}
 
               {/* Interactive Point Markers */}
               {(chartTab === 'rush' ? points : trendPoints).map((pt, idx) => {
@@ -740,8 +815,80 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
           </div>
         </div>
 
-        {/* GRAPH 2: Dining Channels Breakdown & Revenue Donut Chart */}
-        <div className="xl:col-span-4 p-5 rounded-3xl glass-card neon-card border border-stone-800 shadow-xl space-y-4 flex flex-col justify-between">
+        {/* Right Stack: Radiant Restaurant Wallet + Dining Channels Share Donut */}
+        <div className="xl:col-span-4 space-y-5 flex flex-col">
+          {/* Signature Tokari Counter & Floor Occupancy Wallet Card */}
+          <div className="tokari-wallet-card preserve-dark rounded-3xl p-5 border border-amber-400/35 space-y-3.5 relative overflow-hidden">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-wider opacity-85">
+                  {isUrdu ? 'کاؤنٹر کیش و فلور ہب' : 'Counter Till & Floor'}
+                </p>
+                <p className="text-[11px] opacity-75">
+                  {isUrdu ? 'کیش سیل، بک شدہ ٹیبلز و کمرے' : 'Live Cash Drawer & Table Occupancy'}
+                </p>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-black/20 border border-white/15">
+                {pendingOrders.length} KDS
+              </span>
+            </div>
+
+            <div>
+              <div className="text-3xl font-black tracking-tight tabular-nums font-mono">
+                {formatMoney(counterCash, settings)}
+              </div>
+              <p className="text-[11px] opacity-85 mt-0.5 font-mono">
+                {`${occupiedTables}/${tables.length} Tables · ${occupiedRooms}/${rooms.length} Rooms`}
+              </p>
+            </div>
+
+            {/* 24-Bar Segmented Occupancy Tick Meter */}
+            <div className="grid gap-1 h-5 items-end" style={{ gridTemplateColumns: 'repeat(24, minmax(0, 1fr))' }}>
+              {Array.from({ length: 24 }).map((_, i) => {
+                const occPct = Math.max(12, Math.min(100, Math.round(((occupiedTables + occupiedRooms) / Math.max(1, tables.length + rooms.length)) * 100)));
+                const lit = i < Math.round((occPct / 100) * 24);
+                return (
+                  <div
+                    key={i}
+                    className={`h-full rounded-sm transition-all duration-300 ${lit ? 'bg-current opacity-95' : 'bg-current opacity-20'}`}
+                  />
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => onNavigateTab && onNavigateTab('pos')}
+                className="w-8 h-8 rounded-full bg-stone-950 text-white hover:scale-105 transition grid place-items-center text-xs font-black cursor-pointer"
+                title="Fast POS Counter"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateTab && onNavigateTab('kitchen')}
+                className="w-8 h-8 rounded-full bg-stone-950/85 text-white hover:scale-105 transition grid place-items-center text-xs font-black cursor-pointer"
+                title="Kitchen KDS"
+              >
+                🍳
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateTab && onNavigateTab('tables')}
+                className="w-8 h-8 rounded-full bg-stone-950/85 text-white hover:scale-105 transition grid place-items-center text-xs font-black cursor-pointer"
+                title="Table Floor Plan"
+              >
+                ↗
+              </button>
+              <span className="ms-auto text-[11px] font-mono font-bold opacity-85">
+                {activeGuests} Guests
+              </span>
+            </div>
+          </div>
+
+          {/* GRAPH 2: Dining Channels Breakdown & Revenue Donut Chart */}
+          <div className="p-5 rounded-3xl glass-card neon-card border border-stone-800 shadow-xl space-y-4 flex flex-col justify-between flex-1">
           <div className="flex items-center justify-between border-b border-stone-800 pb-3">
             <div>
               <h3 className="text-sm font-bold text-white flex items-center gap-2 font-serif">
@@ -788,6 +935,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               ))}
             </div>
           </div>
+        </div>
         </div>
       </div>
 

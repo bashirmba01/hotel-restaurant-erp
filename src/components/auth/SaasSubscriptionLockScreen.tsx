@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Lock, KeyRound, RefreshCw, Rocket, CheckCircle2, AlertCircle, Globe, MessageCircle } from 'lucide-react';
 import { getRestaurantTenantDomain, restaurantSaasService, RestaurantSaasCache } from '../../services/saasSubscriptionService';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface Props {
   cache: RestaurantSaasCache | null;
@@ -8,6 +9,8 @@ interface Props {
 }
 
 export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked }) => {
+  const { isEn, t } = useLanguage();
+  const fontCls = isEn ? '' : 'font-urdu';
   const domain = getRestaurantTenantDomain();
   const [keyInput, setKeyInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -31,9 +34,9 @@ export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked 
     if (!restaurantSaasService.isPortalLocked()) {
       onUnlocked();
     } else if (!res.online) {
-      setStatusMsg({ type: 'err', text: 'Cloud server unreachable. Check internet connection.' });
+      setStatusMsg({ type: 'err', text: t('Cloud server unreachable. Check internet connection.', 'کلاؤڈ سرور سے رابطہ نہیں ہو سکا، انٹرنیٹ چیک کریں۔', 'تعذر الاتصال بالخادم السحابي.') });
     } else {
-      setStatusMsg({ type: 'err', text: 'Portal is still awaiting activation from MBA SoftHub Admin.' });
+      setStatusMsg({ type: 'err', text: t('Portal is still awaiting activation from MBA SoftHub Admin.', 'پورٹل ایم بی اے سافٹ ہب ایڈمن سے منظوری کا منتظر ہے۔', 'البوابة بانتظار التفعيل من إدارة MBA SoftHub.') });
     }
   };
 
@@ -73,21 +76,21 @@ export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked 
             <Lock className="w-6 h-6" />
           </div>
           <div className="min-w-0">
-            <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 mb-1">
-              {isRevoked ? 'PORTAL REVOKED' : 'SUBSCRIPTION REQUIRED'}
+            <span className={`inline-block text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 mb-1 ${fontCls}`}>
+              {isRevoked ? t('PORTAL REVOKED', 'پورٹل منسوخ', 'تم إلغاء البوابة') : t('SUBSCRIPTION REQUIRED', 'سبسکرپشن درکار ہے', 'الاشتراك مطلوب')}
             </span>
             <h1 className="text-lg font-black text-white truncate">
               {cache?.clientName || 'DineFlow & GrandStay Cloud'}
             </h1>
-            <p className="text-xs text-stone-400 truncate">
-              {domain} • MBA SoftHub Restaurant &amp; Hotel SaaS
+            <p className={`text-xs text-stone-400 truncate ${fontCls}`}>
+              {domain} • {t('MBA SoftHub Restaurant & Hotel SaaS', 'ایم بی اے سافٹ ہب ریسٹورنٹ و ہوٹل ساس', 'نظام سحابي للمطاعم والفنادق')}
             </p>
           </div>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-stone-950/90 border border-stone-800 flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[11px] text-stone-400">Portal Domain</div>
+            <div className={`text-[11px] text-stone-400 ${fontCls}`}>{t('Portal Domain', 'پورٹل ڈومین', 'نطاق البوابة')}</div>
             <div className="text-xs font-mono font-bold text-amber-300 flex items-center gap-1.5 truncate">
               <Globe className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">{domain}</span>
@@ -96,32 +99,49 @@ export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked 
           <button
             type="button"
             onClick={handleCopyDomain}
-            className="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-bold text-stone-200 border border-stone-700 cursor-pointer shrink-0"
+            className={`px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-bold text-stone-200 border border-stone-700 cursor-pointer shrink-0 ${fontCls}`}
           >
-            {copied ? 'Copied!' : 'Copy Domain'}
+            {copied ? t('Copied!', 'کاپی ہو گیا!', 'تم النسخ!') : t('Copy Domain', 'لنک کاپی کریں', 'نسخ النطاق')}
           </button>
         </div>
 
         {canStartTrial && (
           <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-black text-emerald-300">7-Day Free Web Trial</div>
-              <div className="text-[11px] text-stone-300">Try complete POS, Kitchen KDS, Tables &amp; Hotel Rooms free for 7 days.</div>
+            <div className={fontCls}>
+              <div className="text-xs font-black text-emerald-300">
+                {t('1-Month (30-Day) Free Web Trial · 1 Trial / IP', '1 ماہ (30 دن) کا مفت ویب ٹرائل · 1 فی آئی پی', 'تجربة ويب مجانية لمدة شهر (30 يوماً)')}
+              </div>
+              <div className="text-[11px] text-stone-300">
+                {t('Try complete POS, Kitchen KDS, Tables & Hotel Rooms free for 30 days.', 'مکمل پی او ایس، کچن KDS، ٹیبلز اور ہوٹل رومز 30 دن کے لیے مفت آزمائیں۔', 'جرب نظام نقاط البيع والمطبخ والغرف مجاناً لمدة 30 يوماً.')}
+              </div>
             </div>
             <button
               type="button"
               onClick={handleStartTrial}
               disabled={loading}
-              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+              className={`px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0 ${fontCls}`}
             >
-              <Rocket className="w-3.5 h-3.5" /> Start 7-Day Trial
+              <Rocket className="w-3.5 h-3.5" /> {t('Start 1-Month Trial', 'مفت ٹرائل شروع کریں', 'ابدأ التجربة المجانية')}
             </button>
           </div>
         )}
 
+        <div className={`grid grid-cols-2 gap-2.5 ${fontCls}`}>
+          <div className="p-3 rounded-2xl bg-stone-950/80 border border-amber-500/30 text-center">
+            <div className="text-[10px] font-black uppercase text-amber-300">{t('Monthly Cloud SaaS', 'ماہانہ کلاؤڈ پلان', 'الاشتراك الشهري')}</div>
+            <div className="text-lg font-black text-white mt-0.5">$5 <span className="text-xs font-normal text-slate-400">/ {t('month', 'ماہ', 'شهر')}</span></div>
+            <div className="text-[10px] text-stone-400">POS + KDS + Tables + Rooms</div>
+          </div>
+          <div className="p-3 rounded-2xl bg-stone-950/80 border border-emerald-500/40 text-center">
+            <div className="text-[10px] font-black uppercase text-emerald-300">{t('One-Time Lifetime', 'لائف ٹائم لائسنس', 'ترخيص مدى الحياة')}</div>
+            <div className="text-lg font-black text-white mt-0.5">$120 <span className="text-xs font-normal text-stone-400">{t('one-time', 'ایک بار', 'مرة واحدة')}</span></div>
+            <div className="text-[10px] text-stone-400">{t('Permanent License · No Monthly Fee', 'مستقل لائسنس · کوئی ماہانہ فیس نہیں', 'ترخيص دائم بدون رسوم شهرية')}</div>
+          </div>
+        </div>
+
         <form onSubmit={handleActivate} className="space-y-2.5">
-          <label className="block text-xs font-bold text-stone-300 flex items-center gap-1.5">
-            <KeyRound className="w-3.5 h-3.5 text-amber-400" /> Enter Cloud SaaS Key
+          <label className={`block text-xs font-bold text-stone-300 flex items-center gap-1.5 ${fontCls}`}>
+            <KeyRound className="w-3.5 h-3.5 text-amber-400" /> {t('Enter Cloud SaaS Key', 'کلاؤڈ لائسنس کی درج کریں', 'أدخل مفتاح الاشتراك السحابي')}
           </label>
           <div className="flex gap-2">
             <input
@@ -134,9 +154,9 @@ export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked 
             <button
               type="submit"
               disabled={loading || !keyInput.trim()}
-              className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-black text-xs cursor-pointer shrink-0"
+              className={`px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-black text-xs cursor-pointer shrink-0 ${fontCls}`}
             >
-              Activate
+              {t('Activate', 'فعال کریں', 'تفعيل')}
             </button>
           </div>
         </form>
@@ -159,17 +179,17 @@ export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked 
             href={`https://wa.me/923037700067?text=${encodeURIComponent(`Assalam-o-Alaikum, please activate Restaurant SaaS Portal: ${domain}`)}`}
             target="_blank"
             rel="noreferrer"
-            className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2"
+            className={`flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 ${fontCls}`}
           >
-            <MessageCircle className="w-4 h-4" /> Activate via WhatsApp
+            <MessageCircle className="w-4 h-4" /> {t('Activate via WhatsApp', 'واٹس ایپ کے ذریعے فعال کریں', 'تفعيل عبر واتساب')}
           </a>
           <button
             type="button"
             onClick={handleCheckStatus}
             disabled={loading}
-            className="py-2.5 px-4 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold text-xs flex items-center justify-center gap-1.5 border border-stone-700 cursor-pointer"
+            className={`py-2.5 px-4 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold text-xs flex items-center justify-center gap-1.5 border border-stone-700 cursor-pointer ${fontCls}`}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Check Status
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> {t('Check Status', 'اسٹیٹس چیک کریں', 'فحص الحالة')}
           </button>
         </div>
       </div>

@@ -218,6 +218,8 @@ export async function askSaasCloudCopilot(params: {
 
 let sharedAudioEl: HTMLAudioElement | null = null;
 let sharedAudioUrl: string | null = null;
+let sharedAudioCtx: AudioContext | null = null;
+let activeBufferSource: AudioBufferSourceNode | null = null;
 let neuralSpeakSeq = 0;
 
 // Tiny 44-byte silent WAV used synchronously inside user gesture to unlock HTMLAudioElement across async fetches
@@ -231,16 +233,39 @@ function getSharedAudio(): HTMLAudioElement | null {
   return sharedAudioEl;
 }
 
+function getSharedAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+  if (!Ctx) return null;
+  if (!sharedAudioCtx) {
+    try {
+      sharedAudioCtx = new Ctx();
+    } catch {
+      return null;
+    }
+  }
+  return sharedAudioCtx;
+}
+
 export function unlockSaasAudio(): void {
+  const seqSnap = neuralSpeakSeq;
   try {
+    const ctx = getSharedAudioContext();
+    if (ctx && ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
     const el = getSharedAudio();
-    if (!el) return;
+    if (!el || sharedAudioUrl) return;
+    el.onerror = null;
+    el.onended = null;
     el.muted = true;
     el.src = SILENT_WAV_DATA_URL;
     const p = el.play();
     if (p && typeof p.then === 'function') {
       p.then(() => {
-        el.pause();
+        if (seqSnap === neuralSpeakSeq && !sharedAudioUrl) {
+          el.pause();
+        }
         el.muted = false;
       }).catch(() => {
         el.muted = false;
@@ -251,21 +276,52 @@ export function unlockSaasAudio(): void {
   } catch {}
 }
 
-function base64ToBlobUrl(b64: string, mime: string): string {
+function base64ToUint8Array(b64: string): Uint8Array {
   const binStr = atob(b64);
   const len = binStr.length;
   const bytes = new Uint8Array(len);
   for (let i = 0; i < len; i++) {
     bytes[i] = binStr.charCodeAt(i);
   }
-  const blob = new Blob([bytes], { type: mime || 'audio/mp3' });
+  return bytes;
+}
+
+function base64ToBlobUrl(b64: string, mime = 'audio/mp3'): string {
+  const bytes = base64ToUint8Array(b64);
+  const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mime || 'audio/mp3' });
   return URL.createObjectURL(blob);
+}
+
+async function playViaWebAudioFallback(b64: string, rate: number, seq: number): Promise<boolean> {
+  try {
+    const ctx = getSharedAudioContext();
+    if (!ctx) return false;
+    if (ctx.state === 'suspended') await ctx.resume();
+    if (seq !== neuralSpeakSeq) return false;
+    const bytes = base64ToUint8Array(b64);
+    const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    const decoded = await ctx.decodeAudioData(ab);
+    if (seq !== neuralSpeakSeq) return false;
+    const src = ctx.createBufferSource();
+    src.buffer = decoded;
+    src.playbackRate.value = rate;
+    src.connect(ctx.destination);
+    activeBufferSource = src;
+    src.onended = () => {
+      if (activeBufferSource === src) activeBufferSource = null;
+    };
+    src.start(0);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function formatTextForSpeech(text: string): string {
   let clean = String(text || '')
+    .replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, ' ')
     .replace(/<action>[\s\S]*?(?:<\/action>|$)/gi, ' ')
-    .replace(/<\/?(?:speech|action)>/gi, ' ')
+    .replace(/<\/?(?:speech|speak|action|think)\b[^>]*>/gi, ' ')
     .replace(/\[[^\]]{1,60}\]\s*/g, ' ')
     .replace(/<[a-z\- ]{2,20}>\s*/gi, ' ')
     .replace(/```[\s\S]*?```/g, ' ')
@@ -303,10 +359,10 @@ export function formatTextForSpeech(text: string): string {
     .replace(/\s+/g, ' ')
     .trim();
 
-  if (clean.length > 440) {
-    const sub = clean.slice(0, 440);
+  if (clean.length > 800) {
+    const sub = clean.slice(0, 800);
     const cut = Math.max(sub.lastIndexOf('. '), sub.lastIndexOf('? '), sub.lastIndexOf('! '));
-    clean = cut > 140 ? sub.slice(0, cut + 1).trim() : sub.replace(/\s+\S*$/, '').trim();
+    clean = cut > 160 ? sub.slice(0, cut + 1).trim() : sub.replace(/\s+\S*$/, '').trim();
   }
   return clean;
 }
@@ -378,8 +434,17 @@ export function saveVoiceProfileLocal(product: SaasProductType, profile: string)
 
 export function stopSaasNeuralVoice(): void {
   neuralSpeakSeq++;
+  if (activeBufferSource) {
+    try {
+      activeBufferSource.onended = null;
+      activeBufferSource.stop();
+    } catch {}
+    activeBufferSource = null;
+  }
   if (sharedAudioEl) {
     try {
+      sharedAudioEl.onended = null;
+      sharedAudioEl.onerror = null;
       sharedAudioEl.pause();
       sharedAudioEl.currentTime = 0;
     } catch {}
@@ -415,7 +480,10 @@ export async function speakSaasNeuralVoice(params: {
   const persona = params.persona || getSavedAgentPersona(params.product);
   const emotion = params.emotion || getSavedVoiceEmotion(params.product) || 'warm';
   const voiceProfile = params.voiceProfile ?? getSavedVoiceProfile(params.product);
-  try {
+  const languageMode = params.languageMode || getSavedLanguageMode(params.product);
+  const rate = params.rate && params.rate >= 0.7 && params.rate <= 1.6 ? params.rate : 1.0;
+
+  const requestNeural = async (preferEngine = '', timeoutMs = 26000) => {
     const res = await fetchWithTimeout(`${getSaasAiApiBase()}/api/ai/tts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -426,18 +494,31 @@ export async function speakSaasNeuralVoice(params: {
         persona,
         emotion,
         voiceProfile,
-        languageMode: params.languageMode || getSavedLanguageMode(params.product),
+        languageMode,
+        ...(preferEngine ? { preferEngine } : {}),
       }),
-    }, 20000);
-    if (seq !== neuralSpeakSeq) return false;
+    }, timeoutMs);
+    if (!res.ok) return null;
     const data = await res.json();
-    if (data && data.ok && data.audio) {
+    return data && data.ok && data.audio ? data : null;
+  };
+
+  try {
+    let data = await requestNeural('', 26000).catch(() => null);
+    if (seq !== neuralSpeakSeq) return false;
+    if (!data) {
+      data = await requestNeural('edge', 12000).catch(() => null);
+    }
+    if (seq !== neuralSpeakSeq) return false;
+    if (data && data.audio) {
       const audio = getSharedAudio() || new Audio();
       const blobUrl = base64ToBlobUrl(data.audio, data.format || 'audio/mp3');
+      audio.onended = null;
+      audio.onerror = null;
       sharedAudioUrl = blobUrl;
       audio.muted = false;
       audio.src = blobUrl;
-      audio.playbackRate = params.rate && params.rate >= 0.7 && params.rate <= 1.6 ? params.rate : 1.0;
+      audio.playbackRate = rate;
       audio.onended = () => {
         if (sharedAudioUrl === blobUrl) {
           URL.revokeObjectURL(blobUrl);
@@ -450,13 +531,19 @@ export async function speakSaasNeuralVoice(params: {
           sharedAudioUrl = null;
         }
       };
-      await audio.play();
-      return true;
+      try {
+        await audio.play();
+        return true;
+      } catch {
+        if (seq !== neuralSpeakSeq) return false;
+        const playedWebAudio = await playViaWebAudioFallback(data.audio, rate, seq);
+        if (playedWebAudio) return true;
+      }
     }
   } catch {
-    /* server offline -> fallback below */
+    /* network/offline -> fallback below */
   }
-  if (seq === neuralSpeakSeq) {
+  if (seq === neuralSpeakSeq && (typeof navigator === 'undefined' || !navigator.onLine)) {
     params.fallbackFn?.();
   }
   return false;

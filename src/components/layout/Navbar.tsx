@@ -205,9 +205,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 key={tab.id}
                 onClick={() => onTabChange(tab.id)}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap border ${
+                className={`px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap border ${
                   isActive
-                    ? 'bg-amber-500 hover:bg-amber-400 text-stone-950 font-black shadow-md border-amber-600'
+                    ? 'bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 font-black shadow-lg shadow-amber-500/25 border-amber-300 scale-[1.02]'
                     : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white hover:bg-white dark:hover:bg-stone-800 border-transparent hover:border-stone-300 dark:hover:border-stone-700'
                 }`}
               >

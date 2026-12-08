@@ -17,6 +17,7 @@ import { BanquetBookingView } from './components/banquet/BanquetBookingView';
 import { HotelAIAssistantWidget } from './components/ai/HotelAIAssistantWidget';
 import { RestaurantLoginView } from './components/auth/RestaurantLoginView';
 import { SaasSubscriptionLockScreen } from './components/auth/SaasSubscriptionLockScreen';
+import { QrGuestMenuView } from './components/restaurant/QrGuestMenuView';
 import { isRestaurantCloudSaasMode, restaurantSaasService } from './services/saasSubscriptionService';
 import { dataService } from './services/dataService';
 import { Employee } from './types';
@@ -71,6 +72,14 @@ const isTabAllowedForRole = (tab: ActiveTab, role?: string): boolean => {
 };
 
 const AppContent: React.FC = () => {
+  const [qrTableParam, setQrTableParam] = useState<string | null>(() => {
+    try {
+      if (typeof window === 'undefined') return null;
+      return new URLSearchParams(window.location.search).get('qr_table');
+    } catch {
+      return null;
+    }
+  });
   const [currentUser, setCurrentUser] = useState<Employee | null>(() => dataService.getCurrentUser());
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => getInitialTabForRole(currentUser?.role));
   const [selectedTableId, setSelectedTableId] = useState<string | undefined>(undefined);
@@ -89,8 +98,9 @@ const AppContent: React.FC = () => {
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void restaurantSaasService.syncSaasDomainStatus().then(refreshSaas);
+        void dataService.initCloudSync();
       }
-    }, 45000);
+    }, 15000);
     return () => {
       window.removeEventListener('restaurant_subscription_changed', refreshSaas);
       window.clearInterval(timer);
@@ -142,6 +152,21 @@ const AppContent: React.FC = () => {
         onUnlocked={() => {
           setSaasCache(restaurantSaasService.getSaasCache());
           setSaasLocked(restaurantSaasService.isPortalLocked());
+        }}
+      />
+    );
+  }
+
+  // Public Guest Table QR Self-Ordering Mode (e.g., ?qr_table=T-2)
+  if (qrTableParam) {
+    return (
+      <QrGuestMenuView
+        tableNumber={qrTableParam}
+        onExitQrMode={() => {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('qr_table');
+          window.history.replaceState({}, '', url.toString());
+          setQrTableParam(null);
         }}
       />
     );

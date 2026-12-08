@@ -21,10 +21,20 @@ export function getRestaurantTenantDomain(): string {
   if (typeof window === 'undefined') return 'restaurant.mbasofthub.com';
   try {
     const params = new URLSearchParams(window.location.search);
+    const ps = params.get('shop');
+    if (ps && ps.trim()) {
+      try { sessionStorage.setItem('mba_restaurant_shop', ps.trim()); } catch {}
+    }
     const pt = params.get('tenant');
     if (pt && pt.trim()) {
-      return pt.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0];
+      const clean = pt.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0];
+      try { sessionStorage.setItem('mba_restaurant_tenant', clean); } catch {}
+      return clean;
     }
+    try {
+      const st = sessionStorage.getItem('mba_restaurant_tenant');
+      if (st && st.trim()) return st.trim();
+    } catch {}
     const host = (window.location.hostname || '').toLowerCase().trim();
     if (!host || host === 'localhost' || host === '127.0.0.1') {
       return 'restaurant.mbasofthub.com';
@@ -41,9 +51,26 @@ export function isRestaurantCloudSaasMode(): boolean {
     return false;
   }
   const params = new URLSearchParams(window.location.search);
+  try {
+    if (params.get('tenant') || sessionStorage.getItem('mba_restaurant_tenant')) return true;
+  } catch {}
   if (params.get('tenant')) return true;
   const host = (window.location.hostname || '').toLowerCase().trim();
   return host !== 'localhost' && host !== '127.0.0.1' && host !== '';
+}
+
+try {
+  if (typeof window !== 'undefined') getRestaurantTenantDomain();
+} catch {}
+
+function getRestaurantFallbackClientName(domain: string): string {
+  try {
+    const customShop = sessionStorage.getItem('mba_restaurant_shop');
+    if (customShop && customShop.trim() && domain !== 'restaurant.mbasofthub.com') {
+      return customShop.trim();
+    }
+  } catch {}
+  return `${domain.split('.')[0].toUpperCase()} Hotel & Restaurant`;
 }
 
 export function computeDomainHash8(domain: string): string {
@@ -169,9 +196,11 @@ class RestaurantSaasSubscriptionService {
         }
       }
 
+      const fallbackName = getRestaurantFallbackClientName(domain);
+      const serverNameLooksAuto = !data.clientName || data.clientName.toUpperCase() === `${domain.split('.')[0].toUpperCase()} HOTEL & RESTAURANT`;
       const next: RestaurantSaasCache = {
         domain,
-        clientName: data.clientName || `${domain.split('.')[0].toUpperCase()} Hotel & Restaurant`,
+        clientName: (serverNameLooksAuto ? fallbackName : data.clientName) || fallbackName,
         productCode: data.productCode || 'RES',
         status: data.status || 'unactivated',
         effectiveStatus: data.effectiveStatus || 'suspended',
@@ -202,7 +231,7 @@ class RestaurantSaasSubscriptionService {
         body: JSON.stringify({
           domain,
           productCode: 'RES',
-          clientName: clientName || `${domain.split('.')[0].toUpperCase()} Hotel & Restaurant`,
+          clientName: clientName || getRestaurantFallbackClientName(domain),
         }),
       });
       const data = await res.json();
@@ -210,7 +239,7 @@ class RestaurantSaasSubscriptionService {
         return { success: false, message: data.message || 'Trial cannot be started for this domain.' };
       }
       await this.syncSaasDomainStatus();
-      return { success: true, message: data.message || '7-Day Free Trial activated!' };
+      return { success: true, message: data.message || '1-Month (30-Day) Free Trial activated!' };
     } catch {
       return { success: false, message: 'Server unreachable. Please try again.' };
     }
@@ -219,7 +248,7 @@ class RestaurantSaasSubscriptionService {
   public async activateKey(keyInput: string, clientName?: string): Promise<{ success: boolean; message: string }> {
     const domain = getRestaurantTenantDomain();
     const cleanKey = keyInput.trim().toUpperCase();
-    const resolvedName = clientName || `${domain.split('.')[0].toUpperCase()} Hotel & Restaurant`;
+    const resolvedName = clientName || getRestaurantFallbackClientName(domain);
     try {
       const res = await fetch(`${CLOUD_BACKEND_URL}/api/saas/activate-key`, {
         method: 'POST',
