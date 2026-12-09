@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Bike, 
   MapPin, 
@@ -24,9 +24,20 @@ interface RiderPortalViewProps {
 }
 
 export const RiderPortalView: React.FC<RiderPortalViewProps> = ({ currentUser }) => {
-  const { isEn } = useLanguage();
+  const { isEn, t } = useLanguage();
+  const settings = dataService.getSettings();
   const [orders, setOrders] = useState<RestaurantOrder[]>(() => dataService.getOrders());
   const [filter, setFilter] = useState<'active' | 'delivered' | 'all'>('active');
+
+  useEffect(() => {
+    const syncOrders = () => setOrders(dataService.getOrders());
+    window.addEventListener('restaurant_db_ready', syncOrders);
+    window.addEventListener('restaurant_data_updated', syncOrders);
+    return () => {
+      window.removeEventListener('restaurant_db_ready', syncOrders);
+      window.removeEventListener('restaurant_data_updated', syncOrders);
+    };
+  }, []);
 
   // Filter orders that are delivery type
   const deliveryOrders = orders.filter(o => o.orderType === 'delivery');
@@ -64,9 +75,10 @@ export const RiderPortalView: React.FC<RiderPortalViewProps> = ({ currentUser })
   const handleWhatsAppCustomer = (order: RestaurantOrder) => {
     if (!order.customerPhone) return;
     const cleanPhone = order.customerPhone.replace(/[^0-9]/g, '');
-    const phoneWithCode = cleanPhone.startsWith('0') ? `92${cleanPhone.slice(1)}` : cleanPhone;
+    const cc = (settings.countryPhoneCode || '+92').replace(/[^0-9]/g, '') || '92';
+    const phoneWithCode = cleanPhone.startsWith('0') ? `${cc}${cleanPhone.slice(1)}` : cleanPhone;
     const msg = encodeURIComponent(
-      `Assalam-o-Alaikum ${order.customerName || 'Customer'}! Your food order (${order.orderNumber}) is on its way with rider ${currentUser.name} (${currentUser.phone}). Total Bill: Rs. ${order.totalAmount}.`
+      `${t('Hello', 'السلام علیکم')} ${order.customerName || t('Customer', 'کسٹمر')}! ${t('Your food order', 'آپ کا فوڈ آرڈر')} (${order.orderNumber}) ${t('is on its way with rider', 'رائیڈر کے ساتھ روانہ ہو چکا ہے')} ${currentUser.name} (${currentUser.phone}). ${t('Total Bill', 'کل بل')}: ${formatMoney(order.totalAmount, settings)}.`
     );
     window.open(`https://wa.me/${phoneWithCode}?text=${msg}`, '_blank');
   };

@@ -95,12 +95,15 @@ export const WaiterMobileView: React.FC = () => {
     const refreshMenu = () => {
       setMenuItems(dataService.getMenuItems());
       setCategories(dataService.getCategories());
+      setOrders(dataService.getOrders());
     };
     window.addEventListener('restaurant_menu_updated', refreshMenu);
     window.addEventListener('restaurant_db_ready', refreshMenu);
+    window.addEventListener('restaurant_data_updated', refreshMenu);
     return () => {
       window.removeEventListener('restaurant_menu_updated', refreshMenu);
       window.removeEventListener('restaurant_db_ready', refreshMenu);
+      window.removeEventListener('restaurant_data_updated', refreshMenu);
     };
   }, []);
 

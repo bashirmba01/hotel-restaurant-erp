@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { RestaurantTable, TableStatus, FloorArea, RestaurantOrder } from '../../types';
 import { dataService } from '../../services/dataService';
 import { useLanguage } from '../../context/LanguageContext';
@@ -39,6 +39,20 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
   const [floors, setFloors] = useState<FloorArea[]>(() => dataService.getFloors());
   const [tables, setTables] = useState<RestaurantTable[]>(() => dataService.getTables());
   const [activeFloorId, setActiveFloorId] = useState<string>(floors[0]?.id || 'floor_main');
+
+  useEffect(() => {
+    const syncFloorsTables = () => {
+      const f = dataService.getFloors();
+      setFloors(f);
+      setTables(dataService.getTables());
+    };
+    window.addEventListener('restaurant_db_ready', syncFloorsTables);
+    window.addEventListener('restaurant_data_updated', syncFloorsTables);
+    return () => {
+      window.removeEventListener('restaurant_db_ready', syncFloorsTables);
+      window.removeEventListener('restaurant_data_updated', syncFloorsTables);
+    };
+  }, []);
 
   // Table Shift Modal State
   const [shiftModalOpen, setShiftModalOpen] = useState(false);
@@ -1193,8 +1207,8 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
 
       {/* Table QR Self-Order Code Modal */}
       {qrTableModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in" onClick={() => setQrTableModal(null)}>
-          <div className="w-full max-w-sm bg-stone-900 rounded-3xl border border-cyan-500/40 p-6 shadow-2xl space-y-4 text-center" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in print-reset" onClick={() => setQrTableModal(null)}>
+          <div className="w-full max-w-sm bg-stone-900 rounded-3xl border border-cyan-500/40 p-6 shadow-2xl space-y-4 text-center print-area width-80mm" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-stone-800 pb-3">
               <div className="flex items-center gap-2">
                 <QrCode className="h-5 w-5 text-cyan-400" />

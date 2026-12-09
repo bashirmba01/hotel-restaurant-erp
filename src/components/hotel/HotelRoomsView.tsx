@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { HotelRoom, HotelGuest, RoomFolioItem, RoomType, RoomStatus } from '../../types';
 import { dataService } from '../../services/dataService';
 import { 
@@ -28,6 +28,19 @@ export const HotelRoomsView: React.FC = () => {
   const [rooms, setRooms] = useState<HotelRoom[]>(() => dataService.getHotelRooms());
   const [guests, setGuests] = useState<HotelGuest[]>(() => dataService.getGuests());
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
+
+  useEffect(() => {
+    const syncHotel = () => {
+      setRooms(dataService.getHotelRooms());
+      setGuests(dataService.getGuests());
+    };
+    window.addEventListener('restaurant_db_ready', syncHotel);
+    window.addEventListener('restaurant_data_updated', syncHotel);
+    return () => {
+      window.removeEventListener('restaurant_db_ready', syncHotel);
+      window.removeEventListener('restaurant_data_updated', syncHotel);
+    };
+  }, []);
 
   // Check-In Modal State
   const [checkInModalOpen, setCheckInModalOpen] = useState(false);
@@ -261,6 +274,19 @@ export const HotelRoomsView: React.FC = () => {
                     {t('Mark Cleaned', 'کمرہ تیار ہے')}
                   </button>
                 )}
+
+                {room.status === 'maintenance' && (
+                  <button
+                    onClick={() => {
+                      dataService.updateRoomStatus(room.id, 'available');
+                      setRooms(dataService.getHotelRooms());
+                    }}
+                    className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    {t('Mark Ready / Maintenance Done', 'مرمت مکمل — دستیاب کریں')}
+                  </button>
+                )}
               </div>
             </div>
           );
@@ -274,7 +300,7 @@ export const HotelRoomsView: React.FC = () => {
           onClick={() => setCheckInModalOpen(false)}
         >
           <div 
-            className="w-full max-w-lg bg-stone-900 rounded-3xl border border-amber-500/30 p-6 shadow-2xl space-y-4"
+            className="w-full max-w-lg bg-stone-900 rounded-3xl border border-amber-500/30 p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">

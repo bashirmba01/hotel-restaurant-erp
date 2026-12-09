@@ -229,23 +229,31 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     if (onOrderCompleted) onOrderCompleted();
   };
 
-  const handleAddIncrementalKotToTable = () => {
+    const handleAddIncrementalKotToTable = () => {
     if (!activeTableOrder || cart.length === 0) return;
-    activeTableOrder.items = [...activeTableOrder.items, ...cart];
-    activeTableOrder.subtotal += cartSubtotal;
-    activeTableOrder.taxAmount += taxAmount;
-    activeTableOrder.serviceCharges += serviceCharges;
-    activeTableOrder.totalAmount += grandTotal;
+    const incrementalSubtotal = cartSubtotal;
+    const incrementalTax = taxAmount;
+    const incrementalService = serviceCharges;
+    const incrementalTotal = grandTotal;
+
+    const updatedOrder: RestaurantOrder = {
+      ...activeTableOrder,
+      items: [...activeTableOrder.items, ...cart],
+      subtotal: (activeTableOrder.subtotal || 0) + incrementalSubtotal,
+      taxAmount: (activeTableOrder.taxAmount || 0) + incrementalTax,
+      serviceCharges: (activeTableOrder.serviceCharges || 0) + incrementalService,
+      totalAmount: (activeTableOrder.totalAmount || 0) + incrementalTotal,
+    };
 
     const kots = dataService.getKots();
     const nextKotNumber = kots.length > 0 ? Math.max(...kots.map(k => k.kotNumber)) + 1 : 101;
     const incrementalKot: KotTicket = {
       id: `kot_${Date.now()}`,
       kotNumber: nextKotNumber,
-      orderId: activeTableOrder.id,
-      orderType: activeTableOrder.orderType,
-      tableNumber: activeTableOrder.tableNumber,
-      waiterName: activeTableOrder.waiterName,
+      orderId: updatedOrder.id,
+      orderType: updatedOrder.orderType,
+      tableNumber: updatedOrder.tableNumber,
+      waiterName: updatedOrder.waiterName,
       timestamp: new Date().toISOString(),
       items: cart.map(item => ({
         name: item.menuItem.name,
@@ -257,11 +265,13 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       }))
     };
 
+    dataService.deductRecipeInventoryForOrder({ ...updatedOrder, items: cart });
     dataService.saveKot(incrementalKot);
-    dataService.saveOrder(activeTableOrder);
+    dataService.saveOrder(updatedOrder);
     setOrders(dataService.getOrders());
     setActiveKot(incrementalKot);
     setCart([]);
+    setDiscountAmount(0);
     setScanToast({
       message: isEn ? 'Additional KOT Sent to Kitchen!' : 'اضافی KOT کچن کو روانہ ہو گئی!',
       sub: `KOT #${nextKotNumber}`
@@ -324,8 +334,9 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     dataService.updateOrderStatus(orderId, 'cancelled');
     const updated = dataService.getPendingWaiterOrders();
     setPendingWaiterOrders(updated);
+    setOrders(dataService.getOrders());
     setScanToast({
-      message: isEn ? `Order ${orderId} Rejected` : `آرڈر منسوخ کر دیا گیا`,
+      message: isEn ? `Order ${orderId} Rejected & Stock Restored` : `آرڈر منسوخ کر کے اسٹاک بحال کر دیا گیا`,
       sub: `Cancelled`
     });
     setTimeout(() => setScanToast(null), 3000);
@@ -943,6 +954,19 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     });
 
     setActiveKot(kot);
+    setOrders(dataService.getOrders());
+    setCart([]);
+    setDiscountAmount(0);
+    setDeliveryAddress('');
+    setDeliveryLocationUrl('');
+    setSelectedRiderId('');
+    setCustomerName('');
+    setCustomerPhone('');
+    setScanToast({
+      message: isEn ? `KOT #${kot.kotNumber} Sent to Kitchen!` : `KOT #${kot.kotNumber} کچن میں بھیج دی گئی!`,
+      sub: `Order #${order.orderNumber}`
+    });
+    setTimeout(() => setScanToast(null), 3000);
   };
 
   // Settle Bill Handler (supports cash, card, room_folio, online, split)
@@ -981,10 +1005,10 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       paymentMethod: method,
       paymentStatus: isRoomCharged ? 'charged_to_room' : 'paid',
       splitPayments,
-      status: 'completed'
+      status: orderType === 'dine_in' ? 'completed' : 'kot_printed'
     });
 
-    const settled = dataService.settleOrder(order.id, method, splitPayments) || order;
+    const settled = dataService.settleOrder(order.id, method, splitPayments, orderType !== 'dine_in') || order;
 
     setActiveReceipt(settled);
     setOrders(dataService.getOrders());
@@ -1403,8 +1427,9 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
             })}
           </div>
 
-          {/* Food Items Grid - Visual Appetizing Cards */}
-          <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-5 gap-3">
+          {/* Food Items Grid - Independently Scrollable Menu Cards */}
+          <div className="lg:max-h-[calc(100vh-14.5rem)] lg:overflow-y-auto lg:pe-1.5 custom-scrollbar">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
             {filteredItems.map(item => (
               <div
                 key={item.id}
@@ -1592,11 +1617,12 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                 </div>
               </div>
             ))}
+            </div>
           </div>
         </div>
 
         {/* Right Column: Fixed Ergonomic Cart Drawer */}
-        <div className="w-full lg:w-[390px] xl:w-[430px] 2xl:w-[460px] shrink-0 p-4 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-amber-500/30 shadow-lg space-y-3 lg:sticky lg:top-24 z-10">
+        <div className="w-full lg:w-[390px] xl:w-[430px] 2xl:w-[460px] shrink-0 p-4 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-amber-500/30 shadow-lg space-y-3 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto custom-scrollbar z-10">
           <div className="flex items-center justify-between pb-2.5 border-b border-stone-200 dark:border-stone-800">
             <div className="flex items-center gap-2">
               <div className="p-1.5 rounded-xl bg-amber-100 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400">

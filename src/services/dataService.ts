@@ -20,6 +20,7 @@ import {
   CustomerRecord,
   HeldBill,
   VoidAuditRecord,
+  CartItem,
 } from '../types';
 import { 
   INITIAL_MENU_ITEMS, 
@@ -147,6 +148,9 @@ class HotelRestaurantDataService {
         this.queueCloudPush(key, value);
       } else {
         localStorage.setItem(`${PREFIX}${key}`, JSON.stringify(value));
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('restaurant_data_updated', { detail: { key } }));
       }
     } catch (e) {
       console.error('Storage write failed:', e);
@@ -281,9 +285,10 @@ class HotelRestaurantDataService {
       return next;
     });
 
+    const deletedIds = new Set(this.getStorage<string[]>('deleted_menu_ids', []));
     const existingIds = new Set(merged.map(i => i.id));
     for (const initItem of INITIAL_MENU_ITEMS) {
-      if (!existingIds.has(initItem.id)) {
+      if (!existingIds.has(initItem.id) && !deletedIds.has(initItem.id)) {
         merged.push(initItem);
         updated = true;
       }
@@ -329,6 +334,12 @@ class HotelRestaurantDataService {
   deleteMenuItem(id: string): void {
     const list = this.getMenuItems().filter(m => m.id !== id);
     this.setStorage('menu_items', list);
+    if (INITIAL_MENU_ITEMS.some(i => i.id === id)) {
+      const deleted = this.getStorage<string[]>('deleted_menu_ids', []);
+      if (!deleted.includes(id)) {
+        this.setStorage('deleted_menu_ids', [...deleted, id]);
+      }
+    }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('restaurant_menu_updated'));
     }
@@ -469,7 +480,7 @@ class HotelRestaurantDataService {
     if (!emp) return null;
 
     const allOrders = this.getOrders();
-    const empOrders = allOrders.filter(o => o.waiterId === emp.id || o.waiterId === emp.employeeId || o.waiterName?.includes(emp.name));
+    const empOrders = allOrders.filter(o => o.status !== 'cancelled' && (o.waiterId === emp.id || o.waiterId === emp.employeeId || o.waiterName?.includes(emp.name)));
     
     const totalOrders = empOrders.length;
     const totalSales = empOrders.reduce((s, o) => s + (o.totalAmount || 0), 0);
@@ -734,6 +745,7 @@ class HotelRestaurantDataService {
     const order = orders.find(o => o.id === orderId);
     if (!order) return null;
 
+    const prevStatus = order.status;
     const now = new Date().toISOString();
     order.status = status;
 
@@ -747,6 +759,16 @@ class HotelRestaurantDataService {
       if (order.tableId) {
         this.updateTableStatus(order.tableId, 'vacant');
       }
+    } else if (status === 'cancelled' && prevStatus !== 'cancelled') {
+      this.restoreRecipeInventoryForOrder(order);
+      if (order.tableId) {
+        const hasOtherOpenOrder = orders.some(
+          o => o.id !== order.id && o.tableId === order.tableId && o.status !== 'completed' && o.status !== 'cancelled'
+        );
+        if (!hasOtherOpenOrder) {
+          this.updateTableStatus(order.tableId, 'vacant');
+        }
+      }
     }
 
     this.setStorage('orders', orders);
@@ -756,7 +778,8 @@ class HotelRestaurantDataService {
   settleOrder(
     orderId: string,
     paymentMethod: 'cash' | 'card' | 'online' | 'room_folio' | 'split',
-    splitPayments?: RestaurantOrder['splitPayments']
+    splitPayments?: RestaurantOrder['splitPayments'],
+    keepKitchenStatus?: boolean
   ): RestaurantOrder | null {
     const orders = this.getOrders();
     const order = orders.find(o => o.id === orderId);
@@ -767,7 +790,11 @@ class HotelRestaurantDataService {
     if (splitPayments) {
       order.splitPayments = splitPayments;
     }
-    order.status = 'completed';
+    if (!keepKitchenStatus) {
+      order.status = 'completed';
+    } else if (!order.status || order.status === 'booked' || order.status === 'counter_review') {
+      order.status = 'kot_printed';
+    }
 
     // Record Customer CRM & Loyalty Points (1 pt per 100 units)
     if (order.customerPhone || (order.customerName && order.customerName !== 'Walk-in Guest')) {
@@ -786,8 +813,8 @@ class HotelRestaurantDataService {
     this.setStorage('orders', orders);
     this.pushOrderToCloud(order);
 
-    // If dine-in, free the table
-    if (order.tableId) {
+    // If dine-in, free the table when completing
+    if (!keepKitchenStatus && order.tableId) {
       this.updateTableStatus(order.tableId, 'vacant');
     }
 
@@ -820,8 +847,10 @@ class HotelRestaurantDataService {
     const orders = this.getOrders();
     const order = orders.find(o => o.id === orderId);
     if (!order) return { ok: false, error: 'Order not found' };
+    if (order.status === 'cancelled') return { ok: false, error: 'Order already voided/cancelled' };
 
     order.status = 'cancelled';
+    order.paymentStatus = 'pending';
     order.voidReason = reason.trim() || 'Cancelled by Manager';
     order.voidedBy = `${approver.name} (${approver.employeeId})`;
     this.setStorage('orders', orders);
@@ -829,6 +858,29 @@ class HotelRestaurantDataService {
 
     // Restore Recipe BOM raw ingredients
     this.restoreRecipeInventoryForOrder(order);
+
+    // Reverse any linked room folio entries
+    const folios = this.getRoomFolios();
+    const filteredFolios = folios.filter(f => f.referenceId !== order.id);
+    if (filteredFolios.length !== folios.length) {
+      this.setStorage('room_folios', filteredFolios);
+    }
+
+    // Reverse customer loyalty/spent stats if awarded
+    if (order.customerId) {
+      const customers = this.getCustomers();
+      const cIdx = customers.findIndex(c => c.id === order.customerId);
+      if (cIdx >= 0) {
+        const cust = customers[cIdx];
+        customers[cIdx] = {
+          ...cust,
+          loyaltyPoints: Math.max(0, (cust.loyaltyPoints || 0) - (order.loyaltyPointsEarned || 0)),
+          totalVisits: Math.max(0, (cust.totalVisits || 1) - 1),
+          totalSpent: Math.max(0, (cust.totalSpent || 0) - (order.totalAmount || 0)),
+        };
+        this.setStorage('customers', customers);
+      }
+    }
 
     if (order.tableId) {
       this.updateTableStatus(order.tableId, 'vacant');
@@ -1079,7 +1131,7 @@ class HotelRestaurantDataService {
 
     const orders = this.getOrders();
     const todaySales = orders
-      .filter(o => o.timestamp?.startsWith(today) && o.status === 'completed')
+      .filter(o => o.timestamp?.startsWith(today) && o.status !== 'cancelled' && (o.status === 'completed' || o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room'))
       .reduce((s, o) => s + (o.totalAmount || 0), 0);
 
     const netProfitToday = todaySales - todayExpenses;
@@ -1172,20 +1224,46 @@ class HotelRestaurantDataService {
   }
 
   restockRawMaterial(id: string, qtyToAdd: number, costPerUnit?: number): void {
+    if (!qtyToAdd || qtyToAdd <= 0) return;
     const list = this.getRawMaterials();
     const item = list.find(r => r.id === id);
     if (item) {
       item.currentStock = Math.round((item.currentStock + qtyToAdd) * 100) / 100;
-      if (costPerUnit) item.costPerUnit = costPerUnit;
-      item.lastRestockedAt = new Date().toISOString().split('T')[0];
+      if (costPerUnit && costPerUnit > 0) item.costPerUnit = costPerUnit;
+      const todayStr = new Date().toISOString().split('T')[0];
+      item.lastRestockedAt = todayStr;
       this.setStorage('raw_materials', list);
+
+      const effectiveCost = costPerUnit && costPerUnit > 0 ? costPerUnit : (item.costPerUnit || 0);
+      const totalPurchase = Math.round(qtyToAdd * effectiveCost);
+      if (totalPurchase > 0) {
+        const expCat: ExpenseItem['category'] =
+          item.category === 'poultry_meat'
+            ? 'raw_meat'
+            : item.category === 'vegetables'
+            ? 'vegetables'
+            : item.category === 'dairy'
+            ? 'dairy_milk'
+            : 'groceries_spices';
+        this.saveExpense({
+          id: `exp_restock_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          title: `Stock Purchase: ${item.name} (+${qtyToAdd} ${item.unit})`,
+          category: expCat,
+          amount: totalPurchase,
+          paymentMethod: 'cash',
+          paidTo: item.supplier || 'Mandi / Wholesale Supplier',
+          date: todayStr,
+          time: new Date().toTimeString().slice(0, 5),
+          notes: 'Auto-logged from Raw Material Restock',
+        });
+      }
     }
   }
 
-  deductRecipeInventoryForOrder(order: RestaurantOrder): void {
-    const rawList = this.getRawMaterials();
-    let changed = false;
-
+  private resolveCartItemBoms(cartItem: CartItem, rawList: RawMaterial[]): RecipeBOMItem[] | null {
+    if (cartItem.menuItem.recipeBOM && cartItem.menuItem.recipeBOM.length > 0) {
+      return cartItem.menuItem.recipeBOM;
+    }
     const fallbackRecipes: Record<string, { rawId: string; qty: number }[]> = {
       'm_1': [
         { rawId: 'raw_chicken', qty: 1.0 },
@@ -1204,22 +1282,28 @@ class HotelRestaurantDataService {
         { rawId: 'raw_oil', qty: 0.08 },
       ],
     };
+    const fb = fallbackRecipes[cartItem.menuItem.id];
+    if (!fb) return null;
+    return fb.map(f => ({
+      rawMaterialId: f.rawId,
+      rawMaterialName: rawList.find(r => r.id === f.rawId)?.name || 'Material',
+      qtyRequired: f.qty,
+      unit: rawList.find(r => r.id === f.rawId)?.unit || 'kg',
+    }));
+  }
+
+  deductRecipeInventoryForOrder(order: RestaurantOrder): void {
+    const rawList = this.getRawMaterials();
+    let changed = false;
 
     order.items.forEach(cartItem => {
-      const boms = cartItem.menuItem.recipeBOM || (fallbackRecipes[cartItem.menuItem.id]
-        ? fallbackRecipes[cartItem.menuItem.id].map(f => ({
-            rawMaterialId: f.rawId,
-            rawMaterialName: rawList.find(r => r.id === f.rawId)?.name || 'Material',
-            qtyRequired: f.qty,
-            unit: rawList.find(r => r.id === f.rawId)?.unit || 'kg'
-          }))
-        : null);
-
+      const boms = this.resolveCartItemBoms(cartItem, rawList);
       if (boms && boms.length > 0) {
+        const portionMult = cartItem.portionSelected === 'half' ? 0.5 : 1;
         boms.forEach(bom => {
           const raw = rawList.find(r => r.id === bom.rawMaterialId);
           if (raw) {
-            const deduction = bom.qtyRequired * cartItem.qty;
+            const deduction = bom.qtyRequired * portionMult * cartItem.qty;
             raw.currentStock = Math.max(0, Math.round((raw.currentStock - deduction) * 100) / 100);
             changed = true;
           }
@@ -1236,12 +1320,13 @@ class HotelRestaurantDataService {
     const rawList = this.getRawMaterials();
     let changed = false;
     order.items.forEach(cartItem => {
-      const boms = cartItem.menuItem.recipeBOM;
+      const boms = this.resolveCartItemBoms(cartItem, rawList);
       if (boms && boms.length > 0) {
+        const portionMult = cartItem.portionSelected === 'half' ? 0.5 : 1;
         boms.forEach(bom => {
           const raw = rawList.find(r => r.id === bom.rawMaterialId);
           if (raw) {
-            raw.currentStock = Math.round((raw.currentStock + bom.qtyRequired * cartItem.qty) * 100) / 100;
+            raw.currentStock = Math.round((raw.currentStock + bom.qtyRequired * portionMult * cartItem.qty) * 100) / 100;
             changed = true;
           }
         });
@@ -1308,7 +1393,11 @@ class HotelRestaurantDataService {
     tgtOrder.totalAmount += srcOrder.totalAmount;
 
     srcOrder.status = 'cancelled';
-    this.updateTableStatus(sourceTableId, 'vacant');
+    srcTable.status = 'vacant';
+    srcTable.currentOrderId = undefined;
+    srcTable.occupiedSince = undefined;
+    srcTable.waiterId = undefined;
+    srcTable.waiterName = undefined;
 
     this.setStorage('orders', orders);
     this.setStorage('tables', tables);

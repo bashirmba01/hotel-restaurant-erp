@@ -143,6 +143,7 @@ html:not(.dark) .bg-stone-900:not(.preserve-dark):not(.preserve-dark *) {
   background-color: #ffffff !important;
 }
 
+html:not(.dark) .bg-stone-900\/98:not(.preserve-dark):not(.preserve-dark *),
 html:not(.dark) .bg-stone-900\/95:not(.preserve-dark):not(.preserve-dark *),
 html:not(.dark) .bg-stone-900\/90:not(.preserve-dark):not(.preserve-dark *),
 html:not(.dark) .bg-stone-900\/80:not(.preserve-dark):not(.preserve-dark *),
@@ -162,6 +163,7 @@ html:not(.dark) .bg-stone-950\/40:not(.preserve-dark):not(.preserve-dark *) {
 html:not(.dark) .bg-stone-850:not(.preserve-dark):not(.preserve-dark *),
 html:not(.dark) .bg-stone-800:not(.preserve-dark):not(.preserve-dark *),
 html:not(.dark) .bg-stone-800\/90:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .bg-stone-800\/80:not(.preserve-dark):not(.preserve-dark *),
 html:not(.dark) .bg-stone-800\/60:not(.preserve-dark):not(.preserve-dark *),
 html:not(.dark) .bg-stone-800\/50:not(.preserve-dark):not(.preserve-dark *) {
   background-color: #f1f5f9 !important;
@@ -351,9 +353,21 @@ html:not(.dark) ::-webkit-scrollbar-thumb:hover {
     top: 0;
     margin: 0;
     padding: 2mm;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
     background: white !important;
     color: black !important;
     font-family: monospace;
+  }
+  .print-reset {
+    position: static !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
   }
   .print-area.width-58mm {
     width: 58mm !important;

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Boxes,
   Plus,
@@ -27,6 +27,16 @@ export const RawMaterialInventoryView: React.FC = () => {
   const { language, isEn } = useLanguage();
   const settings = dataService.getSettings();
   const [materials, setMaterials] = useState<RawMaterial[]>(() => dataService.getRawMaterials());
+
+  useEffect(() => {
+    const syncMaterials = () => setMaterials(dataService.getRawMaterials());
+    window.addEventListener('restaurant_db_ready', syncMaterials);
+    window.addEventListener('restaurant_data_updated', syncMaterials);
+    return () => {
+      window.removeEventListener('restaurant_db_ready', syncMaterials);
+      window.removeEventListener('restaurant_data_updated', syncMaterials);
+    };
+  }, []);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [activeTab, setActiveTab] = useState<'stock' | 'bom' | 'depletion'>('stock');
@@ -61,7 +71,7 @@ export const RawMaterialInventoryView: React.FC = () => {
 
   const handleSaveRestock = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedMaterial) return;
+    if (!selectedMaterial || Number(restockQty) <= 0) return;
     dataService.restockRawMaterial(selectedMaterial.id, Number(restockQty), Number(restockCost));
     setMaterials(dataService.getRawMaterials());
     setRestockModalOpen(false);

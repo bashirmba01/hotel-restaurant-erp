@@ -681,15 +681,15 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
     if (!/kaise|kese|how to|tariqa|tareeqa|طریقہ|کیسے|guide/i.test(q) && /(?:\bopen\b|\bkholo\b|\bkhol\b|\bkholna\b|\bdikhao\b|\ble\s*jao\b|\bgo\s*to\b|کھولو|کھولیں)/i.test(q) && !/(?:\badd\b|\bdelete\b|\bremove\b|\bedit\b|\bupdate\b|\bshamil\b)/i.test(q)) {
       const hotelNav: { match: RegExp; tab: string; label: string }[] = [
         { match: /setting|سیٹنگ/i, tab: 'settings', label: 'Settings' },
-        { match: /kds|kitchen|کچن/i, tab: 'kds', label: 'Kitchen KDS' },
+        { match: /kds|kitchen|کچن/i, tab: 'kitchen', label: 'Kitchen KDS' },
         { match: /table|ٹیبل/i, tab: 'tables', label: 'Floor & Tables' },
-        { match: /room|hotel|کمرہ/i, tab: 'rooms', label: 'Hotel Rooms' },
-        { match: /menu|dish|مینو/i, tab: 'menu', label: 'Menu Items' },
+        { match: /room|hotel|کمرہ/i, tab: 'hotel', label: 'Hotel Rooms' },
+        { match: /menu|dish|مینو/i, tab: 'pos', label: 'Menu Items' },
         { match: /inventory|stock|اسٹاک/i, tab: 'inventory', label: 'Inventory' },
         { match: /expense|خرچ/i, tab: 'expenses', label: 'Expenses' },
         { match: /staff|اسٹاف/i, tab: 'staff', label: 'Staff' },
-        { match: /rider|ڈلیوری/i, tab: 'riders', label: 'Riders' },
-        { match: /report|رپورٹ/i, tab: 'reports', label: 'Reports' },
+        { match: /rider|ڈلیوری/i, tab: 'rider', label: 'Rider Portal' },
+        { match: /report|رپورٹ/i, tab: 'dashboard', label: 'Dashboard' },
         { match: /pos|bill|کاؤنٹر/i, tab: 'pos', label: 'POS Counter' },
         { match: /dashboard|deshbord|ڈیش بورڈ/i, tab: 'dashboard', label: 'Dashboard' },
       ];
@@ -1172,7 +1172,7 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
 
           {/* Assistant Window Container */}
           <div
-            className={`fixed z-50 bg-stone-900/98 border border-amber-500/35 text-white flex flex-col shadow-2xl transition-all duration-300 pointer-events-auto ${
+            className={`preserve-dark fixed z-50 bg-stone-900/98 border border-amber-500/35 text-white flex flex-col shadow-2xl transition-all duration-300 pointer-events-auto ${
               displayMode === 'popup'
                 ? 'bottom-20 end-4 sm:end-5 w-[430px] max-w-[calc(100vw-2rem)] h-[620px] max-h-[calc(100vh-7rem)] rounded-3xl shadow-amber-500/10 backdrop-blur-md animate-in zoom-in-95 duration-200 overflow-hidden'
                 : 'inset-y-0 end-0 w-full max-w-lg sm:max-w-xl border-s border-stone-800 animate-in slide-in-from-right duration-200'

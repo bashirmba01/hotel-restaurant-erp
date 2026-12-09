@@ -143,8 +143,19 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
     showItemUrdu: true,
   };
 
+  const persistInstantSettings = (updater: (prev: HotelRestaurantSettings) => HotelRestaurantSettings) => {
+    setFormData(prev => {
+      const next = updater(prev);
+      dataService.updateSettings(next);
+      onUpdateSettings();
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 2000);
+      return next;
+    });
+  };
+
   const updateReceiptSetting = <K extends keyof ReceiptCustomSettings>(key: K, value: ReceiptCustomSettings[K]) => {
-    setFormData(prev => ({
+    persistInstantSettings(prev => ({
       ...prev,
       receiptCustom: {
         ...(prev.receiptCustom || receipt),
@@ -167,13 +178,13 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
     const reader = new FileReader();
     reader.onload = (ev) => {
       const dataUrl = ev.target?.result as string;
-      setFormData(prev => ({ ...prev, logoUrl: dataUrl }));
+      persistInstantSettings(prev => ({ ...prev, logoUrl: dataUrl }));
     };
     reader.readAsDataURL(file);
   };
 
   const handleRemoveLogo = () => {
-    setFormData(prev => ({ ...prev, logoUrl: '' }));
+    persistInstantSettings(prev => ({ ...prev, logoUrl: '' }));
     if (logoInputRef.current) logoInputRef.current.value = '';
   };
 
@@ -183,13 +194,13 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
     const reader = new FileReader();
     reader.onload = (ev) => {
       const dataUrl = ev.target?.result as string;
-      setFormData(prev => ({ ...prev, brandBannerUrl: dataUrl }));
+      persistInstantSettings(prev => ({ ...prev, brandBannerUrl: dataUrl }));
     };
     reader.readAsDataURL(file);
   };
 
   const handleRemoveBanner = () => {
-    setFormData(prev => ({ ...prev, brandBannerUrl: '' }));
+    persistInstantSettings(prev => ({ ...prev, brandBannerUrl: '' }));
     if (bannerInputRef.current) bannerInputRef.current.value = '';
   };
 
@@ -451,7 +462,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {/* Restaurant Only */}
           <div
-            onClick={() => setFormData({ ...formData, activeMode: 'restaurant_only' })}
+            onClick={() => persistInstantSettings(prev => ({ ...prev, activeMode: 'restaurant_only' }))}
             className={`p-4 rounded-2xl border-2 transition-all cursor-pointer relative min-h-[110px] flex flex-col justify-between ${
               formData.activeMode === 'restaurant_only'
                 ? 'bg-amber-500/15 border-amber-500 text-white shadow-md ring-2 ring-amber-500/40'
@@ -478,7 +489,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
 
           {/* Hotel & Restaurant */}
           <div
-            onClick={() => setFormData({ ...formData, activeMode: 'hotel_and_restaurant' })}
+            onClick={() => persistInstantSettings(prev => ({ ...prev, activeMode: 'hotel_and_restaurant' }))}
             className={`p-4 rounded-2xl border-2 transition-all cursor-pointer relative min-h-[110px] flex flex-col justify-between ${
               formData.activeMode === 'hotel_and_restaurant'
                 ? 'bg-cyan-500/15 border-cyan-500 text-white shadow-md ring-2 ring-cyan-500/40'
@@ -952,7 +963,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
                   <button
                     key={preset.id}
                     type="button"
-                    onClick={() => setFormData(prev => ({ ...prev, brandBannerUrl: preset.url }))}
+                    onClick={() => persistInstantSettings(prev => ({ ...prev, brandBannerUrl: preset.url }))}
                     className={`p-2 rounded-xl border text-start transition-all cursor-pointer ${
                       formData.brandBannerUrl === preset.url
                         ? 'bg-amber-500/20 border-amber-500 text-white shadow-md'
@@ -1034,7 +1045,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
               key={lang}
               type="button"
               onClick={() => {
-                setFormData(prev => ({ ...prev, language: lang }));
+                persistInstantSettings(prev => ({ ...prev, language: lang }));
                 setLanguage(lang);
               }}
               className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${

@@ -107,7 +107,7 @@ const AppContent: React.FC = () => {
     };
   }, []);
 
-  // Sync user state on global auth change
+  // Sync user & data badges on global auth / DB / order changes
   useEffect(() => {
     const handleUserChanged = (e: any) => {
       const user = e.detail !== undefined ? e.detail : dataService.getCurrentUser();
@@ -116,8 +116,15 @@ const AppContent: React.FC = () => {
         setActiveTab(getInitialTabForRole(user.role));
       }
     };
+    const refreshCounts = () => setSettingsVersion(v => v + 1);
     window.addEventListener('restaurant_user_changed', handleUserChanged);
-    return () => window.removeEventListener('restaurant_user_changed', handleUserChanged);
+    window.addEventListener('restaurant_db_ready', refreshCounts);
+    window.addEventListener('restaurant_data_updated', refreshCounts);
+    return () => {
+      window.removeEventListener('restaurant_user_changed', handleUserChanged);
+      window.removeEventListener('restaurant_db_ready', refreshCounts);
+      window.removeEventListener('restaurant_data_updated', refreshCounts);
+    };
   }, []);
 
   const handleLogout = () => {
@@ -200,8 +207,8 @@ const AppContent: React.FC = () => {
         onLogout={handleLogout}
       />
 
-      {/* Main Viewport - Large Full Desktop ERP */}
-      <main className="flex-1 w-full max-w-[1920px] 2xl:max-w-none mx-auto px-3 sm:px-6 2xl:px-10 py-3 sm:py-5 pb-24 overflow-x-hidden">
+      {/* Main Viewport - Large Full Desktop ERP (overflow-x-clip keeps sticky cart drawer working) */}
+      <main className="flex-1 w-full max-w-[1920px] 2xl:max-w-none mx-auto px-3 sm:px-6 2xl:px-10 py-3 sm:py-5 pb-24 overflow-x-clip">
         {activeTab === 'dashboard' && isTabAllowedForRole('dashboard', currentUser.role) && (
           <DashboardView onNavigateTab={handleTabChange} />
         )}

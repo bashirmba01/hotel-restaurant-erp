@@ -61,7 +61,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
     msg += `--------------------------\n`;
     order.items.forEach(i => {
       const unit = i.selectedVariant ? i.selectedVariant.price : i.menuItem.price;
-      msg += `${i.qty}x ${i.menuItem.name} - ${formatMoney(unit * i.qty, settings)}\n`;
+      const mods = (i.selectedModifiers || []).reduce((s, m) => s + m.price, 0);
+      const variantLabel = i.selectedVariant ? ` [${i.selectedVariant.name}]` : '';
+      const portionLabel = i.portionSelected && i.portionSelected !== 'single' ? ` (${i.portionSelected.toUpperCase()})` : '';
+      const modLabel = i.selectedModifiers && i.selectedModifiers.length > 0 ? ` + ${i.selectedModifiers.map(m => m.name).join(', ')}` : '';
+      msg += `${i.qty}x ${i.menuItem.name}${variantLabel}${portionLabel}${modLabel} - ${formatMoney((unit + mods) * i.qty, settings)}\n`;
     });
     msg += `--------------------------\n`;
     msg += `Total Amount: ${formatMoney(order.totalAmount, settings)}\n`;
@@ -87,8 +91,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
   const printWidthClass = activeWidth === 'a4' ? 'width-a4' : activeWidth === '58mm' ? 'width-58mm' : 'width-80mm';
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-      <div className={`w-full ${modalMaxWidth} bg-stone-900 rounded-3xl border border-amber-500/30 p-5 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto`}>
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in print-reset">
+      <div className={`w-full ${modalMaxWidth} bg-stone-900 rounded-3xl border border-amber-500/30 p-5 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto print-reset`}>
         {/* Modal Top Bar */}
         <div className="flex items-center justify-between pb-3 border-b border-stone-800 no-print">
           <div className="flex items-center gap-2">

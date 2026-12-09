@@ -564,8 +564,8 @@ export const BanquetBookingView: React.FC = () => {
 
       {/* Printable Banquet Agreement & Voucher Modal */}
       {printBooking && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
-          <div className="bg-white text-stone-900 rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl max-h-[95vh] flex flex-col">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs print-reset">
+          <div className="bg-white text-stone-900 rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl max-h-[95vh] flex flex-col print-reset">
             <div className="p-4 bg-stone-100 border-b border-stone-200 flex items-center justify-between print:hidden">
               <span className="font-bold text-stone-700 text-xs">
                 {isEn ? 'Banquet Contract & Payment Voucher Preview' : 'بینکوئٹ معاہدہ و رسید پرنٹ پریویو'}
@@ -587,7 +587,7 @@ export const BanquetBookingView: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-8 overflow-y-auto space-y-6 text-xs leading-relaxed font-sans">
+            <div className="p-8 overflow-y-auto space-y-6 text-xs leading-relaxed font-sans print-area width-a4">
               {/* Banquet Top Header */}
               <div className="text-center border-b pb-4">
                 <h2 className="text-xl font-black uppercase tracking-wider text-stone-900">

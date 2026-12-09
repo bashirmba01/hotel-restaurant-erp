@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   TrendingUp,
   UtensilsCrossed,
@@ -74,21 +74,39 @@ const NeonCard: React.FC<{
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) => {
   const { t, isEn, language } = useLanguage();
   const isUrdu = language === 'ur';
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setRefreshTick(v => v + 1);
+    window.addEventListener('restaurant_db_ready', bump);
+    window.addEventListener('restaurant_data_updated', bump);
+    return () => {
+      window.removeEventListener('restaurant_db_ready', bump);
+      window.removeEventListener('restaurant_data_updated', bump);
+    };
+  }, []);
 
   const settings = dataService.getSettings();
   const tables = dataService.getTables();
   const rooms = dataService.getHotelRooms();
-  const orders = dataService.getOrders();
-  const guests = dataService.getGuests();
+  const orders = useMemo(() => dataService.getOrders(), [refreshTick]);
+  const guests = useMemo(() => dataService.getGuests(), [refreshTick]);
+  const expenses = useMemo(() => dataService.getExpenses(), [refreshTick]);
   const employees = dataService.getEmployees().filter(e => e.isActive);
-  const expenseStats = dataService.getExpenseStats();
+  const expenseStats = useMemo(() => dataService.getExpenseStats(), [refreshTick]);
 
   const today = new Date().toISOString().split('T')[0];
 
   const todayOrders = useMemo(() =>
     orders.filter(o => o.timestamp?.startsWith(today)), [orders, today]);
 
-  const completedToday = todayOrders.filter(o => o.status === 'completed');
+  const completedToday = useMemo(
+    () =>
+      todayOrders.filter(
+        o => o.status !== 'cancelled' && (o.status === 'completed' || o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room')
+      ),
+    [todayOrders]
+  );
   const todayRevenue = completedToday.reduce((s, o) => s + (o.totalAmount || 0), 0);
   const pendingOrders = orders.filter(o => ['counter_review', 'booked', 'kot_printed', 'preparing', 'ready'].includes(o.status));
 
@@ -99,107 +117,154 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
   const activeGuests = guests.filter(g => g.status === 'checked_in').length;
 
   const ordersByType = useMemo(() => {
-    const dineIn = todayOrders.filter(o => o.orderType === 'dine_in').length;
-    const takeaway = todayOrders.filter(o => o.orderType === 'takeaway').length;
-    const delivery = todayOrders.filter(o => o.orderType === 'delivery').length;
-    const roomService = todayOrders.filter(o => o.orderType === 'room_service').length;
+    const activeToday = todayOrders.filter(o => o.status !== 'cancelled');
+    const dineIn = activeToday.filter(o => o.orderType === 'dine_in').length;
+    const takeaway = activeToday.filter(o => o.orderType === 'takeaway').length;
+    const delivery = activeToday.filter(o => o.orderType === 'delivery').length;
+    const roomService = activeToday.filter(o => o.orderType === 'room_service').length;
     return { dineIn, takeaway, delivery, roomService };
   }, [todayOrders]);
 
   // Master Khata & Financial Metrics
-  const rawMaterials = useMemo(() => dataService.getRawMaterials(), []);
-  const banquetBookings = useMemo(() => dataService.getBanquetBookings(), []);
+  const rawMaterials = useMemo(() => dataService.getRawMaterials(), [refreshTick]);
+  const banquetBookings = useMemo(() => dataService.getBanquetBookings(), [refreshTick]);
 
   // Total Raw Kitchen Inventory Asset Value
   const rawStockValuation = useMemo(() => {
     return rawMaterials.reduce((sum, r) => sum + (Number(r.currentStock || 0) * Number(r.costPerUnit || 0)), 0);
   }, [rawMaterials]);
 
-  // Total Customer / Banquet / Corporate Receivables (پیسے لینے ہیں)
+  // Total Customer / Banquet / Checked-in Guest Folio Receivables (پیسے لینے ہیں)
   const totalReceivables = useMemo(() => {
     const banquetDues = banquetBookings
       .filter(b => b.status === 'confirmed' || b.status === 'tentative')
       .reduce((sum, b) => sum + Math.max(0, Number(b.remainingDue || 0)), 0);
     const guestDues = guests
       .filter(g => g.status === 'checked_in')
-      .reduce((sum, g) => sum + Math.max(0, 8500 - Number(g.advanceDeposit || 0)), 0);
-    return Math.max(banquetDues + guestDues, 64500);
-  }, [banquetBookings, guests]);
+      .reduce((sum, g) => {
+        const folioTotal = dataService.getGuestFolio(g.id).reduce((fs, f) => fs + (f.amount || 0), 0);
+        return sum + Math.max(0, folioTotal - Number(g.advanceDeposit || 0));
+      }, 0);
+    return banquetDues + guestDues;
+  }, [banquetBookings, guests, refreshTick]);
 
-  // Total Mandi, Meat & Vendor Payables (پیسے دینے ہیں)
-  const totalPayables = useMemo(() => 78200, []);
+  // Total Mandi, Meat & Vendor Spend (منڈی و سپلائرز اخراجات)
+  const totalPayables = useMemo(() => {
+    return expenses
+      .filter(e => ['raw_meat', 'vegetables', 'dairy_milk', 'groceries_spices', 'packaging_disposables'].includes(e.category))
+      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+  }, [expenses]);
 
-  // Liquid Cash at Counter & Rider Handover
+  // Liquid Cash at Counter & Split Cash Handover
   const counterCash = useMemo(() => {
-    const cashSales = completedToday
-      .filter(o => o.paymentMethod === 'cash')
-      .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
-    return cashSales > 0 ? cashSales : 48500;
+    return completedToday.reduce((sum, o) => {
+      if (o.paymentMethod === 'cash') return sum + (o.totalAmount || 0);
+      if (o.paymentMethod === 'split' && o.splitPayments?.cash) return sum + Number(o.splitPayments.cash || 0);
+      return sum;
+    }, 0);
   }, [completedToday]);
 
   const [chartTab, setChartTab] = useState<'rush' | 'trend'>('rush');
   const [chartVisual, setChartVisual] = useState<'capsules' | 'spline'>('capsules');
   const weeklyTrendData = useMemo(() => {
-    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Today'];
-    const baseSales = [62000, 71500, 68000, 84000, 115000, 142000, todayRevenue > 0 ? todayRevenue : 95000];
-    const baseExp = [24000, 26500, 25000, 31000, 42000, 51000, expenseStats.todayExpenses > 0 ? expenseStats.todayExpenses : 34000];
-    return days.map((d, i) => {
-      const sales = baseSales[i];
-      const expenses = baseExp[i];
-      const profit = sales - expenses;
-      return {
-        label: d,
+    const result: { label: string; sales: number; expenses: number; profit: number; orders: number; peak?: string }[] = [];
+    for (let offset = 6; offset >= 0; offset--) {
+      const d = new Date();
+      d.setDate(d.getDate() - offset);
+      const dayKey = d.toISOString().split('T')[0];
+      const dayLabel = offset === 0 ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'short' });
+      const dayOrders = orders.filter(
+        o =>
+          o.timestamp?.startsWith(dayKey) &&
+          o.status !== 'cancelled' &&
+          (o.status === 'completed' || o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room')
+      );
+      const sales = dayOrders.reduce((s, o) => s + (o.totalAmount || 0), 0);
+      const dayExpenses = expenses
+        .filter(e => e.date === dayKey)
+        .reduce((s, e) => s + (e.amount || 0), 0);
+      result.push({
+        label: dayLabel,
         sales,
-        expenses,
-        profit,
-        orders: Math.round(sales / 1400),
-        peak: i === 5 ? 'Saturday Rush 🔥' : i === 4 ? 'Friday Peak ⚡' : undefined,
-      };
-    });
-  }, [todayRevenue, expenseStats.todayExpenses]);
+        expenses: dayExpenses,
+        profit: sales - dayExpenses,
+        orders: dayOrders.length,
+        peak: sales > 0 && offset === 0 ? 'Live Today ⚡' : undefined,
+      });
+    }
+    return result;
+  }, [orders, expenses]);
 
-  // Hourly Peak Rush Data for Area Chart
+  // Hourly Peak Rush Data from Today's Real Orders
   const [hoveredHourIndex, setHoveredHourIndex] = useState<number | null>(null);
   const hourlyData = useMemo(() => {
-    return [
-      { hour: '11 AM', orders: 5, delivery: 1, revenue: 5200 },
-      { hour: '12 PM', orders: 12, delivery: 4, revenue: 14200 },
-      { hour: '1 PM', orders: 28, delivery: 10, revenue: 34800, peak: 'Lunch Rush 🔥' },
-      { hour: '2 PM', orders: 22, delivery: 8, revenue: 26400 },
-      { hour: '3 PM', orders: 14, delivery: 5, revenue: 15400 },
-      { hour: '4 PM', orders: 8, delivery: 2, revenue: 8800 },
-      { hour: '5 PM', orders: 11, delivery: 4, revenue: 12100 },
-      { hour: '6 PM', orders: 19, delivery: 7, revenue: 22800 },
-      { hour: '7 PM', orders: 31, delivery: 12, revenue: 39500 },
-      { hour: '8 PM', orders: 48, delivery: 18, revenue: 62400, peak: 'Dinner Peak ⚡' },
-      { hour: '9 PM', orders: 42, delivery: 16, revenue: 54600, peak: 'Evening Rush ⭐' },
-      { hour: '10 PM', orders: 26, delivery: 9, revenue: 32500 },
-      { hour: '11 PM', orders: 12, delivery: 4, revenue: 14400 },
-    ];
-  }, []);
+    const hours = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+    const buckets = hours.map(hr => {
+      const label = hr === 12 ? '12 PM' : hr > 12 ? `${hr - 12} PM` : `${hr} AM`;
+      const matching = todayOrders.filter(o => {
+        if (o.status === 'cancelled' || !o.timestamp) return false;
+        const h = new Date(o.timestamp).getHours();
+        return h === hr;
+      });
+      return {
+        hour: label,
+        orders: matching.length,
+        delivery: matching.filter(o => o.orderType === 'delivery').length,
+        revenue: matching.reduce((s, o) => s + (o.totalAmount || 0), 0),
+        peak: undefined as string | undefined,
+      };
+    });
+    const maxCount = Math.max(...buckets.map(b => b.orders), 0);
+    if (maxCount > 0) {
+      const peakIdx = buckets.findIndex(b => b.orders === maxCount);
+      if (peakIdx >= 0) buckets[peakIdx].peak = 'Peak Rush 🔥';
+    }
+    return buckets;
+  }, [todayOrders]);
 
-  // Top Selling Dishes Leaderboard
+  // Top Selling Dishes Leaderboard from Real Orders
   const topDishesData = useMemo(() => {
-    return [
-      { name: 'Special Chicken Karahi (Desi Ghee)', nameUrdu: 'اسپیشل چکن کڑاہی (دیسی گھی)', qty: 38, revenue: 49400, medal: '🥇' },
-      { name: 'Mutton Dum Biryani Special', nameUrdu: 'مٹن دم بریانی اسپیشل', qty: 32, revenue: 28800, medal: '🥈' },
-      { name: 'Crispy Zinger Burger & Fries', nameUrdu: 'کرسپی زنگر برگر مع فرائز', qty: 45, revenue: 24750, medal: '🥉' },
-      { name: 'Chicken Malai Boti Platter', nameUrdu: 'چکن ملائی بوٹی پلیٹر', qty: 22, revenue: 19800, medal: '⭐' },
-      { name: 'Garlic Roghani Naan', nameUrdu: 'گارلک روغنی نان', qty: 110, revenue: 11000, medal: '⭐' },
-    ];
-  }, []);
+    const map = new Map<string, { name: string; nameUrdu: string; qty: number; revenue: number }>();
+    const source = todayOrders.filter(o => o.status !== 'cancelled');
+    const pool = source.length > 0 ? source : orders.filter(o => o.status !== 'cancelled');
+    pool.forEach(o => {
+      o.items.forEach(item => {
+        const key = item.menuItem.id || item.menuItem.name;
+        const unit = item.selectedVariant ? item.selectedVariant.price : item.menuItem.price;
+        const mods = (item.selectedModifiers || []).reduce((ms, m) => ms + m.price, 0);
+        const rev = (unit + mods) * item.qty;
+        const prev = map.get(key) || {
+          name: item.menuItem.name,
+          nameUrdu: item.menuItem.nameUrdu || item.menuItem.name,
+          qty: 0,
+          revenue: 0,
+        };
+        prev.qty += item.qty;
+        prev.revenue += rev;
+        map.set(key, prev);
+      });
+    });
+    const medals = ['🥇', '🥈', '🥉', '⭐', '⭐'];
+    return Array.from(map.values())
+      .sort((a, b) => b.revenue - a.revenue || b.qty - a.qty)
+      .slice(0, 5)
+      .map((d, idx) => ({ ...d, medal: medals[idx] || '⭐' }));
+  }, [todayOrders, orders]);
 
-  // Dining Channels Share & Breakdown
+  // Dining Channels Share & Breakdown (100% live from real orders)
   const channelData = useMemo(() => {
-    const rawTotal = (ordersByType.dineIn || 18) + (ordersByType.takeaway || 12) + (ordersByType.delivery || 10) + (ordersByType.roomService || 5);
-    const baseRevenue = todayRevenue > 0 ? todayRevenue : 85000;
+    const activeToday = todayOrders.filter(o => o.status !== 'cancelled');
+    const rawTotal = ordersByType.dineIn + ordersByType.takeaway + ordersByType.delivery + ordersByType.roomService;
+    const denom = Math.max(1, rawTotal);
+    const revFor = (type: string) =>
+      activeToday.filter(o => o.orderType === type).reduce((s, o) => s + (o.totalAmount || 0), 0);
     return [
-      { key: 'dine_in', label: t('Dine In Tables', 'ڈائن اِن ٹیبلز', 'طاولات الصالة'), count: ordersByType.dineIn || 18, percent: Math.round(((ordersByType.dineIn || 18) / rawTotal) * 100), color: '#F59E0B', icon: '🍽️', revenue: Math.round(baseRevenue * 0.42) },
-      { key: 'takeaway', label: t('Takeaway Counter', 'ٹیک اوے کاؤنٹر', 'استلام سفري'), count: ordersByType.takeaway || 12, percent: Math.round(((ordersByType.takeaway || 12) / rawTotal) * 100), color: '#10B981', icon: '🥡', revenue: Math.round(baseRevenue * 0.28) },
-      { key: 'delivery', label: t('Online Delivery', 'آن لائن ہوم ڈلیوری', 'توصيل منزلي'), count: ordersByType.delivery || 10, percent: Math.round(((ordersByType.delivery || 10) / rawTotal) * 100), color: '#06B6D4', icon: '🛵', revenue: Math.round(baseRevenue * 0.20) },
-      { key: 'room_service', label: t('Room Service', 'ہوٹل روم سروس', 'خدمة الغرف'), count: ordersByType.roomService || 5, percent: Math.round(((ordersByType.roomService || 5) / rawTotal) * 100), color: '#A855F7', icon: '🛎️', revenue: Math.round(baseRevenue * 0.10) },
+      { key: 'dine_in', label: t('Dine In Tables', 'ڈائن اِن ٹیبلز', 'طاولات الصالة'), count: ordersByType.dineIn, percent: rawTotal ? Math.round((ordersByType.dineIn / denom) * 100) : 0, color: '#F59E0B', icon: '🍽️', revenue: revFor('dine_in') },
+      { key: 'takeaway', label: t('Takeaway Counter', 'ٹیک اوے کاؤنٹر', 'استلام سفري'), count: ordersByType.takeaway, percent: rawTotal ? Math.round((ordersByType.takeaway / denom) * 100) : 0, color: '#10B981', icon: '🥡', revenue: revFor('takeaway') },
+      { key: 'delivery', label: t('Online Delivery', 'آن لائن ہوم ڈلیوری', 'توصيل منزلي'), count: ordersByType.delivery, percent: rawTotal ? Math.round((ordersByType.delivery / denom) * 100) : 0, color: '#06B6D4', icon: '🛵', revenue: revFor('delivery') },
+      { key: 'room_service', label: t('Room Service', 'ہوٹل روم سروس', 'خدمة الغرف'), count: ordersByType.roomService, percent: rawTotal ? Math.round((ordersByType.roomService / denom) * 100) : 0, color: '#A855F7', icon: '🛎️', revenue: revFor('room_service') },
     ];
-  }, [ordersByType, todayRevenue, t]);
+  }, [ordersByType, todayOrders, t]);
 
   // Waiter Shift Sales Performance Leaderboard
   const waiterLeaderboard = useMemo(() => {
@@ -214,7 +279,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
       };
     });
 
-    todayOrders.forEach(o => {
+    todayOrders.filter(o => o.status !== 'cancelled').forEach(o => {
       const wId = o.waiterId;
       if (wId && waiterMap[wId]) {
         waiterMap[wId].ordersCount += 1;
@@ -280,7 +345,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
   const padB = 30;
   const plotW = chartW - padL - padR;
   const plotH = chartH - padT - padB;
-  const maxOrders = 55;
+  const maxOrders = Math.max(10, ...hourlyData.map(d => d.orders));
   const points = hourlyData.map((d, i) => {
     const x = padL + (i / (hourlyData.length - 1)) * plotW;
     const y = padT + plotH - (d.orders / maxOrders) * plotH;
@@ -297,7 +362,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
 
   const areaD = `${pathD} L ${points[points.length - 1].x},${padT + plotH} L ${points[0].x},${padT + plotH} Z`;
 
-  const maxTrendSales = Math.max(...weeklyTrendData.map(d => d.sales), 120000) * 1.15;
+  const maxTrendSales = Math.max(...weeklyTrendData.map(d => d.sales), 1000) * 1.15;
   const trendPoints = weeklyTrendData.map((d, i) => {
     const x = padL + (i / (weeklyTrendData.length - 1)) * plotW;
     const y = padT + plotH - (d.sales / maxTrendSales) * plotH;
@@ -490,7 +555,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               </span>
             </div>
             <div className="text-2xl font-black font-mono text-amber-400 group-hover:scale-[1.02] transition-transform relative z-10">
-              {formatMoney(rawStockValuation > 0 ? rawStockValuation : 124500, settings)}
+              {formatMoney(rawStockValuation, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
               <span className="truncate">{isUrdu ? 'چاول، گھی، آئل، مصالحہ جات' : 'Rice, oil, spices & packing'}</span>
@@ -500,7 +565,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
 
           {/* 4. Net Restaurant Profit */}
           <div
-            onClick={() => onNavigateTab && onNavigateTab('reports')}
+            onClick={() => onNavigateTab && onNavigateTab('expenses')}
             className="p-4 rounded-2xl bg-gradient-to-br from-cyan-500/10 via-transparent to-transparent border border-cyan-500/30 hover:border-cyan-500 transition-all shadow-xs hover:shadow-lg group block space-y-2 cursor-pointer relative overflow-hidden"
           >
             <div className="absolute -end-3 -bottom-3 w-16 h-16 bg-cyan-500/10 rounded-full blur-xl group-hover:scale-150 transition-transform" />
@@ -514,11 +579,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               </span>
             </div>
             <div className="text-2xl font-black font-mono text-cyan-400 group-hover:scale-[1.02] transition-transform relative z-10">
-              {formatMoney(netProfit !== 0 ? Math.abs(netProfit) : 52900, settings)}
+              {netProfit < 0 ? '-' : ''}{formatMoney(Math.abs(netProfit), settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
               <span className="truncate">{isUrdu ? 'خالص بچت بعد از کچن اخراجات' : 'After Food Cost & Overheads'}</span>
-              <span className="font-bold text-cyan-400 group-hover:underline whitespace-nowrap shrink-0">{isUrdu ? 'رپورٹ دیکھیں ←' : 'Reports →'}</span>
+              <span className="font-bold text-cyan-400 group-hover:underline whitespace-nowrap shrink-0">{isUrdu ? 'اخراجات دیکھیں ←' : 'Expenses →'}</span>
             </div>
           </div>
 
@@ -534,11 +599,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 <span>{isUrdu ? 'کچن اخراجات' : 'Daily Expenses'}</span>
               </span>
               <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-orange-500/15 text-orange-400 border border-orange-500/30">
-                {expenseStats.totalCount || 6} {isUrdu ? 'واؤچرز' : 'Vouchers'}
+                {expenseStats.totalCount} {isUrdu ? 'واؤچرز' : 'Vouchers'}
               </span>
             </div>
             <div className="text-2xl font-black font-mono text-orange-400 group-hover:scale-[1.02] transition-transform relative z-10">
-              {formatMoney(expenseStats.todayExpenses > 0 ? expenseStats.todayExpenses : 32500, settings)}
+              {formatMoney(expenseStats.todayExpenses, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
               <span className="truncate">{isUrdu ? 'گیس، کوئلہ، یوٹیلیٹیز و دیہاڑی' : 'Gas, fuel, staff & utilities'}</span>
@@ -667,14 +732,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               </defs>
 
               {/* Grid Horizontal Guidelines */}
-              {(chartTab === 'rush' ? [15, 30, 45] : [40000, 80000, 120000]).map((val) => {
+              {(chartTab === 'rush'
+                ? [Math.round(maxOrders * 0.33), Math.round(maxOrders * 0.66), maxOrders]
+                : [Math.round(maxTrendSales * 0.33), Math.round(maxTrendSales * 0.66), Math.round(maxTrendSales * 0.95)]
+              ).map((val, idx) => {
                 const maxVal = chartTab === 'rush' ? maxOrders : maxTrendSales;
                 const y = padT + plotH - (val / maxVal) * plotH;
                 return (
-                  <g key={val}>
+                  <g key={`${val}-${idx}`}>
                     <line x1={padL} y1={y} x2={chartW - padR} y2={y} stroke="rgba(120, 113, 108, 0.22)" strokeDasharray="4 4" />
                     <text x={padL - 8} y={y + 3} fill="#78716c" fontSize="10" fontFamily="monospace" textAnchor="end">
-                      {chartTab === 'rush' ? val : `${Math.round(val / 1000)}k`}
+                      {chartTab === 'rush' ? val : val >= 1000 ? `${Math.round(val / 1000)}k` : val}
                     </text>
                   </g>
                 );
@@ -963,9 +1031,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
           </div>
 
           <div className="space-y-3.5">
-            {topDishesData.map((dish, i) => {
-              const maxDishQty = 110;
-              const barPercent = Math.min(100, Math.round((dish.qty / maxDishQty) * 100));
+            {topDishesData.length === 0 ? (
+              <div className="p-6 text-center rounded-2xl bg-stone-900/60 border border-stone-800 text-xs text-stone-400">
+                {isUrdu
+                  ? 'ابھی تک کوئی ڈش فروخت نہیں ہوئی — پہلا آرڈر POS مینیو سے بک کریں۔'
+                  : 'No dishes sold yet — place orders in POS Menu to populate live top dishes.'}
+              </div>
+            ) : (
+              topDishesData.map((dish, i) => {
+                const maxDishQty = Math.max(1, ...topDishesData.map(d => d.qty));
+                const barPercent = Math.min(100, Math.round((dish.qty / maxDishQty) * 100));
               return (
                 <div key={dish.name} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
@@ -993,7 +1068,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                   </div>
                 </div>
               );
-            })}
+            }))}
           </div>
         </div>
 
