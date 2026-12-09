@@ -198,7 +198,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Navigation Tabs - Clean, High-Contrast Horizontal Strip */}
-        <nav className="flex-1 flex items-center gap-1 p-1 rounded-2xl bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-sm overflow-x-auto custom-scrollbar min-w-0">
+        <nav className="flex-1 flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-sm min-w-0">
           {tabs.map(tab => {
             const isActive = activeTab === tab.id;
             return (

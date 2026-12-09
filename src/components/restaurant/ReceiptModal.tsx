@@ -415,7 +415,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
         </div>
 
         {/* Action Buttons */}
-        <div className="flex gap-2 pt-2 no-print flex-wrap">
+        <div className="sticky -bottom-5 z-20 -mx-5 px-5 py-3.5 bg-stone-900/95 backdrop-blur-md border-t border-stone-800 rounded-b-3xl flex gap-2 no-print flex-wrap">
           <button
             onClick={handlePrint}
             className="flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-black font-bold text-xs shadow-md cursor-pointer transition-all active:scale-95"

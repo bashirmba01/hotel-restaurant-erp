@@ -971,21 +971,50 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
 
           <div className="flex flex-col sm:flex-row xl:flex-col items-center gap-4">
             {/* SVG Donut */}
-            <div className="relative w-40 h-40 shrink-0 flex items-center justify-center">
-              <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
-                <circle cx="50" cy="50" r="38" fill="none" stroke="#292524" strokeWidth="14" />
-                {/* 4 segments */}
-                <circle cx="50" cy="50" r="38" fill="none" stroke="#F59E0B" strokeWidth="14" strokeDasharray="100 139" strokeDashoffset="0" />
-                <circle cx="50" cy="50" r="38" fill="none" stroke="#10B981" strokeWidth="14" strokeDasharray="67 172" strokeDashoffset="-100" />
-                <circle cx="50" cy="50" r="38" fill="none" stroke="#06B6D4" strokeWidth="14" strokeDasharray="48 191" strokeDashoffset="-167" />
-                <circle cx="50" cy="50" r="38" fill="none" stroke="#A855F7" strokeWidth="14" strokeDasharray="24 215" strokeDashoffset="-215" />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center font-mono pointer-events-none">
-                <span className="text-[10px] text-stone-400 font-bold uppercase tracking-wider">{isUrdu ? 'کل آرڈرز' : 'Orders'}</span>
-                <span className="text-xl font-black text-white">{ordersByType.dineIn + ordersByType.takeaway + ordersByType.delivery + ordersByType.roomService || 45}</span>
-                <span className="text-[9px] text-amber-400 font-bold">100% Volume</span>
-              </div>
-            </div>
+            {(() => {
+              const C = 2 * Math.PI * 38;
+              const dineIn = Number(ordersByType.dineIn) || 0;
+              const takeaway = Number(ordersByType.takeaway) || 0;
+              const delivery = Number(ordersByType.delivery) || 0;
+              const roomService = Number(ordersByType.roomService) || 0;
+              const totalCh = dineIn + takeaway + delivery + roomService;
+              const segs = totalCh > 0 ? [
+                { count: dineIn, color: '#F59E0B' },
+                { count: takeaway, color: '#10B981' },
+                { count: delivery, color: '#06B6D4' },
+                { count: roomService, color: '#A855F7' },
+              ].reduce<{ offset: number; items: { len: number; offset: number; color: string }[] }>((acc, s) => {
+                const len = (s.count / totalCh) * C;
+                if (len > 0) acc.items.push({ len, offset: acc.offset, color: s.color });
+                acc.offset -= len;
+                return acc;
+              }, { offset: 0, items: [] }).items : [];
+              return (
+                <div className="relative w-40 h-40 shrink-0 flex items-center justify-center">
+                  <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
+                    <circle cx="50" cy="50" r="38" fill="none" stroke="#292524" strokeWidth="14" />
+                    {segs.map((seg, i) => (
+                      <circle
+                        key={i}
+                        cx="50"
+                        cy="50"
+                        r="38"
+                        fill="none"
+                        stroke={seg.color}
+                        strokeWidth="14"
+                        strokeDasharray={`${seg.len.toFixed(2)} ${C.toFixed(2)}`}
+                        strokeDashoffset={seg.offset.toFixed(2)}
+                      />
+                    ))}
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center font-mono pointer-events-none">
+                    <span className="text-[10px] text-stone-400 font-bold uppercase tracking-wider">{isUrdu ? 'کل آرڈرز' : 'Orders'}</span>
+                    <span className="text-xl font-black text-white">{totalCh}</span>
+                    <span className="text-[9px] text-amber-400 font-bold">{totalCh > 0 ? '100% Volume' : (isUrdu ? 'کوئی آرڈر نہیں' : 'No Orders Yet')}</span>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Channels Legend Grid */}
             <div className="flex-1 w-full space-y-2 text-xs">

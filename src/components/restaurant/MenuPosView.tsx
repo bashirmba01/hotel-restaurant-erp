@@ -1378,9 +1378,9 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       )}
 
       {/* Main Area: Ergonomic Flex POS Layout */}
-      <div className="flex flex-col lg:flex-row gap-4 items-start w-full">
-        {/* Left Column: Category Tabs & Food Items Grid */}
-        <div className="w-full lg:flex-1 min-w-0 space-y-3.5">
+      <div className="flex flex-col md:flex-row gap-4 items-start w-full">
+        {/* Left Column: Category Tabs & Food Items Grid (independently scrollable) */}
+        <div className="w-full md:flex-1 min-w-0 space-y-3.5 md:max-h-[calc(100vh-11.5rem)] md:overflow-y-auto md:pr-1.5 custom-scrollbar">
           {/* Category Tabs & Add Dish Button */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1.5 custom-scrollbar">
             <button
@@ -1622,7 +1622,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
         </div>
 
         {/* Right Column: Fixed Ergonomic Cart Drawer */}
-        <div className="w-full lg:w-[390px] xl:w-[430px] 2xl:w-[460px] shrink-0 p-4 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-amber-500/30 shadow-lg space-y-3 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto custom-scrollbar z-10">
+        <div className="w-full md:w-[330px] lg:w-[380px] xl:w-[430px] 2xl:w-[460px] shrink-0 p-4 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-amber-500/30 shadow-lg space-y-3 md:sticky md:top-20 md:max-h-[calc(100vh-6.5rem)] md:overflow-y-auto custom-scrollbar z-10">
           <div className="flex items-center justify-between pb-2.5 border-b border-stone-200 dark:border-stone-800">
             <div className="flex items-center gap-2">
               <div className="p-1.5 rounded-xl bg-amber-100 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400">
