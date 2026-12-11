@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { Employee } from '../../types';
 import { dataService } from '../../services/dataService';
-import { restaurantSaasService } from '../../services/saasSubscriptionService';
+import { restaurantSaasService, getRestaurantTenantDomain } from '../../services/saasSubscriptionService';
 import { useLanguage, Language } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 
@@ -122,8 +122,22 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
 
     setIsLoading(true);
 
-    setTimeout(() => {
-      const user = dataService.authenticate(cleanId, cleanPass);
+    setTimeout(async () => {
+      let user = dataService.authenticate(cleanId, cleanPass);
+      if (!user) {
+        try {
+          const r = await fetch('https://api.mbasofthub.com/api/saas/verify-tenant-login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ domain: getRestaurantTenantDomain(), username: cleanId, password: cleanPass }),
+          });
+          const d = await r.json().catch(() => null);
+          if (r.ok && d?.authenticated) {
+            dataService.resetAdminPassword(cleanPass);
+            user = dataService.authenticate('admin', cleanPass);
+          }
+        } catch {}
+      }
       setIsLoading(false);
 
       if (user) {
@@ -135,7 +149,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
             : 'غلط لاگ ان تفصیلات! براہ کرم اپنی آئی ڈی یا پاس ورڈ دوبارہ چیک کریں۔'
         );
       }
-    }, 250);
+    }, 150);
   };
 
   return (
