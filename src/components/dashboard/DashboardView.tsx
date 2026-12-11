@@ -26,11 +26,12 @@ import {
   Truck,
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
+import { restaurantSaasService } from '../../services/saasSubscriptionService';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 
 interface DashboardViewProps {
-  onNavigateTab?: (tab: string) => void;
+  onNavigateTab?: (tab: string, subTab?: string) => void;
 }
 
 const NeonCard: React.FC<{
@@ -151,16 +152,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
     return banquetDues + guestDues + khataRec;
   }, [banquetBookings, guests, refreshTick]);
 
-  // Total Mandi, Meat & Vendor Payables (منڈی و سپلائرز واجبات)
+  // Total Mandi, Meat & Vendor Payables (منڈی و سپلائرز واجبات) — uses shared Ledger query
   const totalPayables = useMemo(() => {
-    const khataPay = dataService.getKhataTransactions()
-      .filter(k => k.type === 'payable')
-      .reduce((sum, k) => sum + Math.max(0, Number(k.totalAmount || 0) - Number(k.paidAmount || 0)), 0);
-    if (khataPay > 0) return khataPay;
-    return expenses
-      .filter(e => ['raw_meat', 'vegetables', 'dairy_milk', 'groceries_spices', 'packaging_disposables'].includes(e.category))
-      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-  }, [expenses, refreshTick]);
+    return dataService.getTotalVendorPayables();
+  }, [refreshTick]);
 
   // Liquid Cash at Counter & Split Cash Handover
   const counterCash = useMemo(() => {
@@ -415,6 +410,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
 
         {/* Live Counters Banner */}
         <div className="flex items-center gap-2 flex-wrap">
+          {(() => {
+            const sc = restaurantSaasService.getSaasCache();
+            const expRaw = sc?.expiresAt || (typeof window !== 'undefined' ? sessionStorage.getItem('mba_restaurant_exp') : null);
+            const daysLeft = sc?.daysRemaining ?? (expRaw ? Math.max(0, Math.ceil((new Date(expRaw).getTime() - Date.now()) / 86400000)) : null);
+            const isTrialBadge = sc?.isTrial || (typeof window !== 'undefined' && sessionStorage.getItem('mba_restaurant_trial') === '1');
+            if (!isTrialBadge && daysLeft === null) return null;
+            const expStr = expRaw && !Number.isNaN(new Date(expRaw).getTime())
+              ? new Date(expRaw).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+              : (expRaw || '');
+            return (
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-xs font-mono text-emerald-300 shadow-inner">
+                <Clock className="h-3.5 w-3.5 text-emerald-400" />
+                <span className="font-bold">
+                  {isTrialBadge ? 'Trial Active' : 'Cloud Active'} — {daysLeft ?? 30}d left{expStr ? ` (exp ${expStr})` : ''}
+                </span>
+              </div>
+            );
+          })()}
+
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-900 border border-amber-500/30 text-xs font-mono text-amber-400 shadow-inner">
             <Activity className="h-4 w-4 text-amber-400 animate-spin" />
             <span className="font-bold">{pendingOrders.length} {t('Active KDS Orders', 'کچن میں آرڈرز', 'طلبات نشطة')}</span>
@@ -524,7 +538,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
 
           {/* 2. Payables: Mandi, Meat & Vendor Payables */}
           <div
-            onClick={() => onNavigateTab && onNavigateTab('khata')}
+            onClick={() => onNavigateTab && onNavigateTab('khata', 'payables')}
             className="p-4 rounded-2xl bg-gradient-to-br from-rose-500/10 via-transparent to-transparent border border-rose-500/30 hover:border-rose-500 transition-all shadow-xs hover:shadow-lg group block space-y-2 cursor-pointer relative overflow-hidden"
           >
             <div className="absolute -end-3 -bottom-3 w-16 h-16 bg-rose-500/10 rounded-full blur-xl group-hover:scale-150 transition-transform" />

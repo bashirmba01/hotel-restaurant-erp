@@ -395,3 +395,17 @@ export interface BanquetBooking {
   specialArrangements?: string;
   createdAt: string;
 }
+
+export interface BatchCookingLog {
+  id: string;
+  menuItemId: string;
+  dishName: string;
+  batchQty: number;
+  wasteQty: number;
+  standardCost: number;
+  actualCost: number;
+  variance: number;
+  ingredientsUsed: { rawMaterialId: string; name: string; plannedQty: number; actualQty: number; unit: string; unitCost: number }[];
+  notes?: string;
+  timestamp: string;
+}

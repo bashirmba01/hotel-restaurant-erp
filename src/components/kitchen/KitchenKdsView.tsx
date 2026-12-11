@@ -159,10 +159,11 @@ export const KitchenKdsView: React.FC = () => {
   }, [filteredOrders, selectedStation]);
 
   // Pipeline categorization
+  const todayPrefix = new Date().toISOString().split('T')[0];
   const newOrders = filteredOrders.filter(o => o.status === 'booked' || o.status === 'kot_printed');
   const preparingOrders = filteredOrders.filter(o => o.status === 'preparing');
   const readyOrders = filteredOrders.filter(o => o.status === 'ready');
-  const servedOrders = filteredOrders.filter(o => o.status === 'served');
+  const servedOrders = filteredOrders.filter(o => o.status === 'served' || (o.status === 'completed' && o.timestamp?.startsWith(todayPrefix)));
 
   const toggleItemChecked = (itemId: string) => {
     setCheckedItems(prev => ({ ...prev, [itemId]: !prev[itemId] }));
@@ -294,7 +295,7 @@ export const KitchenKdsView: React.FC = () => {
 
         {/* Dishes List with Click-to-Done Checklist */}
         <div className="space-y-1.5 max-h-48 overflow-y-auto pe-1 custom-scrollbar">
-          {order.items.map((item, idx) => {
+          {(selectedStation === 'all' ? order.items : order.items.filter(it => dataService.getDishStation(it.menuItem) === selectedStation)).map((item, idx) => {
             const itemKey = `${order.id}_${item.id || idx}`;
             const isDone = !!checkedItems[itemKey];
 

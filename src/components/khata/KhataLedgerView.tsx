@@ -5,7 +5,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { BookOpen, Plus, CheckCircle2, Bike, Building2, Sparkles, ArrowUpRight, ArrowDownLeft, X } from 'lucide-react';
 
-export const KhataLedgerView: React.FC = () => {
+export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payables' | 'riders' }> = ({ initialSubTab }) => {
   const { isEn, t } = useLanguage();
   const settings = dataService.getSettings();
 
@@ -14,7 +14,11 @@ export const KhataLedgerView: React.FC = () => {
   const [guests, setGuests] = useState<HotelGuest[]>(() => dataService.getGuests());
   const [orders, setOrders] = useState<RestaurantOrder[]>(() => dataService.getOrders());
   const [employees, setEmployees] = useState<Employee[]>(() => dataService.getEmployees());
-  const [subTab, setSubTab] = useState<'receivables' | 'payables' | 'riders'>('receivables');
+  const [subTab, setSubTab] = useState<'receivables' | 'payables' | 'riders'>(initialSubTab || 'receivables');
+
+  useEffect(() => {
+    if (initialSubTab) setSubTab(initialSubTab);
+  }, [initialSubTab]);
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [newEntry, setNewEntry] = useState<{
@@ -78,7 +82,7 @@ export const KhataLedgerView: React.FC = () => {
     guestDues.reduce((s, g) => s + g.due, 0) +
     customReceivables.reduce((s, r) => s + Math.max(0, r.totalAmount - r.paidAmount), 0);
 
-  const totalPayableAmt = customPayables.reduce((s, p) => s + Math.max(0, p.totalAmount - p.paidAmount), 0);
+  const totalPayableAmt = dataService.getTotalVendorPayables();
 
   const handleSaveNew = (e: React.FormEvent) => {
     e.preventDefault();

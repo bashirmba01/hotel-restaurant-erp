@@ -85,6 +85,7 @@ const AppContent: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<Employee | null>(() => dataService.getCurrentUser());
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => getInitialTabForRole(currentUser?.role));
   const [selectedTableId, setSelectedTableId] = useState<string | undefined>(undefined);
+  const [khataSubTab, setKhataSubTab] = useState<'receivables' | 'payables' | 'riders'>('receivables');
   const [settingsVersion, setSettingsVersion] = useState(0);
   const [saasLocked, setSaasLocked] = useState<boolean>(() => restaurantSaasService.isPortalLocked());
   const [saasCache, setSaasCache] = useState(() => restaurantSaasService.getSaasCache());
@@ -134,12 +135,15 @@ const AppContent: React.FC = () => {
     setCurrentUser(null);
   };
 
-  const handleTabChange = (tab: string) => {
+  const handleTabChange = (tab: string, subTab?: string) => {
     const target = tab as ActiveTab;
     if (currentUser && !isTabAllowedForRole(target, currentUser.role)) {
       return;
     }
     setActiveTab(target);
+    if (target === 'khata' && (subTab === 'receivables' || subTab === 'payables' || subTab === 'riders')) {
+      setKhataSubTab(subTab);
+    }
     if (tab !== 'pos') setSelectedTableId(undefined);
   };
 
@@ -239,7 +243,7 @@ const AppContent: React.FC = () => {
         )}
 
         {activeTab === 'khata' && isTabAllowedForRole('khata', currentUser.role) && (
-          <KhataLedgerView />
+          <KhataLedgerView initialSubTab={khataSubTab} />
         )}
 
         {activeTab === 'staff' && isTabAllowedForRole('staff', currentUser.role) && (

@@ -64,25 +64,26 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
       setRecoveryMsg({ ok: res.verified, text: res.message });
       return;
     }
-    const saas = restaurantSaasService.getSaasCache();
-    if (saas && saas.licenseKey && !saas.isTrial && !saas.isLocked) {
-      setRecoveryBusy(false);
-      setRecoveryMsg({ ok: false, text: isEn ? 'Please enter your Portal Cloud License Key (MBA-SAAS-RES-...).' : 'اپنا کلاؤڈ لائسنس کی (MBA-SAAS-RES-...) درج کریں۔' });
-      return;
-    }
     const normPhone = (s: string) => s.replace(/[\s\-+()]/g, '').replace(/^(92|0092|0)/, '').toLowerCase();
     const norm = normPhone(val);
     const trialPhone = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_restaurant_phone') || '') : '';
     const trialEmail = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_restaurant_email') || '') : '';
     const regPhones = [settings.phone, trialPhone].flatMap(p => (p || '').split('/')).map(normPhone).filter(p => p.length >= 6);
     const regEmails = [settings.email, trialEmail].map(e => (e || '').trim().toLowerCase()).filter(e => e.length >= 5);
-    const matched = (norm.length >= 6 && regPhones.includes(norm)) || regEmails.includes(val.toLowerCase());
-    setRecoveryBusy(false);
-    if (matched) {
+    const localMatched = (norm.length >= 6 && regPhones.includes(norm)) || regEmails.includes(val.toLowerCase());
+    if (localMatched) {
+      setRecoveryBusy(false);
       setRecoveryVerified(true);
       setRecoveryMsg({ ok: true, text: isEn ? 'Registered phone/email verified! Set a new Admin password below.' : 'فون/ای میل تصدیق ہو گئی۔ نیا پاس ورڈ سیٹ کریں۔' });
+      return;
+    }
+    const remoteRes = await restaurantSaasService.verifyRecoveryKey(val);
+    setRecoveryBusy(false);
+    if (remoteRes.verified) {
+      setRecoveryVerified(true);
+      setRecoveryMsg({ ok: true, text: remoteRes.message });
     } else {
-      setRecoveryMsg({ ok: false, text: isEn ? 'Invalid Cloud Key or Phone/Email. Contact MBA SoftHub support.' : 'غلط لائسنس کی یا فون/ای میل۔ سپورٹ سے رابطہ کریں۔' });
+      setRecoveryMsg({ ok: false, text: remoteRes.message || (isEn ? 'Invalid Cloud Key or Phone/Email. Contact MBA SoftHub support.' : 'غلط لائسنس کی یا فون/ای میل۔ سپورٹ سے رابطہ کریں۔') });
     }
   };
 

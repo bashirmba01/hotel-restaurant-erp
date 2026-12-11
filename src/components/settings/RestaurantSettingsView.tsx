@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { HotelRestaurantSettings, ReceiptCustomSettings } from '../../types';
 import { dataService } from '../../services/dataService';
+import { restaurantSaasService } from '../../services/saasSubscriptionService';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import {
@@ -47,10 +48,10 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
         showTableRoom: true,
         showOrderType: true,
         showWifiPin: true,
-        wifiSsid: 'DineFlow-Guest-5G',
-        wifiPassword: 'guest@dineflow',
+        wifiSsid: `${(s.businessName || 'Guest').replace(/[^a-zA-Z0-9]/g, '')}-WiFi`,
+        wifiPassword: '',
         customHeaderLine1: '*** BISMILLAH AR-RAHMAN AR-RAHEEM ***',
-        customHeaderLine2: 'WELCOME TO DINEFLOW GRAND PALACE',
+        customHeaderLine2: `WELCOME TO ${(s.businessName || 'OUR RESTAURANT').toUpperCase()}`,
         customFooterLine1: 'Thank you for dining with us! Come again soon.',
         customFooterLine2: 'کھانا پسند آنے کا شکریہ۔ برائے مہربانی اپنا فیڈ بیک ضرور دیں۔',
         showQrCode: true,
@@ -133,10 +134,10 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
     showTableRoom: true,
     showOrderType: true,
     showWifiPin: true,
-    wifiSsid: 'DineFlow-Guest-5G',
-    wifiPassword: 'guest@dineflow',
+    wifiSsid: `${(formData.businessName || 'Guest').replace(/[^a-zA-Z0-9]/g, '')}-WiFi`,
+    wifiPassword: '',
     customHeaderLine1: '*** BISMILLAH AR-RAHMAN AR-RAHEEM ***',
-    customHeaderLine2: 'WELCOME TO DINEFLOW GRAND PALACE',
+    customHeaderLine2: `WELCOME TO ${(formData.businessName || 'OUR RESTAURANT').toUpperCase()}`,
     customFooterLine1: 'Thank you for dining with us! Come again soon.',
     customFooterLine2: 'کھانا پسند آنے کا شکریہ۔',
     showQrCode: true,
@@ -351,6 +352,28 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
           </span>
         </div>
       </div>
+
+      {(() => {
+        const sc = restaurantSaasService.getSaasCache();
+        const expRaw = sc?.expiresAt || (typeof window !== 'undefined' ? sessionStorage.getItem('mba_restaurant_exp') : null);
+        const daysLeft = sc?.daysRemaining ?? (expRaw ? Math.max(0, Math.ceil((new Date(expRaw).getTime() - Date.now()) / 86400000)) : null);
+        const isTrialBadge = sc?.isTrial || (typeof window !== 'undefined' && sessionStorage.getItem('mba_restaurant_trial') === '1');
+        if (!sc && daysLeft === null) return null;
+        const expStr = expRaw && !Number.isNaN(new Date(expRaw).getTime())
+          ? new Date(expRaw).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+          : (expRaw || 'Active');
+        return (
+          <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-emerald-300 font-bold">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+              <span>
+                {isTrialBadge ? 'Trial Active' : 'License Active'} — {daysLeft ?? 30} days remaining (expires {expStr})
+              </span>
+            </div>
+            {sc?.domain && <span className="font-mono text-[11px] text-stone-400">Tenant: {sc.domain}</span>}
+          </div>
+        );
+      })()}
 
       {savedSuccess && (
         <div className="p-3 rounded-xl bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 text-xs font-bold flex items-center gap-2 shadow-lg animate-in fade-in">
@@ -794,7 +817,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
                 <div className="p-1.5 rounded bg-gray-100 border border-gray-300 text-center text-[9px] space-y-0.5">
                   <span className="font-bold block">📶 Free Guest Wi-Fi:</span>
                   <span className="block font-mono">SSID: {receipt.wifiSsid || 'Guest'}</span>
-                  <span className="block font-mono font-bold">Pass: {receipt.wifiPassword || 'dineflow123'}</span>
+                  {receipt.wifiPassword && <span className="block font-mono font-bold">Pass: {receipt.wifiPassword}</span>}
                 </div>
               )}
 
@@ -912,7 +935,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
               </div>
               <div className="min-w-0">
                 <h4 className="text-sm sm:text-base font-black text-white truncate drop-shadow-md">
-                  {formData.businessName || 'DineFlow & GrandStay'}
+                  {formData.businessName || 'Restaurant Name'}
                 </h4>
                 <p className="text-[11px] text-amber-300 font-urdu truncate drop-shadow-xs">
                   {formData.taglineUrdu || formData.businessNameUrdu || 'عمدہ ذائقہ اور شاندار میزبانی'}
@@ -1183,7 +1206,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
           {field('Official Contact Email', 'آفیشل ای میل پتہ',
             <input type="email" value={formData.email || ''}
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              placeholder="info@dineflow.com"
+              placeholder="contact@yourrestaurant.com"
               className={inputCls} />
           )}
           {field('NTN / STRN Registration', 'NTN / STRN رجسٹریشن نمبر',

@@ -18,7 +18,7 @@ import {
   X,
   Download,
 } from 'lucide-react';
-import { RawMaterial, RawMaterialCategory } from '../../types';
+import { RawMaterial, RawMaterialCategory, BatchCookingLog } from '../../types';
 import { dataService } from '../../services/dataService';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
@@ -27,9 +27,13 @@ export const RawMaterialInventoryView: React.FC = () => {
   const { language, isEn } = useLanguage();
   const settings = dataService.getSettings();
   const [materials, setMaterials] = useState<RawMaterial[]>(() => dataService.getRawMaterials());
+  const [batchLogs, setBatchLogs] = useState<BatchCookingLog[]>(() => dataService.getBatchLogs());
 
   useEffect(() => {
-    const syncMaterials = () => setMaterials(dataService.getRawMaterials());
+    const syncMaterials = () => {
+      setMaterials(dataService.getRawMaterials());
+      setBatchLogs(dataService.getBatchLogs());
+    };
     window.addEventListener('restaurant_db_ready', syncMaterials);
     window.addEventListener('restaurant_data_updated', syncMaterials);
     return () => {
@@ -39,7 +43,7 @@ export const RawMaterialInventoryView: React.FC = () => {
   }, []);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [activeTab, setActiveTab] = useState<'stock' | 'bom' | 'mandi' | 'depletion'>('stock');
+  const [activeTab, setActiveTab] = useState<'stock' | 'bom' | 'batch' | 'mandi' | 'depletion'>('stock');
 
   // Restock Modal
   const [restockModalOpen, setRestockModalOpen] = useState(false);
@@ -61,11 +65,21 @@ export const RawMaterialInventoryView: React.FC = () => {
   });
 
   const menuItems = dataService.getMenuItems();
+  const [batchDishId, setBatchDishId] = useState<string>(() => menuItems.find(m => (m.recipeBOM || []).length > 0)?.id || menuItems[0]?.id || '');
+  const [batchQty, setBatchQty] = useState<number>(10);
+  const [batchWaste, setBatchWaste] = useState<number>(0);
+  const [batchActualOverrides, setBatchActualOverrides] = useState<Record<string, number>>({});
+  const [batchNotes, setBatchNotes] = useState<string>('');
+  const [batchSavedBanner, setBatchSavedBanner] = useState<string | null>(null);
+  const [restockOnCredit, setRestockOnCredit] = useState<boolean>(false);
+
+  const selectedBatchDish = menuItems.find(m => m.id === batchDishId) || menuItems[0];
 
   const handleOpenRestock = (item: RawMaterial) => {
     setSelectedMaterial(item);
     setRestockQty(10);
     setRestockCost(item.costPerUnit);
+    setRestockOnCredit(false);
     setRestockModalOpen(true);
   };
 
@@ -73,8 +87,64 @@ export const RawMaterialInventoryView: React.FC = () => {
     e.preventDefault();
     if (!selectedMaterial || Number(restockQty) <= 0) return;
     dataService.restockRawMaterial(selectedMaterial.id, Number(restockQty), Number(restockCost));
+    if (restockOnCredit) {
+      dataService.saveKhataTransaction({
+        id: `kht_stk_${Date.now()}`,
+        type: 'payable',
+        partyName: selectedMaterial.supplier || 'Mandi Vendor',
+        phone: '',
+        description: `Restock ${restockQty} ${selectedMaterial.unit} ${selectedMaterial.name} @ ${restockCost}`,
+        totalAmount: Math.round(Number(restockQty) * Number(restockCost)),
+        paidAmount: 0,
+        date: new Date().toISOString().split('T')[0],
+        status: 'open',
+      });
+    }
     setMaterials(dataService.getRawMaterials());
     setRestockModalOpen(false);
+  };
+
+  const handlePostBatchCooking = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedBatchDish || Number(batchQty) <= 0) return;
+    const bomList = selectedBatchDish.recipeBOM || [];
+    const used = bomList.map(b => {
+      const rm = materials.find(m => m.id === b.rawMaterialId);
+      const planned = Number((b.qtyRequired * Number(batchQty)).toFixed(3));
+      const actual = batchActualOverrides[b.rawMaterialId] !== undefined
+        ? Number(batchActualOverrides[b.rawMaterialId])
+        : planned;
+      return {
+        rawMaterialId: b.rawMaterialId,
+        name: b.rawMaterialName,
+        plannedQty: planned,
+        actualQty: actual,
+        unit: b.unit,
+        unitCost: rm?.costPerUnit || 0,
+      };
+    });
+    const standardCost = used.reduce((s, u) => s + (u.plannedQty * u.unitCost), 0) || Math.round((selectedBatchDish.costPrice || selectedBatchDish.price * 0.45) * Number(batchQty));
+    const actualCost = used.reduce((s, u) => s + (u.actualQty * u.unitCost), 0) || standardCost;
+    const log: BatchCookingLog = {
+      id: `batch_${Date.now()}`,
+      menuItemId: selectedBatchDish.id,
+      dishName: selectedBatchDish.name,
+      batchQty: Number(batchQty),
+      wasteQty: Number(batchWaste) || 0,
+      standardCost: Math.round(standardCost),
+      actualCost: Math.round(actualCost),
+      variance: Math.round(actualCost - standardCost),
+      ingredientsUsed: used,
+      notes: batchNotes.trim() || undefined,
+      timestamp: new Date().toISOString(),
+    };
+    dataService.recordBatchCooking(log);
+    setMaterials(dataService.getRawMaterials());
+    setBatchLogs(dataService.getBatchLogs());
+    setBatchActualOverrides({});
+    setBatchNotes('');
+    setBatchSavedBanner(`Posted ${batchQty}x ${selectedBatchDish.name} — Actual Cost ${formatMoney(log.actualCost, settings)} (Variance: ${log.variance >= 0 ? '+' : ''}${formatMoney(log.variance, settings)})`);
+    setTimeout(() => setBatchSavedBanner(null), 5000);
   };
 
   const handleSaveNewMaterial = (e: React.FormEvent) => {
@@ -233,6 +303,18 @@ export const RawMaterialInventoryView: React.FC = () => {
         >
           <Layers className="h-3.5 w-3.5" />
           {isEn ? 'Menu Recipe BOM Formulas' : 'مینیو ڈش ریسیپی فارمولیشن'}
+        </button>
+
+        <button
+          onClick={() => setActiveTab('batch')}
+          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            activeTab === 'batch'
+              ? 'bg-amber-500 text-stone-950 shadow-sm'
+              : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
+          }`}
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          {isEn ? 'Batch Cooking & Production' : 'بیچ کوکنگ و پروڈکشن'}
         </button>
 
         <button
@@ -495,6 +577,137 @@ export const RawMaterialInventoryView: React.FC = () => {
         </div>
       )}
 
+      {activeTab === 'batch' && (
+        <div className="space-y-4">
+          {batchSavedBanner && (
+            <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+              <span>{batchSavedBanner}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <form onSubmit={handlePostBatchCooking} className="glass-card p-5 rounded-3xl border border-stone-800 bg-stone-900/70 space-y-4 text-xs">
+              <h3 className="font-black text-white text-sm flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-amber-400" />
+                {isEn ? 'Post Central Kitchen / Bulk Dish Batch' : 'بلک بیچ کوکنگ پروڈکشن درج کریں'}
+              </h3>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-stone-400 font-bold mb-1">{isEn ? 'Dish / Recipe' : 'ڈش / ریسیپی'}</label>
+                  <select
+                    value={selectedBatchDish?.id || ''}
+                    onChange={(e) => { setBatchDishId(e.target.value); setBatchActualOverrides({}); }}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 outline-none"
+                  >
+                    {menuItems.map(m => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} {(m.recipeBOM || []).length > 0 ? `(${m.recipeBOM!.length} BOM items)` : '(Est.)'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-stone-400 font-bold mb-1">{isEn ? 'Batch Qty' : 'بیچ مقدار'}</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={batchQty}
+                    onChange={(e) => setBatchQty(Math.max(1, Number(e.target.value)))}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 font-mono font-bold outline-none"
+                  />
+                </div>
+              </div>
+
+              {(selectedBatchDish?.recipeBOM || []).length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-bold text-stone-400">{isEn ? 'Ingredient Consumption (Standard vs Actual)' : 'اجزاء کی کھپت'}</div>
+                  <div className="space-y-1.5 max-h-52 overflow-y-auto">
+                    {(selectedBatchDish?.recipeBOM || []).map(b => {
+                      const rm = materials.find(m => m.id === b.rawMaterialId);
+                      const planned = Number((b.qtyRequired * Number(batchQty)).toFixed(3));
+                      const actual = batchActualOverrides[b.rawMaterialId] !== undefined ? batchActualOverrides[b.rawMaterialId] : planned;
+                      return (
+                        <div key={b.rawMaterialId} className="p-2.5 rounded-xl bg-stone-950 border border-stone-800 flex items-center justify-between gap-2">
+                          <div>
+                            <div className="font-bold text-stone-200">{b.rawMaterialName}</div>
+                            <div className="text-[10px] text-stone-500">Std: {planned} {b.unit} • Stock: {rm?.currentStock ?? 0} {b.unit}</div>
+                          </div>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min={0}
+                            value={actual}
+                            onChange={(e) => setBatchActualOverrides(prev => ({ ...prev, [b.rawMaterialId]: Number(e.target.value) }))}
+                            className="w-24 text-end bg-stone-900 border border-amber-500/40 rounded-lg px-2 py-1 text-amber-300 font-mono font-bold"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-stone-400 font-bold mb-1">{isEn ? 'Prep Waste Qty' : 'ضائع مقدار'}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.5"
+                    value={batchWaste}
+                    onChange={(e) => setBatchWaste(Math.max(0, Number(e.target.value)))}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 font-mono outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-stone-400 font-bold mb-1">{isEn ? 'Chef Note' : 'شیف نوٹ'}</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Dinner rush Daig #2"
+                    value={batchNotes}
+                    onChange={(e) => setBatchNotes(e.target.value)}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 outline-none"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-black text-xs cursor-pointer shadow-lg"
+              >
+                {isEn ? 'Post Batch Production & Deduct Raw Stock' : 'بیچ پروڈکشن درج کریں اور اسٹاک منہا کریں'}
+              </button>
+            </form>
+
+            <div className="glass-card p-5 rounded-3xl border border-stone-800 bg-stone-900/70 space-y-3 text-xs">
+              <h3 className="font-black text-white text-sm">{isEn ? 'Recent Batch Cost & Variance Log' : 'حالیہ بیچ کاسٹ و ویریئنس لاگ'}</h3>
+              {batchLogs.length === 0 ? (
+                <div className="py-12 text-center text-stone-500">{isEn ? 'No batch runs recorded yet.' : 'ابھی کوئی بیچ درج نہیں ہوا۔'}</div>
+              ) : (
+                <div className="space-y-2 max-h-80 overflow-y-auto">
+                  {batchLogs.map(log => (
+                    <div key={log.id} className="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-1">
+                      <div className="flex items-center justify-between font-bold text-white">
+                        <span>{log.batchQty}x {log.dishName}</span>
+                        <span className={log.variance > 0 ? 'text-rose-400 font-mono' : 'text-emerald-400 font-mono'}>
+                          Variance: {log.variance >= 0 ? '+' : ''}{formatMoney(log.variance, settings)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-stone-400 font-mono">
+                        <span>Std: {formatMoney(log.standardCost, settings)} • Actual: {formatMoney(log.actualCost, settings)}</span>
+                        <span>Waste: {log.wasteQty} • {new Date(log.timestamp).toLocaleTimeString()}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {activeTab === 'depletion' && (
         <div className="glass-card p-6 rounded-3xl border border-stone-800 bg-stone-900/70 space-y-4">
           <div className="flex items-center gap-3">
@@ -590,6 +803,16 @@ export const RawMaterialInventoryView: React.FC = () => {
                   className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 font-mono font-bold focus:ring-2 focus:ring-amber-500 outline-none"
                 />
               </div>
+
+              <label className="flex items-center gap-2 text-xs text-stone-300 cursor-pointer select-none pt-1">
+                <input
+                  type="checkbox"
+                  checked={restockOnCredit}
+                  onChange={(e) => setRestockOnCredit(e.target.checked)}
+                  className="rounded border-stone-600 bg-stone-950 text-amber-500 focus:ring-amber-500"
+                />
+                <span>{isEn ? 'Record as Open Vendor Payable (Mandi Khata)' : 'وینڈر کھاتہ واجبات میں شامل کریں'}</span>
+              </label>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-stone-800">
                 <button
@@ -748,6 +971,16 @@ export const RawMaterialInventoryView: React.FC = () => {
                   className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 outline-none"
                 />
               </div>
+
+              <label className="flex items-center gap-2 text-xs text-stone-300 cursor-pointer select-none pt-1">
+                <input
+                  type="checkbox"
+                  checked={restockOnCredit}
+                  onChange={(e) => setRestockOnCredit(e.target.checked)}
+                  className="rounded border-stone-600 bg-stone-950 text-amber-500 focus:ring-amber-500"
+                />
+                <span>{isEn ? 'Record as Open Vendor Payable (Mandi Khata)' : 'وینڈر کھاتہ واجبات میں شامل کریں'}</span>
+              </label>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-stone-800">
                 <button

@@ -22,6 +22,7 @@ import {
   VoidAuditRecord,
   CartItem,
   KhataTransaction,
+  BatchCookingLog,
 } from '../types';
 import { 
   INITIAL_MENU_ITEMS, 
@@ -58,7 +59,7 @@ const IDB_KEYS = new Set([
   'menu_items', 'floors', 'tables', 'orders', 'kots', 'kot_tickets',
   'hotel_rooms', 'hotel_guests', 'room_folios', 'employees',
   'categories', 'expenses', 'raw_materials', 'banquet_bookings',
-  'customers', 'held_orders', 'void_audits', 'khata_ledger',
+  'customers', 'held_orders', 'void_audits', 'khata_ledger', 'batch_logs',
   'settings',
 ]);
 
@@ -104,15 +105,15 @@ class HotelRestaurantDataService {
     const cleanSettings: HotelRestaurantSettings = {
       ...INITIAL_SETTINGS,
       businessName: trialTitle,
-      businessNameUrdu: demoShop || INITIAL_SETTINGS.businessNameUrdu,
+      businessNameUrdu: demoShop || '',
       phone: demoPhone || (primary ? INITIAL_SETTINGS.phone : ''),
       email: demoEmail || (primary ? INITIAL_SETTINGS.email : ''),
-      address: demoCity ? `${demoCity}` : (primary ? INITIAL_SETTINGS.address : 'Main Road'),
-      addressUrdu: demoCity ? `${demoCity}` : (primary ? INITIAL_SETTINGS.addressUrdu : ''),
+      address: demoCity || (primary ? INITIAL_SETTINGS.address : ''),
+      addressUrdu: demoCity || (primary ? INITIAL_SETTINGS.addressUrdu : ''),
       ntnNumber: primary ? INITIAL_SETTINGS.ntnNumber : '',
       receiptCustom: {
         ...INITIAL_SETTINGS.receiptCustom!,
-        wifiSsid: primary ? INITIAL_SETTINGS.receiptCustom?.wifiSsid : `${trialTitle.replace(/\s+/g, '')}-Guest`,
+        wifiSsid: primary ? INITIAL_SETTINGS.receiptCustom?.wifiSsid : `${trialTitle.replace(/[^a-zA-Z0-9]/g, '') || 'Guest'}-WiFi`,
         wifiPassword: primary ? INITIAL_SETTINGS.receiptCustom?.wifiPassword : '',
         customHeaderLine2: `WELCOME TO ${trialTitle.toUpperCase()}`,
       },
@@ -137,6 +138,7 @@ class HotelRestaurantDataService {
       held_orders: [],
       void_audits: [],
       khata_ledger: [],
+      batch_logs: [],
       settings: primary ? INITIAL_SETTINGS : cleanSettings,
     };
 
@@ -243,18 +245,31 @@ class HotelRestaurantDataService {
       const demoEmail = sessionStorage.getItem('mba_restaurant_email')?.trim();
       const demoCity = sessionStorage.getItem('mba_restaurant_city')?.trim();
       if (!isPrimaryDemoTenant() || demoShop) {
-        const nextName = demoShop || (res.businessName === INITIAL_SETTINGS.businessName ? activeTenant.split('.')[0].toUpperCase() : res.businessName);
-        const nextHdr = res.receiptCustom?.customHeaderLine2 === INITIAL_SETTINGS.receiptCustom?.customHeaderLine2
-          ? `WELCOME TO ${nextName.toUpperCase()}`
-          : res.receiptCustom?.customHeaderLine2;
+        const nextName = demoShop || ((!res.businessName || /dineflow/i.test(res.businessName)) ? activeTenant.split('.')[0].toUpperCase() + ' Hospitality' : res.businessName);
+        const isSampleHdr = !res.receiptCustom?.customHeaderLine2 || /dineflow/i.test(res.receiptCustom.customHeaderLine2);
+        const nextHdr = isSampleHdr ? `WELCOME TO ${nextName.toUpperCase()}` : res.receiptCustom?.customHeaderLine2;
+        const isSampleAddr = !res.address || /islamabad|f-7\/2|blue area|main road/i.test(res.address);
+        const isSampleUrduAddr = !res.addressUrdu || /اسلام آباد|ایف سیون/i.test(res.addressUrdu);
+        const isSampleUrduName = !res.businessNameUrdu || /ڈائن فلو|dineflow/i.test(res.businessNameUrdu);
+        const isSamplePhone = !res.phone || res.phone === INITIAL_SETTINGS.phone || /051-111/i.test(res.phone);
+        const isSampleEmail = !res.email || res.email === INITIAL_SETTINGS.email || /dineflow/i.test(res.email);
+        const isSampleWifi = !res.receiptCustom?.wifiSsid || /dineflow/i.test(res.receiptCustom.wifiSsid);
+        const isSampleWifiPwd = !res.receiptCustom?.wifiPassword || /dineflow/i.test(res.receiptCustom.wifiPassword);
         return {
           ...res,
-          businessName: (!res.businessName || res.businessName === INITIAL_SETTINGS.businessName) ? nextName : res.businessName,
-          phone: (!res.phone || res.phone === INITIAL_SETTINGS.phone) ? (demoPhone || '') : res.phone,
-          email: (!res.email || res.email === INITIAL_SETTINGS.email) ? (demoEmail || '') : res.email,
-          address: (!res.address || res.address === INITIAL_SETTINGS.address) ? (demoCity || res.address) : res.address,
-          ntnNumber: !isPrimaryDemoTenant() && res.ntnNumber === INITIAL_SETTINGS.ntnNumber ? '' : res.ntnNumber,
-          receiptCustom: res.receiptCustom ? { ...res.receiptCustom, customHeaderLine2: nextHdr } : res.receiptCustom,
+          businessName: (!res.businessName || /dineflow/i.test(res.businessName)) ? nextName : res.businessName,
+          businessNameUrdu: isSampleUrduName ? nextName : res.businessNameUrdu,
+          phone: isSamplePhone ? (demoPhone || '') : res.phone,
+          email: isSampleEmail ? (demoEmail || '') : res.email,
+          address: isSampleAddr ? (demoCity || '') : res.address,
+          addressUrdu: isSampleUrduAddr ? (demoCity || '') : res.addressUrdu,
+          ntnNumber: res.ntnNumber === INITIAL_SETTINGS.ntnNumber ? '' : (res.ntnNumber || ''),
+          receiptCustom: res.receiptCustom ? {
+            ...res.receiptCustom,
+            customHeaderLine2: nextHdr,
+            wifiSsid: isSampleWifi ? `${nextName.replace(/[^a-zA-Z0-9]/g, '') || 'Guest'}-WiFi` : res.receiptCustom.wifiSsid,
+            wifiPassword: isSampleWifiPwd ? '' : res.receiptCustom.wifiPassword,
+          } : res.receiptCustom,
         };
       }
     } catch {}
@@ -309,20 +324,21 @@ class HotelRestaurantDataService {
 
   // Classify Kitchen Display Station automatically from station field or category/name
   getDishStation(item: Pick<MenuItem, 'station' | 'category' | 'name'>): KitchenStation {
+    if (!item) return 'kitchen';
     const rawStation = String(item.station || '').trim().toLowerCase();
     if (rawStation) {
-      if (rawStation === 'bbq' || /bbq|grill|tandoor/i.test(rawStation)) return 'bbq';
-      if (rawStation === 'fastfood' || /fast\s*food|burger|fryer/i.test(rawStation)) return 'fastfood';
-      if (rawStation === 'bar' || /drink|beverage|cold\s*bar/i.test(rawStation)) return 'bar';
-      if (rawStation === 'bakery' || /dessert|sweet|bakery/i.test(rawStation)) return 'bakery';
+      if (rawStation === 'bbq' || /bbq|grill|tandoor|seekh|tikka|kabab|chargha/i.test(rawStation)) return 'bbq';
+      if (rawStation === 'fastfood' || /fast\s*food|burger|fryer|pizza/i.test(rawStation)) return 'fastfood';
+      if (rawStation === 'bar' || /drink|beverage|cold\s*bar|shake|juice/i.test(rawStation)) return 'bar';
+      if (rawStation === 'bakery' || /dessert|sweet|bakery|cake/i.test(rawStation)) return 'bakery';
       if (rawStation === 'kitchen' || /hot\s*kitchen|karahi|main/i.test(rawStation)) return 'kitchen';
     }
-    const catLow = (item.category || '').toLowerCase();
-    const nameLow = (item.name || '').toLowerCase();
-    if (catLow === 'bbq' || /tikka|kabab|kebab|grill|boti|malai|chargha|bbq|seekh/i.test(nameLow)) return 'bbq';
-    if (catLow === 'fastfood' || /burger|pizza|fries|zinger|broast|club sandwich|wrap|roll/i.test(nameLow)) return 'fastfood';
-    if (catLow === 'beverages' || /shake|juice|chai|tea|coffee|drink|mojito|soda|lassi/i.test(nameLow)) return 'bar';
-    if (catLow === 'desserts' || /ice cream|kheer|cake|halwa|gulab|falooda|brownie/i.test(nameLow)) return 'bakery';
+    const catLow = String(item.category || '').toLowerCase();
+    const nameLow = String(item.name || '').toLowerCase();
+    if (catLow === 'bbq' || /bbq|grill|tandoor|tikka|kabab/i.test(catLow) || /tikka|kabab|kebab|grill|boti|malai|chargha|bbq|seekh/i.test(nameLow)) return 'bbq';
+    if (catLow === 'fastfood' || /fast/i.test(catLow) || /burger|pizza|fries|zinger|broast|club sandwich|wrap|roll/i.test(nameLow)) return 'fastfood';
+    if (catLow === 'beverages' || /drink|bev/i.test(catLow) || /shake|juice|chai|tea|coffee|drink|mojito|soda|lassi/i.test(nameLow)) return 'bar';
+    if (catLow === 'desserts' || /dessert|sweet/i.test(catLow) || /ice cream|kheer|cake|halwa|gulab|falooda|brownie/i.test(nameLow)) return 'bakery';
     return 'kitchen';
   }
 
@@ -466,6 +482,9 @@ class HotelRestaurantDataService {
     const cleanSecret = (secret || '').trim();
     if (!cleanId) return null;
 
+    const trialCustomUser = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_restaurant_admin_user') || localStorage.getItem(`${PREFIX}admin_custom_user`) || '').trim().toLowerCase() : '';
+    const trialCustomPass = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_restaurant_admin_pass') || '').trim() : '';
+
     const all = this.getEmployees().filter(e => e.isActive);
     const match = all.find(e => {
       const idMatches = 
@@ -473,7 +492,7 @@ class HotelRestaurantDataService {
         e.id.toLowerCase() === cleanId ||
         (e.email && e.email.toLowerCase() === cleanId) ||
         e.name.toLowerCase() === cleanId ||
-        (cleanId === 'admin' && (e.role === 'admin' || e.employeeId === 'EMP-001')) ||
+        ((cleanId === 'admin' || (trialCustomUser && cleanId === trialCustomUser)) && (e.role === 'admin' || e.employeeId === 'EMP-001')) ||
         (cleanId === 'tariq' && (e.employeeId === 'EMP-101' || e.name.toLowerCase().includes('tariq'))) ||
         (cleanId === 'kamran' && (e.employeeId === 'EMP-102' || e.name.toLowerCase().includes('kamran'))) ||
         (cleanId === 'asad' && (e.employeeId === 'EMP-103' || e.name.toLowerCase().includes('asad'))) ||
@@ -486,6 +505,10 @@ class HotelRestaurantDataService {
       const customAdminOverride = e.role === 'admin' ? localStorage.getItem(`${PREFIX}admin_custom_pwd`) : null;
       if (customAdminOverride) {
         return cleanSecret === customAdminOverride || (!!e.loginPin && e.loginPin === cleanSecret);
+      }
+
+      if (e.role === 'admin' && trialCustomPass && cleanSecret === trialCustomPass) {
+        return true;
       }
 
       const pinOk = !!e.loginPin && e.loginPin === cleanSecret;
@@ -1499,6 +1522,32 @@ class HotelRestaurantDataService {
   // --- Khata / Ledger Accounts (Receivables & Mandi Vendors Payables) ---
   getKhataTransactions(): KhataTransaction[] {
     return this.getStorage<KhataTransaction[]>('khata_ledger', []);
+  }
+
+  getTotalVendorPayables(): number {
+    return this.getKhataTransactions()
+      .filter(k => k.type === 'payable')
+      .reduce((sum, k) => sum + Math.max(0, Number(k.totalAmount || 0) - Number(k.paidAmount || 0)), 0);
+  }
+
+  getBatchLogs(): BatchCookingLog[] {
+    return this.getStorage<BatchCookingLog[]>('batch_logs', []);
+  }
+
+  recordBatchCooking(log: BatchCookingLog): BatchCookingLog {
+    const mats = this.getRawMaterials();
+    const updatedMats = mats.map(m => {
+      const used = log.ingredientsUsed.find(u => u.rawMaterialId === m.id);
+      if (!used || used.actualQty <= 0) return m;
+      return { ...m, currentStock: Math.max(0, Number((m.currentStock - used.actualQty).toFixed(3))) };
+    });
+    this.setStorage('raw_materials', updatedMats);
+    const logs = this.getBatchLogs();
+    this.setStorage('batch_logs', [log, ...logs]);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('restaurant_data_updated'));
+    }
+    return log;
   }
 
   saveKhataTransaction(entry: KhataTransaction): void {
