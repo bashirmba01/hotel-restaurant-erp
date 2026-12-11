@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { HotelRestaurantSettings, ReceiptCustomSettings } from '../../types';
 import { dataService } from '../../services/dataService';
-import { restaurantSaasService } from '../../services/saasSubscriptionService';
+import { restaurantSaasService, getRestaurantTenantDomain } from '../../services/saasSubscriptionService';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import {
@@ -25,7 +25,8 @@ import {
   RefreshCw,
   Download,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  KeyRound
 } from 'lucide-react';
 
 interface RestaurantSettingsViewProps {
@@ -70,6 +71,35 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
   const [cloudStatus, setCloudStatus] = useState(() => dataService.getCloudStatus());
   const [syncingCloud, setSyncingCloud] = useState(false);
   const [syncMsg, setSyncMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const [newAdminPwd, setNewAdminPwd] = useState('');
+  const [confirmAdminPwd, setConfirmAdminPwd] = useState('');
+  const [pwdUpdateMsg, setPwdUpdateMsg] = useState<{ text: string; ok: boolean } | null>(null);
+
+  const handleChangeAdminPassword = () => {
+    const pwd = newAdminPwd.trim();
+    if (pwd.length < 4) {
+      setPwdUpdateMsg({ ok: false, text: isEn ? 'Password must be at least 4 characters.' : 'پاس ورڈ کم از کم 4 حروف کا ہونا چاہیے۔' });
+      return;
+    }
+    if (pwd !== confirmAdminPwd.trim()) {
+      setPwdUpdateMsg({ ok: false, text: isEn ? 'Passwords do not match.' : 'دونوں پاس ورڈ آپس میں نہیں ملتے۔' });
+      return;
+    }
+    const res = dataService.resetAdminPassword(pwd);
+    if (!res.success) {
+      setPwdUpdateMsg({ ok: false, text: res.message || 'Could not update password.' });
+      return;
+    }
+    fetch('https://api.mbasofthub.com/api/saas/update-tenant-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ domain: getRestaurantTenantDomain(), username: 'admin', newPassword: pwd }),
+    }).catch(() => {});
+    setNewAdminPwd('');
+    setConfirmAdminPwd('');
+    setPwdUpdateMsg({ ok: true, text: isEn ? 'Admin password updated! Use your new password on next sign-in.' : 'ایڈمن پاس ورڈ تبدیل ہو گیا! اگلی بار نئے پاس ورڈ سے لاگ ان کریں۔' });
+    setTimeout(() => setPwdUpdateMsg(null), 5000);
+  };
 
   useEffect(() => {
     const handleSynced = (e: any) => {
@@ -1239,6 +1269,64 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
           </button>
         </div>
       </form>
+
+      {/* 6. Admin Login Password & Account Security */}
+      <div className="p-5 rounded-2xl glass-card border border-amber-500/30 space-y-3 shadow-xl">
+        <div className="pb-2.5 border-b border-stone-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-4 w-4 text-amber-400" />
+            <div>
+              <h3 className="font-bold text-sm text-white">
+                {t('Admin Login Password & Account Security', 'ایڈمن لاگ ان پاس ورڈ اور سیکیورٹی')}
+              </h3>
+              <p className="text-[11px] text-stone-400">
+                {t('Change your trial/default Admin password anytime (Username: admin).', 'آپ کسی بھی وقت اپنا ٹرائل یا ڈیفالٹ ایڈمن پاس ورڈ تبدیل کر سکتے ہیں۔')}
+              </p>
+            </div>
+          </div>
+          <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 font-mono text-[10px]">User: admin</span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <div>
+            <label className="block text-[11px] font-bold text-stone-300 mb-1">
+              {t('New Admin Password', 'نیا ایڈمن پاس ورڈ')}
+            </label>
+            <input
+              type="password"
+              value={newAdminPwd}
+              onChange={(e) => setNewAdminPwd(e.target.value)}
+              placeholder="Min 4 characters"
+              className={`${inputCls} font-mono`}
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-stone-300 mb-1">
+              {t('Confirm Password', 'پاس ورڈ کی تصدیق')}
+            </label>
+            <input
+              type="password"
+              value={confirmAdminPwd}
+              onChange={(e) => setConfirmAdminPwd(e.target.value)}
+              placeholder="Repeat password"
+              className={`${inputCls} font-mono`}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={handleChangeAdminPassword}
+            className="py-2 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-black text-xs cursor-pointer transition-colors"
+          >
+            {t('Update Admin Password', 'پاس ورڈ تبدیل کریں')}
+          </button>
+        </div>
+
+        {pwdUpdateMsg && (
+          <div className={`p-2.5 rounded-xl text-xs font-bold ${pwdUpdateMsg.ok ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'}`}>
+            {pwdUpdateMsg.text}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

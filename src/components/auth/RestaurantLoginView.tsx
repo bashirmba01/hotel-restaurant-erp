@@ -353,7 +353,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                         {customShop || settings.businessName || 'Hospitality Cloud Trial'}
                       </div>
                       <div className="text-[10px] font-mono text-amber-200/90 mt-0.5">
-                        Default Admin Login: <strong className="text-white">admin</strong> / <strong className="text-white">admin123</strong> (Change in Settings)
+                        Default Admin: <strong className="text-white">admin</strong> / <strong className="text-white">admin123</strong> (or signup password · Change in Settings)
                       </div>
                     </div>
                     <span className={`px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 font-black text-[10px] shrink-0 ${fontCls}`}>
