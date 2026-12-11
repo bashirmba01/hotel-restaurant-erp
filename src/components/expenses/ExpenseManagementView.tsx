@@ -258,7 +258,7 @@ export const ExpenseManagementView: React.FC = () => {
             {formatMoney(stats.netProfitToday, settings)}
           </span>
           <span className="text-[10px] text-stone-400 mt-1 block">
-            {t('Revenue minus Daily Expenses', 'آمدنی منہا روزانہ اخراجات')}
+            {t(`Sales minus Food Cost (${formatMoney(stats.todayFoodCost || 0, settings)}) & Expenses`, `آمدنی منہا فوڈ کاسٹ (${formatMoney(stats.todayFoodCost || 0, settings)}) و اخراجات`)}
           </span>
         </div>
       </div>

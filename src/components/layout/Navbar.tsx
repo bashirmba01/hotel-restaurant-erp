@@ -16,6 +16,7 @@ import {
   ChefHat,
   Users,
   Wallet,
+  BookOpen,
   Bot,
   Boxes,
   Sparkles,
@@ -104,6 +105,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: 'tables', label: t('Tables', 'ٹیبلز', 'الطاولات'), icon: <LayoutGrid className="h-4 w-4" />, badge: `${occupiedTableCount}/${totalTableCount}`, roles: ['admin', 'manager', 'captain', 'waiter', 'cashier'] },
     { id: 'inventory', label: t('Raw Stock & BOM', 'را میٹریل و ریسیپی', 'المخزون والوصفات'), icon: <Boxes className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
     { id: 'banquet', label: t('Banquets & Events', 'بینکوئٹ ہال بکنگ', 'الحفلات والفعاليات'), icon: <Sparkles className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
+    { id: 'khata', label: t('Khata & Vendors', 'کھاتہ و سپلائرز', 'الحسابات والموردين'), icon: <BookOpen className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
     { id: 'staff', label: t('Staff & Waiters', 'اسٹاف و ویٹرز', 'الموظفون'), icon: <Users className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
     { id: 'expenses', label: t('Expenses', 'اخراجات', 'المصروفات'), icon: <Wallet className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
     ...(settings.activeMode === 'hotel_and_restaurant'
@@ -138,7 +140,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2 min-w-0">
                 <h1 className="text-sm sm:text-base lg:text-lg font-black tracking-tight text-white font-serif truncate max-w-[170px] sm:max-w-[260px] xl:max-w-[195px]">
-                  {isEn ? (settings.businessName || 'DineFlow ERP') : (settings.businessNameUrdu || 'ریسٹورنٹ ای آر پی')}
+                  {isEn ? (settings.businessName || 'Hospitality Cloud ERP') : (settings.businessNameUrdu || settings.businessName || 'ریسٹورنٹ ای آر پی')}
                 </h1>
                 <span className="hidden 2xl:inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 whitespace-nowrap shrink-0">
                   <Monitor className="h-2.5 w-2.5" /> Desktop

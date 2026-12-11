@@ -28,10 +28,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
     showTableRoom: true,
     showOrderType: true,
     showWifiPin: true,
-    wifiSsid: 'DineFlow-Guest-5G',
-    wifiPassword: 'guest@dineflow',
+    wifiSsid: settings.businessName ? `${settings.businessName.replace(/\s+/g, '')}-Guest` : 'Guest-WiFi',
+    wifiPassword: '',
     customHeaderLine1: '*** BISMILLAH AR-RAHMAN AR-RAHEEM ***',
-    customHeaderLine2: 'WELCOME TO DINEFLOW GRAND PALACE',
+    customHeaderLine2: `WELCOME TO ${(settings.businessName || 'OUR RESTAURANT').toUpperCase()}`,
     customFooterLine1: 'Thank you for dining with us! Come again soon.',
     customFooterLine2: 'کھانا پسند آنے کا شکریہ۔ دوبارہ تشریف لائیں۔',
     showQrCode: true,
@@ -358,7 +358,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
                 <Wifi className="h-3 w-3" />
                 <span>Complimentary Guest Wi-Fi</span>
               </div>
-              <span className="block font-mono">Network: {custom.wifiSsid || 'DineFlow-Guest'}</span>
+              <span className="block font-mono">Network: {custom.wifiSsid || 'Guest-WiFi'}</span>
               <span className="block font-mono font-bold">Password: {custom.wifiPassword || 'welcome123'}</span>
             </div>
           )}

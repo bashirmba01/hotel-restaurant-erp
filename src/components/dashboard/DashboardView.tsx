@@ -134,7 +134,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
     return rawMaterials.reduce((sum, r) => sum + (Number(r.currentStock || 0) * Number(r.costPerUnit || 0)), 0);
   }, [rawMaterials]);
 
-  // Total Customer / Banquet / Checked-in Guest Folio Receivables (پیسے لینے ہیں)
+  // Total Customer / Banquet / Checked-in Guest Folio / Khata Receivables (پیسے لینے ہیں)
   const totalReceivables = useMemo(() => {
     const banquetDues = banquetBookings
       .filter(b => b.status === 'confirmed' || b.status === 'tentative')
@@ -145,15 +145,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
         const folioTotal = dataService.getGuestFolio(g.id).reduce((fs, f) => fs + (f.amount || 0), 0);
         return sum + Math.max(0, folioTotal - Number(g.advanceDeposit || 0));
       }, 0);
-    return banquetDues + guestDues;
+    const khataRec = dataService.getKhataTransactions()
+      .filter(k => k.type === 'receivable')
+      .reduce((sum, k) => sum + Math.max(0, Number(k.totalAmount || 0) - Number(k.paidAmount || 0)), 0);
+    return banquetDues + guestDues + khataRec;
   }, [banquetBookings, guests, refreshTick]);
 
-  // Total Mandi, Meat & Vendor Spend (منڈی و سپلائرز اخراجات)
+  // Total Mandi, Meat & Vendor Payables (منڈی و سپلائرز واجبات)
   const totalPayables = useMemo(() => {
+    const khataPay = dataService.getKhataTransactions()
+      .filter(k => k.type === 'payable')
+      .reduce((sum, k) => sum + Math.max(0, Number(k.totalAmount || 0) - Number(k.paidAmount || 0)), 0);
+    if (khataPay > 0) return khataPay;
     return expenses
       .filter(e => ['raw_meat', 'vegetables', 'dairy_milk', 'groceries_spices', 'packaging_disposables'].includes(e.category))
       .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-  }, [expenses]);
+  }, [expenses, refreshTick]);
 
   // Liquid Cash at Counter & Split Cash Handover
   const counterCash = useMemo(() => {
@@ -493,7 +500,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
           {/* 1. Receivables: Banquet / Corporate / Regular Customers */}
           <div
-            onClick={() => onNavigateTab && onNavigateTab('banquet')}
+            onClick={() => onNavigateTab && onNavigateTab('khata')}
             className="p-4 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-transparent to-transparent border border-emerald-500/30 hover:border-emerald-500 transition-all shadow-xs hover:shadow-lg group block space-y-2 cursor-pointer relative overflow-hidden"
           >
             <div className="absolute -end-3 -bottom-3 w-16 h-16 bg-emerald-500/10 rounded-full blur-xl group-hover:scale-150 transition-transform" />
@@ -517,7 +524,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
 
           {/* 2. Payables: Mandi, Meat & Vendor Payables */}
           <div
-            onClick={() => onNavigateTab && onNavigateTab('inventory')}
+            onClick={() => onNavigateTab && onNavigateTab('khata')}
             className="p-4 rounded-2xl bg-gradient-to-br from-rose-500/10 via-transparent to-transparent border border-rose-500/30 hover:border-rose-500 transition-all shadow-xs hover:shadow-lg group block space-y-2 cursor-pointer relative overflow-hidden"
           >
             <div className="absolute -end-3 -bottom-3 w-16 h-16 bg-rose-500/10 rounded-full blur-xl group-hover:scale-150 transition-transform" />
@@ -582,7 +589,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               {netProfit < 0 ? '-' : ''}{formatMoney(Math.abs(netProfit), settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
-              <span className="truncate">{isUrdu ? 'خالص بچت بعد از کچن اخراجات' : 'After Food Cost & Overheads'}</span>
+              <span className="truncate">{isUrdu ? `فوڈ کاسٹ ${formatMoney(expenseStats.todayFoodCost || 0, settings)} منہا` : `After ${formatMoney(expenseStats.todayFoodCost || 0, settings)} Food Cost & Exp`}</span>
               <span className="font-bold text-cyan-400 group-hover:underline whitespace-nowrap shrink-0">{isUrdu ? 'اخراجات دیکھیں ←' : 'Expenses →'}</span>
             </div>
           </div>

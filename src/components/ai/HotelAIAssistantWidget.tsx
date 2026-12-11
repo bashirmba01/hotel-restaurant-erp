@@ -124,8 +124,8 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
 
     const today = new Date().toISOString().split('T')[0];
     const todayOrders = orders.filter(o => o.timestamp?.startsWith(today));
-    const completedOrders = todayOrders.filter(o => o.status === 'completed');
-    const todayRevenue = completedOrders.reduce((s, o) => s + (o.totalAmount || 0), 0);
+    const completedOrders = todayOrders.filter(o => o.status !== 'cancelled' && (o.status === 'completed' || o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room'));
+    const todayRevenue = expenseStats.todaySales;
     const pendingOrders = orders.filter(o => ['counter_review', 'booked', 'kot_printed', 'preparing', 'ready'].includes(o.status));
 
     const occupiedTables = tables.filter(t => t.status === 'occupied');
@@ -1187,7 +1187,7 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <h3 className="text-sm font-black tracking-tight text-white truncate">
-                      {isUrdu ? 'ہوٹل و ریسٹورنٹ AI کوپائلٹ' : 'DineFlow AI Business Copilot'}
+                      {isUrdu ? 'ہوٹل و ریسٹورنٹ AI کوپائلٹ' : 'Hospitality AI Business Copilot'}
                     </h3>
                     <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0">
                       Cloud AI · {aiMood}

@@ -178,8 +178,8 @@ export const WaiterMobileView: React.FC = () => {
       return;
     }
 
-    const expectedPass = matched.loginPassword || matched.loginPin || '1234';
-    if (cleanPass !== expectedPass && cleanPass !== matched.loginPin && cleanPass !== '1234') {
+    const expectedPass = matched.loginPassword || matched.loginPin;
+    if (!expectedPass || (cleanPass !== expectedPass && cleanPass !== matched.loginPin)) {
       setLoginError(t('Incorrect password / PIN code', 'غلط پاس ورڈ یا پن کوڈ درج کیا گیا ہے', 'كلمة المرور غير صحيحة'));
       return;
     }
@@ -207,9 +207,9 @@ export const WaiterMobileView: React.FC = () => {
     if (e) e.preventDefault();
     if (!selectedLoginWaiter) return;
 
-    const expectedPin = selectedLoginWaiter.loginPin || selectedLoginWaiter.loginPassword || '1234';
-    if (pinInput && pinInput !== expectedPin && pinInput !== '1234') {
-      setPinError(isEn ? 'Incorrect 4-digit PIN' : 'غلط پن کوڈ درج کیا گیا ہے');
+    const expectedPin = selectedLoginWaiter.loginPin || selectedLoginWaiter.loginPassword;
+    if (!pinInput.trim() || !expectedPin || pinInput.trim() !== expectedPin) {
+      setPinError(isEn ? 'Please enter valid 4-digit PIN' : 'درست پن کوڈ درج کریں');
       return;
     }
 
@@ -576,7 +576,7 @@ export const WaiterMobileView: React.FC = () => {
             {/* Quick Helper Credentials Tags */}
             <div className="pt-2 border-t border-stone-800/80">
               <p className="text-[10px] text-stone-400 mb-1.5 font-bold">
-                {t('Registered Waiter Accounts (Click to autofill):', 'رجسٹرڈ ویٹرز کے لاگ ان (خودکار بھرنے کے لیے کلک کریں):', 'الحسابات المسجلة:')}
+                {t('Registered Waiter Accounts (Click to select ID):', 'رجسٹرڈ ویٹرز کے لاگ ان (آئی ڈی منتخب کرنے کے لیے کلک کریں):', 'الحسابات المسجلة:')}
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {waiters.map(w => (
@@ -585,12 +585,12 @@ export const WaiterMobileView: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setAppIdInput(w.employeeId);
-                      setPasswordInput(w.loginPassword || w.loginPin || '1001');
+                      setPasswordInput('');
                       setLoginError('');
                     }}
                     className="text-[10px] px-2 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-amber-300 font-mono border border-stone-700 cursor-pointer"
                   >
-                    {w.name}: <strong>{w.employeeId}</strong> / {w.loginPassword || w.loginPin || '1001'}
+                    {w.name}: <strong>{w.employeeId}</strong> / ••••
                   </button>
                 ))}
               </div>
@@ -648,12 +648,12 @@ export const WaiterMobileView: React.FC = () => {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleQuickLogin(waiter);
+                        handleSelectWaiterForLogin(waiter);
                       }}
                       className="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-[10px] font-black shrink-0 transition-transform active:scale-95 shadow-sm"
-                      title={t('1-Tap Quick Login', 'فوری لاگ ان')}
+                      title={t('Enter PIN to Login', 'پن درج کر کے لاگ ان کریں')}
                     >
-                      {t('Login', 'لاگ ان', 'دخول')}
+                      {t('PIN Login', 'لاگ ان', 'دخول')}
                     </button>
                   </div>
                 );
@@ -683,8 +683,7 @@ export const WaiterMobileView: React.FC = () => {
             <form onSubmit={handleLoginWithPin} className="space-y-3">
               <div>
                 <label className="text-xs text-stone-400 block mb-1">
-                  {t('Enter 4-Digit Waiter PIN (Default:', '4 ہندسوں کا پن کوڈ درج کریں (پہلے سے موجود:', 'الرمز الافتراضي:')}{' '}
-                  <span className="font-mono text-amber-400 font-bold">{selectedLoginWaiter.loginPin || selectedLoginWaiter.loginPassword || '1002'}</span>)
+                  {t('Enter 4-Digit Waiter PIN', 'اپنا 4 ہندسوں کا ویٹر پن کوڈ درج کریں', 'أدخل رمز النادل')}
                 </label>
                 <div className="relative">
                   <Lock className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
@@ -709,14 +708,7 @@ export const WaiterMobileView: React.FC = () => {
                   type="submit"
                   className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer"
                 >
-                  {t('Start Shift / Login', 'ڈیوٹی شروع کریں', 'بدء الوردية')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin(selectedLoginWaiter)}
-                  className="px-4 py-3 rounded-2xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-bold cursor-pointer"
-                >
-                  {t('Bypass PIN', 'براہ راست', 'تخطي')}
+                  {t('Start Shift / Verify PIN', 'ڈیوٹی شروع کریں', 'بدء الوردية')}
                 </button>
               </div>
             </form>

@@ -255,10 +255,10 @@ export const StaffManagementView: React.FC = () => {
               <th className="pb-2.5 text-start">{t('Role', 'عہدہ')}</th>
               <th className="pb-2.5 text-start">{t('Phone / Contact', 'رابطہ فون')}</th>
               <th className="pb-2.5 text-center">{t('Base Salary', 'بنیادی تنخواہ')}</th>
-              <th className="pb-2.5 text-center">{t('Commission %', 'کمیشن شرح')}</th>
+              <th className="pb-2.5 text-center">{t('Comm. / Fee Rate', 'کمیشن شرح')}</th>
               <th className="pb-2.5 text-center">{t('Orders Booked', 'کل آرڈرز')}</th>
               <th className="pb-2.5 text-center">{t('Sales Generated', 'سیل حجم')}</th>
-              <th className="pb-2.5 text-center">{t(`Commission (${settings.currencySymbol || settings.defaultCurrency || 'Rs.'})`, 'کمیشن رقم')}</th>
+              <th className="pb-2.5 text-center">{t(`Commission (% of Subtotal) / Fee`, 'کمیشن رقم')}</th>
               <th className="pb-2.5 text-center">{t('Net Payout', 'کل ادائیگی')}</th>
               <th className="pb-2.5 text-end">{t('Actions', 'اقدامات')}</th>
             </tr>
@@ -280,8 +280,8 @@ export const StaffManagementView: React.FC = () => {
                           {emp.employeeId}
                         </span>
                         {emp.loginPin && (
-                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:bg-cyan-950/80 dark:text-cyan-300 font-bold border border-cyan-500/40 whitespace-nowrap">
-                            PIN: {emp.loginPin}
+                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:bg-cyan-950/80 dark:text-cyan-300 font-bold border border-cyan-500/40 whitespace-nowrap" title="Masked for security">
+                            PIN: ••••
                           </span>
                         )}
                       </div>

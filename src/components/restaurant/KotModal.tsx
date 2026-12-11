@@ -89,7 +89,9 @@ export const KotModal: React.FC<KotModalProps> = ({ kot, onClose }) => {
               <div key={idx} className="flex justify-between items-start text-xs pt-0.5">
                 <div className="flex-1 pe-2">
                   <span className="font-bold block">{item.name}</span>
-                  {item.nameUrdu && <span className="text-[10px] block">{item.nameUrdu}</span>}
+                  {item.nameUrdu && item.nameUrdu.trim().toLowerCase() !== item.name.trim().toLowerCase() && (
+                    <span className="text-[10px] block">{item.nameUrdu}</span>
+                  )}
                   {item.variant && <span className="text-[10px] text-gray-600 block">[{item.variant}]</span>}
                   {item.notes && <span className="text-[10px] font-bold text-red-600 block">★ {item.notes}</span>}
                 </div>

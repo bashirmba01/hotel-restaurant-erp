@@ -70,10 +70,13 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
       setRecoveryMsg({ ok: false, text: isEn ? 'Please enter your Portal Cloud License Key (MBA-SAAS-RES-...).' : 'اپنا کلاؤڈ لائسنس کی (MBA-SAAS-RES-...) درج کریں۔' });
       return;
     }
-    const norm = val.replace(/[\s-]/g, '').toLowerCase();
-    const regPhone = (settings.phone || '').replace(/[\s-]/g, '').toLowerCase();
-    const regEmail = (settings.email || '').trim().toLowerCase();
-    const matched = (regPhone.length >= 6 && norm === regPhone) || (regEmail.length >= 5 && val.toLowerCase() === regEmail);
+    const normPhone = (s: string) => s.replace(/[\s\-+()]/g, '').replace(/^(92|0092|0)/, '').toLowerCase();
+    const norm = normPhone(val);
+    const trialPhone = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_restaurant_phone') || '') : '';
+    const trialEmail = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_restaurant_email') || '') : '';
+    const regPhones = [settings.phone, trialPhone].flatMap(p => (p || '').split('/')).map(normPhone).filter(p => p.length >= 6);
+    const regEmails = [settings.email, trialEmail].map(e => (e || '').trim().toLowerCase()).filter(e => e.length >= 5);
+    const matched = (norm.length >= 6 && regPhones.includes(norm)) || regEmails.includes(val.toLowerCase());
     setRecoveryBusy(false);
     if (matched) {
       setRecoveryVerified(true);
@@ -332,7 +335,10 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                         ⚡ {t('1-Month Restaurant Trial Workspace', '1 ماہ کا ریسٹورنٹ ٹرائل ورک اسپیس', 'مساحة تجربة المطعم لمدة شهر')}
                       </div>
                       <div className="font-bold text-white truncate">
-                        {customShop || settings.businessName || 'DineFlow & GrandStay'}
+                        {customShop || settings.businessName || 'Hospitality Cloud Trial'}
+                      </div>
+                      <div className="text-[10px] font-mono text-amber-200/90 mt-0.5">
+                        Default Admin Login: <strong className="text-white">admin</strong> / <strong className="text-white">admin123</strong> (Change in Settings)
                       </div>
                     </div>
                     <span className={`px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 font-black text-[10px] shrink-0 ${fontCls}`}>

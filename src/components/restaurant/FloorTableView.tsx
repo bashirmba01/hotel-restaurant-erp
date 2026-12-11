@@ -145,7 +145,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
     }
   };
 
-  const handleSettleTable = (table: RestaurantTable, method: 'cash' | 'card' = 'cash') => {
+  const handleSettleTable = (table: RestaurantTable, method: 'cash' | 'card' | 'online' = 'cash') => {
     const order = getActiveOrderForTable(table);
     if (order) {
       dataService.settleOrder(order.id, method);
@@ -622,11 +622,26 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                       <button
                         onClick={() => {
                           const order = getActiveOrderForTable(table);
-                          if (order) {
-                            setSettleTableConfirm({ table, order });
-                          } else {
-                            handleSettleTable(table, 'cash');
-                          }
+                          const settleOrderTarget: RestaurantOrder = order || {
+                            id: `tbl_${table.id}`,
+                            orderNumber: `TBL-${table.tableNumber}`,
+                            orderType: 'dine_in',
+                            tableId: table.id,
+                            tableNumber: table.tableNumber,
+                            waiterName: table.waiterName || 'Staff',
+                            items: [],
+                            subtotal: 0,
+                            discount: 0,
+                            taxAmount: 0,
+                            serviceCharges: 0,
+                            deliveryFee: 0,
+                            totalAmount: 0,
+                            paymentStatus: 'pending',
+                            status: 'served',
+                            kotNumber: 0,
+                            timestamp: new Date().toISOString(),
+                          };
+                          setSettleTableConfirm({ table, order: settleOrderTarget });
                         }}
                         className="col-span-2 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 font-bold border border-emerald-500/40 cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
                         title={t('Settle Table Payment & Free Table', 'بل وصول کریں اور ٹیبل خالی کریں')}
@@ -1182,23 +1197,32 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
               {t('Select payment method to mark order as paid and make table vacant immediately:', 'ادائیگی کا طریقہ منتخب کر کے ٹیبل کو فوری خالی کریں:')}
             </p>
 
-            <div className="grid grid-cols-2 gap-3 pt-1">
+            <div className="grid grid-cols-3 gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => handleSettleTable(settleTableConfirm.table, 'cash')}
-                className="py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                className="py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <DollarSign className="h-4 w-4" />
-                <span>{t('Cash Payment (نقد)', 'نقد وصولی')}</span>
+                <span>{t('Cash', 'نقد')}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleSettleTable(settleTableConfirm.table, 'card')}
-                className="py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                className="py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <Receipt className="h-4 w-4" />
-                <span>{t('Card POS (کارڈ)', 'کارڈ وصولی')}</span>
+                <span>{t('Card POS', 'کارڈ')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSettleTable(settleTableConfirm.table, 'online')}
+                className="py-3 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                <span>{t('Online / Jazz', 'آن لائن')}</span>
               </button>
             </div>
           </div>

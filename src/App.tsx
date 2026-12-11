@@ -14,6 +14,7 @@ import { ExpenseManagementView } from './components/expenses/ExpenseManagementVi
 import { RestaurantSettingsView } from './components/settings/RestaurantSettingsView';
 import { RawMaterialInventoryView } from './components/inventory/RawMaterialInventoryView';
 import { BanquetBookingView } from './components/banquet/BanquetBookingView';
+import { KhataLedgerView } from './components/khata/KhataLedgerView';
 import { HotelAIAssistantWidget } from './components/ai/HotelAIAssistantWidget';
 import { RestaurantLoginView } from './components/auth/RestaurantLoginView';
 import { SaasSubscriptionLockScreen } from './components/auth/SaasSubscriptionLockScreen';
@@ -29,6 +30,7 @@ export type ActiveTab =
   | 'tables' 
   | 'inventory' 
   | 'banquet' 
+  | 'khata'
   | 'staff' 
   | 'expenses' 
   | 'hotel' 
@@ -236,6 +238,10 @@ const AppContent: React.FC = () => {
           <BanquetBookingView />
         )}
 
+        {activeTab === 'khata' && isTabAllowedForRole('khata', currentUser.role) && (
+          <KhataLedgerView />
+        )}
+
         {activeTab === 'staff' && isTabAllowedForRole('staff', currentUser.role) && (
           <StaffManagementView />
         )}
@@ -267,7 +273,7 @@ const AppContent: React.FC = () => {
       {/* Footer - Full Width Desktop */}
       <footer className="no-print py-3 border-t border-stone-900 text-center text-xs text-stone-600 flex flex-col sm:flex-row items-center justify-between px-4 sm:px-6 2xl:px-10 w-full max-w-[1920px] 2xl:max-w-none mx-auto">
         <div className="flex items-center gap-2">
-          <span>DineFlow &amp; GrandStay ERP Suite v1.0 • All Systems Operational</span>
+          <span>{dataService.getSettings().businessName || 'Hospitality ERP Suite'} • All Systems Operational</span>
           <span className="text-stone-700">•</span>
           <span className="text-amber-500/80 font-bold capitalize">
             {currentUser.name} ({currentUser.role})

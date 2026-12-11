@@ -162,7 +162,7 @@ export const KitchenKdsView: React.FC = () => {
   const newOrders = filteredOrders.filter(o => o.status === 'booked' || o.status === 'kot_printed');
   const preparingOrders = filteredOrders.filter(o => o.status === 'preparing');
   const readyOrders = filteredOrders.filter(o => o.status === 'ready');
-  const servedOrders = filteredOrders.filter(o => o.status === 'served').slice(0, 10);
+  const servedOrders = filteredOrders.filter(o => o.status === 'served');
 
   const toggleItemChecked = (itemId: string) => {
     setCheckedItems(prev => ({ ...prev, [itemId]: !prev[itemId] }));

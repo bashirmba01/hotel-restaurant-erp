@@ -58,6 +58,18 @@ export const HotelRoomsView: React.FC = () => {
   // Folio Viewer Modal State
   const [folioModalOpen, setFolioModalOpen] = useState(false);
   const [activeGuestForFolio, setActiveGuestForFolio] = useState<HotelGuest | null>(null);
+  const [checkoutPayMethod, setCheckoutPayMethod] = useState<'cash' | 'card' | 'online'>('cash');
+  const [confirmCheckoutStep, setConfirmCheckoutStep] = useState(false);
+
+  // Add New Room Modal State
+  const [addRoomOpen, setAddRoomOpen] = useState(false);
+  const [roomForm, setRoomForm] = useState<{ roomNumber: string; floorNumber: number; type: RoomType; basePricePerNight: number; capacity: number }>({
+    roomNumber: '',
+    floorNumber: 1,
+    type: 'standard',
+    basePricePerNight: 5500,
+    capacity: 2,
+  });
 
   const filteredRooms = rooms.filter(r => selectedStatus === 'all' || r.status === selectedStatus);
 
@@ -116,18 +128,50 @@ export const HotelRoomsView: React.FC = () => {
     const guest = guests.find(g => g.roomNumber === room.roomNumber && g.status === 'checked_in');
     if (guest) {
       setActiveGuestForFolio(guest);
+      setCheckoutPayMethod('cash');
+      setConfirmCheckoutStep(false);
       setFolioModalOpen(true);
     }
   };
 
-  const handleCheckOut = (guestId: string) => {
+  const handleCheckOut = (guestId: string, balanceDue: number) => {
+    const guest = guests.find(g => g.id === guestId);
+    if (guest && balanceDue > 0) {
+      dataService.addFolioItem({
+        guestId: guest.id,
+        roomNumber: guest.roomNumber,
+        description: `Final Settlement (${checkoutPayMethod.toUpperCase()})`,
+        amount: 0,
+        date: new Date().toISOString().split('T')[0],
+        category: 'other',
+      });
+    }
     const success = dataService.checkOutGuest(guestId);
     if (success) {
       setRooms(dataService.getHotelRooms());
       setGuests(dataService.getGuests());
       setFolioModalOpen(false);
       setActiveGuestForFolio(null);
+      setConfirmCheckoutStep(false);
     }
+  };
+
+  const handleAddRoomSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!roomForm.roomNumber.trim()) return;
+    dataService.saveHotelRoom({
+      id: `rm_${Date.now()}`,
+      roomNumber: roomForm.roomNumber.trim(),
+      floorNumber: Number(roomForm.floorNumber) || 1,
+      type: roomForm.type,
+      basePricePerNight: Number(roomForm.basePricePerNight) || 4500,
+      capacity: Number(roomForm.capacity) || 2,
+      status: 'available',
+      amenities: ['Air Conditioning', 'LED TV', 'Wi-Fi', 'Attached Bath'],
+    });
+    setRooms(dataService.getHotelRooms());
+    setAddRoomOpen(false);
+    setRoomForm({ roomNumber: '', floorNumber: 1, type: 'standard', basePricePerNight: 5500, capacity: 2 });
   };
 
   const handleToggleRoomStatus = (roomId: string, status: RoomStatus) => {
@@ -160,7 +204,7 @@ export const HotelRoomsView: React.FC = () => {
           ))}
         </div>
 
-        <div className="flex items-center gap-4 text-xs font-bold">
+        <div className="flex items-center gap-3 text-xs font-bold flex-wrap">
           <span className="text-emerald-400">
             {t('Available', 'دستیاب')}: {rooms.filter(r => r.status === 'available').length}
           </span>
@@ -170,6 +214,14 @@ export const HotelRoomsView: React.FC = () => {
           <span className="text-amber-400">
             {t('Cleaning', 'صفائی')}: {rooms.filter(r => r.status === 'cleaning').length}
           </span>
+          <button
+            type="button"
+            onClick={() => setAddRoomOpen(true)}
+            className="px-3.5 py-2 rounded-2xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-black flex items-center gap-1.5 cursor-pointer shadow-md"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>{t('Add Room', 'نیا کمرہ شامل کریں')}</span>
+          </button>
         </div>
       </div>
 
@@ -504,18 +556,108 @@ export const HotelRoomsView: React.FC = () => {
                     <span className="font-mono text-amber-400">{formatMoney(balanceDue, settings)}</span>
                   </div>
 
-                  <div className="pt-3">
-                    <button
-                      onClick={() => handleCheckOut(activeGuestForFolio.id)}
-                      className="w-full py-3 rounded-xl bg-gradient-to-r from-rose-600 to-orange-600 hover:from-rose-500 hover:to-orange-500 text-white font-bold text-xs shadow-lg transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
-                    >
-                      <LogOut className="h-4 w-4" />
-                      {t('Settle & Check-Out', 'بل وصول کر کے چیک آؤٹ کریں')}
-                    </button>
+                  <div className="pt-3 space-y-2.5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-stone-400 mb-1">
+                        {t('Settlement Payment Method:', 'ادائیگی کا طریقہ منتخب کریں:')}
+                      </label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {(['cash', 'card', 'online'] as const).map(m => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => setCheckoutPayMethod(m)}
+                            className={`py-2 rounded-xl font-bold capitalize border cursor-pointer ${
+                              checkoutPayMethod === m
+                                ? 'bg-emerald-600 text-white border-emerald-400'
+                                : 'bg-stone-900 text-stone-400 border-stone-700'
+                            }`}
+                          >
+                            {m === 'cash' ? 'Cash' : m === 'card' ? 'Card POS' : 'Online'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {!confirmCheckoutStep ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmCheckoutStep(true)}
+                        className="w-full py-3 rounded-xl bg-gradient-to-r from-rose-600 to-orange-600 hover:from-rose-500 hover:to-orange-500 text-white font-bold text-xs shadow-lg transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                      >
+                        <LogOut className="h-4 w-4" />
+                        {t('Settle & Check-Out', 'بل وصول کر کے چیک آؤٹ کریں')}
+                      </button>
+                    ) : (
+                      <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/50 space-y-2">
+                        <p className="text-[11px] text-rose-200 font-bold">
+                          Confirm collecting {formatMoney(balanceDue, settings)} via {checkoutPayMethod.toUpperCase()} & checking out Room #{activeGuestForFolio.roomNumber}?
+                        </p>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmCheckoutStep(false)}
+                            className="flex-1 py-2 rounded-lg bg-stone-800 text-stone-300 font-bold cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCheckOut(activeGuestForFolio.id, balanceDue)}
+                            className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black cursor-pointer"
+                          >
+                            Confirm Check-Out
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
             })()}
+          </div>
+        </div>
+      )}
+
+      {/* Add Room Modal */}
+      {addRoomOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-stone-900 border border-amber-500/30 rounded-3xl p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between pb-2 border-b border-stone-800">
+              <h3 className="font-black text-white text-sm">{t('Add New Hotel Room', 'نیا ہوٹل کمرہ شامل کریں')}</h3>
+              <button type="button" onClick={() => setAddRoomOpen(false)} className="text-stone-400 hover:text-white"><X className="h-4 w-4" /></button>
+            </div>
+            <form onSubmit={handleAddRoomSubmit} className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-stone-300 mb-1">Room Number *</label>
+                  <input type="text" required value={roomForm.roomNumber} onChange={e => setRoomForm({ ...roomForm, roomNumber: e.target.value })} placeholder="e.g. 401" className="w-full p-2.5 rounded-xl bg-stone-950 border border-stone-700 text-white font-mono" />
+                </div>
+                <div>
+                  <label className="block font-bold text-stone-300 mb-1">Floor</label>
+                  <input type="number" min={1} value={roomForm.floorNumber} onChange={e => setRoomForm({ ...roomForm, floorNumber: Number(e.target.value) })} className="w-full p-2.5 rounded-xl bg-stone-950 border border-stone-700 text-white font-mono" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-stone-300 mb-1">Room Type</label>
+                  <select value={roomForm.type} onChange={e => setRoomForm({ ...roomForm, type: e.target.value as RoomType })} className="w-full p-2.5 rounded-xl bg-stone-950 border border-stone-700 text-white">
+                    <option value="standard">Standard</option>
+                    <option value="deluxe">Deluxe</option>
+                    <option value="executive_suite">Executive Suite</option>
+                    <option value="family_suite">Family Suite</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-stone-300 mb-1">Rent / Night ({settings.currencySymbol})</label>
+                  <input type="number" min={0} value={roomForm.basePricePerNight} onChange={e => setRoomForm({ ...roomForm, basePricePerNight: Number(e.target.value) })} className="w-full p-2.5 rounded-xl bg-stone-950 border border-stone-700 text-amber-400 font-mono font-bold" />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setAddRoomOpen(false)} className="px-4 py-2 rounded-xl bg-stone-800 text-stone-300 font-bold">Cancel</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 text-stone-950 font-black">Save Room</button>
+              </div>
+            </form>
           </div>
         </div>
       )}

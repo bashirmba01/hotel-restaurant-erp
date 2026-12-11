@@ -39,7 +39,7 @@ export const RawMaterialInventoryView: React.FC = () => {
   }, []);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [activeTab, setActiveTab] = useState<'stock' | 'bom' | 'depletion'>('stock');
+  const [activeTab, setActiveTab] = useState<'stock' | 'bom' | 'mandi' | 'depletion'>('stock');
 
   // Restock Modal
   const [restockModalOpen, setRestockModalOpen] = useState(false);
@@ -236,6 +236,18 @@ export const RawMaterialInventoryView: React.FC = () => {
         </button>
 
         <button
+          onClick={() => setActiveTab('mandi')}
+          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            activeTab === 'mandi'
+              ? 'bg-amber-500 text-stone-950 shadow-sm'
+              : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
+          }`}
+        >
+          <DollarSign className="h-3.5 w-3.5" />
+          {isEn ? 'Mandi Rates & Food Cost' : 'منڈی ریٹس و فوڈ کاسٹ'}
+        </button>
+
+        <button
           onClick={() => setActiveTab('depletion')}
           className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
             activeTab === 'depletion'
@@ -421,6 +433,68 @@ export const RawMaterialInventoryView: React.FC = () => {
       )}
 
       {/* Tab 3: Auto-Depletion Simulator */}
+      {activeTab === 'mandi' && (
+        <div className="space-y-4">
+          <div className="glass-card p-5 rounded-3xl border border-stone-800 bg-stone-900/70 space-y-3">
+            <h3 className="font-black text-white text-sm">{isEn ? 'Daily Mandi Rates Board (Editable Rate / Unit)' : 'روزانہ منڈی ریٹس لسٹ'}</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+              {materials.map(mat => (
+                <div key={mat.id} className="p-3 rounded-2xl bg-stone-950 border border-stone-800 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-white">{mat.name}</div>
+                    <div className="text-[10px] text-stone-400">{mat.supplier} • per {mat.unit}</div>
+                  </div>
+                  <input
+                    type="number"
+                    value={mat.costPerUnit}
+                    onChange={(e) => {
+                      const nextRate = Number(e.target.value) || 0;
+                      dataService.saveRawMaterial({ ...mat, costPerUnit: nextRate, lastRestockedAt: new Date().toISOString().split('T')[0] });
+                      setMaterials(dataService.getRawMaterials());
+                    }}
+                    className="w-24 text-end p-1.5 rounded-lg bg-stone-900 border border-amber-500/40 text-amber-400 font-mono font-bold"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="glass-card p-5 rounded-3xl border border-stone-800 bg-stone-900/70 space-y-3 overflow-x-auto">
+            <h3 className="font-black text-white text-sm">{isEn ? 'Standard vs Actual Dish Cost & Batch Margin' : 'معیاری بمقابلہ اصل ڈش لاگت و منافع'}</h3>
+            <table className="w-full text-start text-xs">
+              <thead>
+                <tr className="border-b border-stone-800 text-stone-400">
+                  <th className="pb-2 text-start">Dish Name</th>
+                  <th className="pb-2 text-end">Sale Price</th>
+                  <th className="pb-2 text-end">Standard Cost</th>
+                  <th className="pb-2 text-end">Recipe BOM Cost</th>
+                  <th className="pb-2 text-end">Margin %</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-800">
+                {menuItems.slice(0, 15).map(dish => {
+                  const bomCost = (dish.recipeBOM || []).reduce((s, b) => {
+                    const rm = materials.find(m => m.id === b.rawMaterialId);
+                    return s + (b.qtyRequired * (rm?.costPerUnit || 0));
+                  }, 0);
+                  const effCost = bomCost > 0 ? Math.round(bomCost) : (dish.costPrice || Math.round(dish.price * 0.45));
+                  const marginPct = dish.price > 0 ? Math.round(((dish.price - effCost) / dish.price) * 100) : 0;
+                  return (
+                    <tr key={dish.id}>
+                      <td className="py-2 font-bold text-white">{dish.name}</td>
+                      <td className="py-2 text-end font-mono">{formatMoney(dish.price, settings)}</td>
+                      <td className="py-2 text-end font-mono text-stone-400">{formatMoney(dish.costPrice || effCost, settings)}</td>
+                      <td className="py-2 text-end font-mono text-amber-400">{bomCost > 0 ? formatMoney(Math.round(bomCost), settings) : 'Est. Standard'}</td>
+                      <td className="py-2 text-end font-mono font-bold text-emerald-400">{marginPct}%</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {activeTab === 'depletion' && (
         <div className="glass-card p-6 rounded-3xl border border-stone-800 bg-stone-900/70 space-y-4">
           <div className="flex items-center gap-3">
@@ -593,7 +667,7 @@ export const RawMaterialInventoryView: React.FC = () => {
                     onChange={(e) => setFormData({ ...formData, category: e.target.value as RawMaterialCategory })}
                     className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-200 outline-none"
                   >
-                    <option value="poultry_meat">Poultry & Meat (گوشت)</option>
+                    <option value="poultry_meat">Meat &amp; Poultry (گوشت و مرغی)</option>
                     <option value="rice_grains">Rice & Grains (چاول و اناج)</option>
                     <option value="oil_ghee">Oil & Ghee (تیل و گھی)</option>
                     <option value="vegetables">Vegetables (سبزی)</option>

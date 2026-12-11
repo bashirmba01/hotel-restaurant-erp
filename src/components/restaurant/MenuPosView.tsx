@@ -154,6 +154,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
   const [splitCashAmt, setSplitCashAmt] = useState<number>(0);
   const [splitCardAmt, setSplitCardAmt] = useState<number>(0);
   const [splitOnlineAmt, setSplitOnlineAmt] = useState<number>(0);
+  const [tableSettleModalOpen, setTableSettleModalOpen] = useState<boolean>(false);
   const [voidTargetOrder, setVoidTargetOrder] = useState<RestaurantOrder | null>(null);
   const [voidPinInput, setVoidPinInput] = useState('');
   const [voidReasonInput, setVoidReasonInput] = useState('');
@@ -216,11 +217,12 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     }
   };
 
-  const handleSettleActiveTable = (method: 'cash' | 'card' = 'cash') => {
+  const handleSettleActiveTable = (method: 'cash' | 'card' | 'online' = 'cash') => {
     if (!activeTableOrder) return;
     dataService.settleOrder(activeTableOrder.id, method);
     const updated = dataService.getOrders();
     setOrders(updated);
+    setTableSettleModalOpen(false);
     setScanToast({
       message: isEn ? `Table settled & freed!` : `ٹیبل کا بل موصول ہو گیا، ٹیبل اب خالی ہے!`,
       sub: `Paid via ${method.toUpperCase()}`
@@ -245,8 +247,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       totalAmount: (activeTableOrder.totalAmount || 0) + incrementalTotal,
     };
 
-    const kots = dataService.getKots();
-    const nextKotNumber = kots.length > 0 ? Math.max(...kots.map(k => k.kotNumber)) + 1 : 101;
+    const nextKotNumber = dataService.getNextKotNumber();
     const incrementalKot: KotTicket = {
       id: `kot_${Date.now()}`,
       kotNumber: nextKotNumber,
@@ -690,14 +691,15 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
   const handleOpenAddDish = () => {
     setEditingDish(null);
+    const initialCat = activeCategory !== 'all' ? activeCategory : 'fastfood';
     setDishFormData({
       name: '',
       nameUrdu: '',
-      category: activeCategory !== 'all' ? activeCategory : 'fastfood',
-      station: dataService.getDishStation({ category: activeCategory !== 'all' ? activeCategory : 'fastfood', name: '' }),
+      category: initialCat,
+      station: dataService.getDishStation({ category: initialCat, name: '' }),
       price: 450,
       costPrice: 240,
-      portionType: 'custom_variants',
+      portionType: 'single',
       halfPrice: undefined,
       fullPrice: 450,
       spicyLevel: 'medium',
@@ -708,10 +710,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       barcode: `${Math.floor(1000 + Math.random() * 9000)}`,
       isAvailable: true
     });
-    setDishVariants([
-      { id: `v_1`, name: 'Special Type 1', nameUrdu: 'اسپیشل ورائٹی 1', price: 450, description: '' },
-      { id: `v_2`, name: 'Special Type 2', nameUrdu: 'اسپیشل ورائٹی 2', price: 550, description: '' }
-    ]);
+    setDishVariants([]);
     setDishModifiers([]);
     setDishRecipeBom([]);
     setDishModalOpen(true);
@@ -719,7 +718,8 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
   const handleOpenEditDish = (dish: MenuItem) => {
     setEditingDish(dish);
-    setDishFormData({ ...dish, station: dish.station || dataService.getDishStation(dish) });
+    const derivedPortion = dish.portionType || (dish.variants && dish.variants.length > 0 ? 'custom_variants' : (dish.halfPrice ? 'half_full' : 'single'));
+    setDishFormData({ ...dish, portionType: derivedPortion, station: dish.station || dataService.getDishStation(dish) });
     setDishVariants(dish.variants ? [...dish.variants] : []);
     setDishModifiers(dish.modifiers ? [...dish.modifiers] : []);
     setDishRecipeBom(dish.recipeBOM ? [...dish.recipeBOM] : []);
@@ -803,19 +803,21 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     e.preventDefault();
     if (!dishFormData.name) return;
 
-    const cleanVariants = dishVariants
-      .filter(v => v.name && v.name.trim().length > 0)
-      .map(v => ({
-        id: v.id || `v_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        name: v.name.trim(),
-        nameUrdu: v.nameUrdu?.trim() || undefined,
-        price: Number(v.price) || 0,
-        description: v.description?.trim() || undefined
-      }));
+    const selectedPortionType = dishFormData.portionType || 'single';
+    const isVariantMode = selectedPortionType === 'custom_variants' || selectedPortionType === 'sizes';
+    const cleanVariants = isVariantMode
+      ? dishVariants
+          .filter(v => v.name && v.name.trim().length > 0)
+          .map(v => ({
+            id: v.id || `v_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name: v.name.trim(),
+            nameUrdu: v.nameUrdu?.trim() || undefined,
+            price: Number(v.price) || 0,
+            description: v.description?.trim() || undefined
+          }))
+      : [];
 
-    const finalPortionType = cleanVariants.length > 0
-      ? 'custom_variants'
-      : (dishFormData.portionType || 'half_full');
+    const finalPortionType = cleanVariants.length > 0 ? selectedPortionType : (isVariantMode ? 'single' : selectedPortionType);
 
     const basePrice = cleanVariants.length > 0
       ? Math.min(...cleanVariants.map(v => v.price))
@@ -828,22 +830,32 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     const cleanBom = dishRecipeBom.filter(b => b.rawMaterialId && b.qtyRequired > 0);
     const resolvedCategory = dataService.resolveCategoryId(dishFormData.category || 'fastfood', dishFormData.name || '');
 
+    const categoryDefaultImages: Record<string, string> = {
+      karahi: 'https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?w=500&auto=format&fit=crop&q=80',
+      bbq: 'https://images.unsplash.com/photo-1599488615731-7e5c2823ff28?w=500&auto=format&fit=crop&q=80',
+      fastfood: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=500&auto=format&fit=crop&q=80',
+      beverages: 'https://images.unsplash.com/photo-1572490122747-3968b75cc699?w=500&auto=format&fit=crop&q=80',
+      chinese: 'https://images.unsplash.com/photo-1512058564366-18510be2db19?w=500&auto=format&fit=crop&q=80',
+      desserts: 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=500&auto=format&fit=crop&q=80',
+    };
+    const defaultImg = categoryDefaultImages[resolvedCategory] || categoryDefaultImages.karahi;
+
     const dishToSave: MenuItem = {
       id: editingDish ? editingDish.id : `m_${Date.now()}`,
       name: dishFormData.name!,
-      nameUrdu: dishFormData.nameUrdu || dishFormData.name!,
+      nameUrdu: dishFormData.nameUrdu?.trim() || '',
       category: resolvedCategory,
       station: dishFormData.station || dataService.getDishStation({ category: resolvedCategory, name: dishFormData.name! }),
       price: basePrice,
       costPrice: Number(dishFormData.costPrice) || Math.round(basePrice * 0.5),
       isAvailable: dishFormData.isAvailable ?? true,
       portionType: finalPortionType,
-      halfPrice: dishFormData.halfPrice ? Number(dishFormData.halfPrice) : undefined,
+      halfPrice: finalPortionType === 'half_full' && dishFormData.halfPrice ? Number(dishFormData.halfPrice) : undefined,
       fullPrice: dishFormData.fullPrice ? Number(dishFormData.fullPrice) : basePrice,
       spicyLevel: dishFormData.spicyLevel || 'medium',
       prepTimeMins: Number(dishFormData.prepTimeMins) || 15,
       calories: Number(dishFormData.calories) || undefined,
-      image: dishFormData.image || 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=500&auto=format&fit=crop&q=80',
+      image: dishFormData.image?.trim() || defaultImg,
       description: dishFormData.description || '',
       barcode: dishFormData.barcode || `${Math.floor(1000 + Math.random() * 9000)}`,
       variants: cleanVariants.length > 0 ? cleanVariants : undefined,
@@ -1730,7 +1742,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => handleSettleActiveTable('cash')}
+                  onClick={() => setTableSettleModalOpen(true)}
                   className="py-1.5 px-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-[10px] flex items-center justify-center gap-1 cursor-pointer shadow-xs transition-all active:scale-95"
                 >
                   <DollarSign className="h-3 w-3" />
@@ -1752,6 +1764,19 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   <span>{t('Void', 'منسوخ')}</span>
                 </button>
               </div>
+              {tableSettleModalOpen && (
+                <div className="p-2.5 rounded-xl bg-stone-900 border border-emerald-500/40 space-y-2 text-[11px] mt-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-emerald-300">Settle {formatMoney(activeTableOrder.totalAmount, settings)}:</span>
+                    <button type="button" onClick={() => setTableSettleModalOpen(false)} className="text-stone-400 hover:text-white">×</button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button type="button" onClick={() => handleSettleActiveTable('cash')} className="py-1.5 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer">Cash</button>
+                    <button type="button" onClick={() => handleSettleActiveTable('card')} className="py-1.5 rounded-lg bg-blue-600 text-white font-bold cursor-pointer">Card</button>
+                    <button type="button" onClick={() => handleSettleActiveTable('online')} className="py-1.5 rounded-lg bg-purple-600 text-white font-bold cursor-pointer">Online</button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -2085,7 +2110,11 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   <label className="block text-stone-300 font-bold mb-1">{t('Category', 'کیٹگری')}</label>
                   <select
                     value={dishFormData.category}
-                    onChange={e => setDishFormData({ ...dishFormData, category: e.target.value as MenuItemCategory })}
+                    onChange={e => {
+                      const nextCat = e.target.value as MenuItemCategory;
+                      const nextStation = dataService.getDishStation({ category: nextCat, name: dishFormData.name || '' });
+                      setDishFormData({ ...dishFormData, category: nextCat, station: nextStation });
+                    }}
                     className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white cursor-pointer"
                   >
                     {categories.map(c => (

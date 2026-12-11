@@ -620,6 +620,10 @@ export const INITIAL_HOTEL_ROOMS: HotelRoom[] = [
   { id: 'rm_302', roomNumber: '302', floorNumber: 3, type: 'family_suite', basePricePerNight: 16000, capacity: 6, status: 'available', amenities: ['2 Bedrooms', 'Full Kitchenette', 'Dining Area', '2 Smart TVs', 'VIP Room Service'] },
 ];
 
+const TODAY_ISO = new Date().toISOString().split('T')[0];
+const FUTURE_5D = new Date(Date.now() + 5 * 86400000).toISOString().split('T')[0];
+const FUTURE_12D = new Date(Date.now() + 12 * 86400000).toISOString().split('T')[0];
+
 export const INITIAL_GUESTS: HotelGuest[] = [
   {
     id: 'gst_1',
@@ -627,8 +631,8 @@ export const INITIAL_GUESTS: HotelGuest[] = [
     cnic: '37405-8912345-1',
     phone: '0300-8547120',
     city: 'Lahore',
-    checkInDate: '2026-09-19 14:00',
-    expectedCheckOutDate: '2026-09-22 12:00',
+    checkInDate: `${TODAY_ISO} 14:00`,
+    expectedCheckOutDate: `${FUTURE_5D} 12:00`,
     totalGuests: 2,
     advanceDeposit: 5000,
     roomNumber: '102',
@@ -640,8 +644,8 @@ export const INITIAL_GUESTS: HotelGuest[] = [
     cnic: '61101-1234567-3',
     phone: '0333-5128941',
     city: 'Islamabad',
-    checkInDate: '2026-09-20 11:30',
-    expectedCheckOutDate: '2026-09-23 12:00',
+    checkInDate: `${TODAY_ISO} 11:30`,
+    expectedCheckOutDate: `${FUTURE_5D} 12:00`,
     totalGuests: 3,
     advanceDeposit: 15000,
     roomNumber: '201',
@@ -653,8 +657,8 @@ export const INITIAL_GUESTS: HotelGuest[] = [
     cnic: '42101-9876543-5',
     phone: '0312-4455667',
     city: 'Karachi',
-    checkInDate: '2026-09-18 18:00',
-    expectedCheckOutDate: '2026-09-21 12:00',
+    checkInDate: `${TODAY_ISO} 18:00`,
+    expectedCheckOutDate: `${FUTURE_5D} 12:00`,
     totalGuests: 2,
     advanceDeposit: 25000,
     roomNumber: '301',
@@ -663,11 +667,11 @@ export const INITIAL_GUESTS: HotelGuest[] = [
 ];
 
 export const INITIAL_ROOM_FOLIOS: RoomFolioItem[] = [
-  { id: 'fol_1', guestId: 'gst_1', roomNumber: '102', description: 'Room Rent (Night 1)', amount: 4500, date: '2026-09-19', category: 'room_rent' },
-  { id: 'fol_2', guestId: 'gst_1', roomNumber: '102', description: 'Room Service: Zinger Combo + 2 Tea', amount: 939, date: '2026-09-19', category: 'restaurant', referenceId: 'ord_rs_1' },
-  { id: 'fol_3', guestId: 'gst_2', roomNumber: '201', description: 'Room Rent (Night 1)', amount: 7500, date: '2026-09-20', category: 'room_rent' },
-  { id: 'fol_4', guestId: 'gst_3', roomNumber: '301', description: 'Room Rent (Night 1 & 2)', amount: 27000, date: '2026-09-19', category: 'room_rent' },
-  { id: 'fol_5', guestId: 'gst_3', roomNumber: '301', description: 'Room Service: Shinwari Karahi Full + Naan', amount: 2450, date: '2026-09-19', category: 'restaurant', referenceId: 'ord_rs_2' },
+  { id: 'fol_1', guestId: 'gst_1', roomNumber: '102', description: 'Room Rent (Night 1)', amount: 4500, date: TODAY_ISO, category: 'room_rent' },
+  { id: 'fol_2', guestId: 'gst_1', roomNumber: '102', description: 'Room Service: Zinger Combo + 2 Tea', amount: 939, date: TODAY_ISO, category: 'restaurant', referenceId: 'ord_rs_1' },
+  { id: 'fol_3', guestId: 'gst_2', roomNumber: '201', description: 'Room Rent (Night 1)', amount: 7500, date: TODAY_ISO, category: 'room_rent' },
+  { id: 'fol_4', guestId: 'gst_3', roomNumber: '301', description: 'Room Rent (Night 1 & 2)', amount: 27000, date: TODAY_ISO, category: 'room_rent' },
+  { id: 'fol_5', guestId: 'gst_3', roomNumber: '301', description: 'Room Service: Shinwari Karahi Full + Naan', amount: 2450, date: TODAY_ISO, category: 'restaurant', referenceId: 'ord_rs_2' },
 ];
 
 export const INITIAL_SETTINGS: HotelRestaurantSettings = {
@@ -914,7 +918,7 @@ export const INITIAL_BANQUET_BOOKINGS: BanquetBooking[] = [
     customerPhone: '0301-5544332',
     customerCnic: '37405-9988776-1',
     eventType: 'valima',
-    eventDate: '2026-10-15',
+    eventDate: FUTURE_5D,
     timeSlot: 'dinner',
     hallName: 'Grand Royal Banquet Hall (Hall A)',
     guestCount: 250,
@@ -925,7 +929,7 @@ export const INITIAL_BANQUET_BOOKINGS: BanquetBooking[] = [
     status: 'confirmed',
     menuPackageDetails: 'Mutton Karahi, Chicken Biryani, Roghani Naan, Salad, Raita, Gulab Jamun, Cold Drinks, Green Tea',
     specialArrangements: 'VIP Stage decoration, floral pathway, and entrance mist fan setup included',
-    createdAt: '2026-09-10'
+    createdAt: TODAY_ISO
   },
   {
     id: 'bq_102',
@@ -933,7 +937,7 @@ export const INITIAL_BANQUET_BOOKINGS: BanquetBooking[] = [
     customerName: 'Engr. Zeeshan Tariq (TechCorp)',
     customerPhone: '0321-7788990',
     eventType: 'corporate_dinner',
-    eventDate: '2026-10-22',
+    eventDate: FUTURE_12D,
     timeSlot: 'dinner',
     hallName: 'Executive Hall & Terrace Lounge',
     guestCount: 120,
@@ -944,6 +948,6 @@ export const INITIAL_BANQUET_BOOKINGS: BanquetBooking[] = [
     status: 'confirmed',
     menuPackageDetails: 'Chicken Boneless Handi, Kabab Platter, Egg Fried Rice, Manchurian, Kheer, Soft Drinks',
     specialArrangements: 'Projector screen setup, podium mic, sound system',
-    createdAt: '2026-09-15'
+    createdAt: TODAY_ISO
   }
 ];

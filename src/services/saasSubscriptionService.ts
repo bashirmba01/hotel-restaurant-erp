@@ -25,6 +25,19 @@ export function getRestaurantTenantDomain(): string {
     if (ps && ps.trim()) {
       try { sessionStorage.setItem('mba_restaurant_shop', ps.trim()); } catch {}
     }
+    for (const [qp, sk] of [
+      ['owner', 'mba_restaurant_owner'],
+      ['phone', 'mba_restaurant_phone'],
+      ['email', 'mba_restaurant_email'],
+      ['city', 'mba_restaurant_city'],
+      ['exp', 'mba_restaurant_exp'],
+      ['trial', 'mba_restaurant_trial'],
+    ] as const) {
+      const pv = params.get(qp);
+      if (pv && pv.trim()) {
+        try { sessionStorage.setItem(sk, pv.trim()); } catch {}
+      }
+    }
     const pt = params.get('tenant');
     if (pt && pt.trim()) {
       const clean = pt.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0];

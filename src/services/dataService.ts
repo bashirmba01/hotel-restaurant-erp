@@ -21,6 +21,7 @@ import {
   HeldBill,
   VoidAuditRecord,
   CartItem,
+  KhataTransaction,
 } from '../types';
 import { 
   INITIAL_MENU_ITEMS, 
@@ -39,16 +40,29 @@ import {
 import { idb } from './indexedDbService';
 import { getRestaurantTenantDomain } from './saasSubscriptionService';
 
+const getTenantStoragePrefix = () => {
+  try {
+    const slug = getRestaurantTenantDomain().toLowerCase().replace(/[^a-z0-9]/g, '_');
+    return `df_erp_${slug}_`;
+  } catch {
+    return 'df_erp_';
+  }
+};
+const isPrimaryDemoTenant = () => {
+  const dom = getRestaurantTenantDomain();
+  return dom === 'restaurant.mbasofthub.com' || dom === 'localhost' || dom === '127.0.0.1';
+};
+
 // All data table keys stored in IndexedDB & synced to Cloud PostgreSQL per domain tenant
 const IDB_KEYS = new Set([
   'menu_items', 'floors', 'tables', 'orders', 'kots', 'kot_tickets',
   'hotel_rooms', 'hotel_guests', 'room_folios', 'employees',
   'categories', 'expenses', 'raw_materials', 'banquet_bookings',
-  'customers', 'held_orders', 'void_audits',
+  'customers', 'held_orders', 'void_audits', 'khata_ledger',
   'settings',
 ]);
 
-const PREFIX = 'df_erp_';
+const PREFIX = getTenantStoragePrefix();
 
 class HotelRestaurantDataService {
   // In-memory cache — instant synchronous reads for all UI calls
@@ -66,25 +80,64 @@ class HotelRestaurantDataService {
 
   /** Async startup: load all tables from IDB into memory cache */
   private async loadAllFromIDB(): Promise<void> {
+    const primary = isPrimaryDemoTenant();
+    const demoShop = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_restaurant_shop') || '').trim() : '';
+    const demoPhone = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_restaurant_phone') || '').trim() : '';
+    const demoEmail = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_restaurant_email') || '').trim() : '';
+    const demoCity = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_restaurant_city') || '').trim() : '';
+
+    const cleanTables = INITIAL_TABLES.map(t => ({
+      ...t,
+      status: 'vacant' as TableStatus,
+      currentOrderId: undefined,
+      occupiedSince: undefined,
+      waiterId: undefined,
+      waiterName: undefined,
+      guestCount: undefined,
+    }));
+    const cleanRooms = INITIAL_HOTEL_ROOMS.map(r => ({
+      ...r,
+      status: 'available' as HotelRoom['status'],
+      currentGuestId: undefined,
+    }));
+    const trialTitle = demoShop || (primary ? INITIAL_SETTINGS.businessName : getRestaurantTenantDomain().split('.')[0].toUpperCase() + ' Hospitality');
+    const cleanSettings: HotelRestaurantSettings = {
+      ...INITIAL_SETTINGS,
+      businessName: trialTitle,
+      businessNameUrdu: demoShop || INITIAL_SETTINGS.businessNameUrdu,
+      phone: demoPhone || (primary ? INITIAL_SETTINGS.phone : ''),
+      email: demoEmail || (primary ? INITIAL_SETTINGS.email : ''),
+      address: demoCity ? `${demoCity}` : (primary ? INITIAL_SETTINGS.address : 'Main Road'),
+      addressUrdu: demoCity ? `${demoCity}` : (primary ? INITIAL_SETTINGS.addressUrdu : ''),
+      ntnNumber: primary ? INITIAL_SETTINGS.ntnNumber : '',
+      receiptCustom: {
+        ...INITIAL_SETTINGS.receiptCustom!,
+        wifiSsid: primary ? INITIAL_SETTINGS.receiptCustom?.wifiSsid : `${trialTitle.replace(/\s+/g, '')}-Guest`,
+        wifiPassword: primary ? INITIAL_SETTINGS.receiptCustom?.wifiPassword : '',
+        customHeaderLine2: `WELCOME TO ${trialTitle.toUpperCase()}`,
+      },
+    };
+
     const defaults: Record<string, any> = {
       menu_items: INITIAL_MENU_ITEMS,
       floors: INITIAL_FLOORS,
-      tables: INITIAL_TABLES,
+      tables: primary ? INITIAL_TABLES : cleanTables,
       orders: [],
       kots: [],
       kot_tickets: [],
-      hotel_rooms: INITIAL_HOTEL_ROOMS,
-      hotel_guests: INITIAL_GUESTS,
-      room_folios: INITIAL_ROOM_FOLIOS,
+      hotel_rooms: primary ? INITIAL_HOTEL_ROOMS : cleanRooms,
+      hotel_guests: primary ? INITIAL_GUESTS : [],
+      room_folios: primary ? INITIAL_ROOM_FOLIOS : [],
       employees: INITIAL_EMPLOYEES,
       categories: INITIAL_CATEGORIES,
-      expenses: INITIAL_EXPENSES,
+      expenses: primary ? INITIAL_EXPENSES : [],
       raw_materials: INITIAL_RAW_MATERIALS,
-      banquet_bookings: INITIAL_BANQUET_BOOKINGS,
+      banquet_bookings: primary ? INITIAL_BANQUET_BOOKINGS : [],
       customers: [],
       held_orders: [],
       void_audits: [],
-      settings: INITIAL_SETTINGS,
+      khata_ledger: [],
+      settings: primary ? INITIAL_SETTINGS : cleanSettings,
     };
 
     const promises = Array.from(IDB_KEYS).map(async (key) => {
@@ -185,11 +238,24 @@ class HotelRestaurantDataService {
     const res = this.getStorage<HotelRestaurantSettings>('settings', INITIAL_SETTINGS);
     try {
       const activeTenant = getRestaurantTenantDomain();
-      const demoShop = sessionStorage.getItem('mba_restaurant_shop');
-      if (demoShop && demoShop.trim() && activeTenant !== 'restaurant.mbasofthub.com') {
-        if (!res.businessName || res.businessName === INITIAL_SETTINGS.businessName) {
-          return { ...res, businessName: demoShop.trim() };
-        }
+      const demoShop = sessionStorage.getItem('mba_restaurant_shop')?.trim();
+      const demoPhone = sessionStorage.getItem('mba_restaurant_phone')?.trim();
+      const demoEmail = sessionStorage.getItem('mba_restaurant_email')?.trim();
+      const demoCity = sessionStorage.getItem('mba_restaurant_city')?.trim();
+      if (!isPrimaryDemoTenant() || demoShop) {
+        const nextName = demoShop || (res.businessName === INITIAL_SETTINGS.businessName ? activeTenant.split('.')[0].toUpperCase() : res.businessName);
+        const nextHdr = res.receiptCustom?.customHeaderLine2 === INITIAL_SETTINGS.receiptCustom?.customHeaderLine2
+          ? `WELCOME TO ${nextName.toUpperCase()}`
+          : res.receiptCustom?.customHeaderLine2;
+        return {
+          ...res,
+          businessName: (!res.businessName || res.businessName === INITIAL_SETTINGS.businessName) ? nextName : res.businessName,
+          phone: (!res.phone || res.phone === INITIAL_SETTINGS.phone) ? (demoPhone || '') : res.phone,
+          email: (!res.email || res.email === INITIAL_SETTINGS.email) ? (demoEmail || '') : res.email,
+          address: (!res.address || res.address === INITIAL_SETTINGS.address) ? (demoCity || res.address) : res.address,
+          ntnNumber: !isPrimaryDemoTenant() && res.ntnNumber === INITIAL_SETTINGS.ntnNumber ? '' : res.ntnNumber,
+          receiptCustom: res.receiptCustom ? { ...res.receiptCustom, customHeaderLine2: nextHdr } : res.receiptCustom,
+        };
       }
     } catch {}
     return res;
@@ -243,10 +309,17 @@ class HotelRestaurantDataService {
 
   // Classify Kitchen Display Station automatically from station field or category/name
   getDishStation(item: Pick<MenuItem, 'station' | 'category' | 'name'>): KitchenStation {
-    if (item.station) return item.station;
+    const rawStation = String(item.station || '').trim().toLowerCase();
+    if (rawStation) {
+      if (rawStation === 'bbq' || /bbq|grill|tandoor/i.test(rawStation)) return 'bbq';
+      if (rawStation === 'fastfood' || /fast\s*food|burger|fryer/i.test(rawStation)) return 'fastfood';
+      if (rawStation === 'bar' || /drink|beverage|cold\s*bar/i.test(rawStation)) return 'bar';
+      if (rawStation === 'bakery' || /dessert|sweet|bakery/i.test(rawStation)) return 'bakery';
+      if (rawStation === 'kitchen' || /hot\s*kitchen|karahi|main/i.test(rawStation)) return 'kitchen';
+    }
     const catLow = (item.category || '').toLowerCase();
     const nameLow = (item.name || '').toLowerCase();
-    if (catLow === 'bbq' || /tikka|kabab|grill|boti|malai|chargha|bbq/i.test(nameLow)) return 'bbq';
+    if (catLow === 'bbq' || /tikka|kabab|kebab|grill|boti|malai|chargha|bbq|seekh/i.test(nameLow)) return 'bbq';
     if (catLow === 'fastfood' || /burger|pizza|fries|zinger|broast|club sandwich|wrap|roll/i.test(nameLow)) return 'fastfood';
     if (catLow === 'beverages' || /shake|juice|chai|tea|coffee|drink|mojito|soda|lassi/i.test(nameLow)) return 'bar';
     if (catLow === 'desserts' || /ice cream|kheer|cake|halwa|gulab|falooda|brownie/i.test(nameLow)) return 'bakery';
@@ -410,14 +483,14 @@ class HotelRestaurantDataService {
 
       if (!idMatches) return false;
 
-      const customAdminOverride = e.role === 'admin' ? localStorage.getItem('dineflow_admin_custom_pwd') : null;
+      const customAdminOverride = e.role === 'admin' ? localStorage.getItem(`${PREFIX}admin_custom_pwd`) : null;
       if (customAdminOverride) {
         return cleanSecret === customAdminOverride || (!!e.loginPin && e.loginPin === cleanSecret);
       }
 
       const pinOk = !!e.loginPin && e.loginPin === cleanSecret;
       const passOk = !!e.loginPassword && e.loginPassword === cleanSecret;
-      const defaultAdminPass = (e.role === 'admin' || cleanId === 'admin') && (cleanSecret === 'admin123' || cleanSecret === '1234');
+      const defaultAdminPass = (e.role === 'admin' || cleanId === 'admin') && cleanSecret === 'admin123';
       const staffDefaultPins: Record<string, string> = {
         'EMP-001': 'admin123',
         'EMP-101': '1001',
@@ -428,9 +501,8 @@ class HotelRestaurantDataService {
         'EMP-106': '1006'
       };
       const matchesStaffDefault = staffDefaultPins[e.employeeId] === cleanSecret;
-      const fallbackUniversalPin = cleanSecret === '1234';
 
-      return pinOk || passOk || defaultAdminPass || matchesStaffDefault || fallbackUniversalPin;
+      return pinOk || passOk || defaultAdminPass || matchesStaffDefault;
     });
 
     if (match) {
@@ -445,7 +517,7 @@ class HotelRestaurantDataService {
     if (cleanPwd.length < 4) {
       return { success: false, username: 'admin', message: 'Password must be at least 4 characters.' };
     }
-    localStorage.setItem('dineflow_admin_custom_pwd', cleanPwd);
+    localStorage.setItem(`${PREFIX}admin_custom_pwd`, cleanPwd);
     const list = this.getEmployees();
     const adminEmp = list.find(e => e.role === 'admin' || e.employeeId === 'EMP-001');
     if (adminEmp) {
@@ -480,11 +552,22 @@ class HotelRestaurantDataService {
     if (!emp) return null;
 
     const allOrders = this.getOrders();
-    const empOrders = allOrders.filter(o => o.status !== 'cancelled' && (o.waiterId === emp.id || o.waiterId === emp.employeeId || o.waiterName?.includes(emp.name)));
-    
+    const empOrders = allOrders.filter(o => {
+      if (o.status === 'cancelled') return false;
+      if (emp.role === 'rider') {
+        return o.riderId === emp.id || o.riderId === emp.employeeId || Boolean(o.riderName && o.riderName.includes(emp.name));
+      }
+      return o.waiterId === emp.id || o.waiterId === emp.employeeId || Boolean(o.waiterName && o.waiterName.includes(emp.name));
+    });
+
     const totalOrders = empOrders.length;
     const totalSales = empOrders.reduce((s, o) => s + (o.totalAmount || 0), 0);
-    const totalCommission = empOrders.reduce((s, o) => s + (o.waiterCommission || Math.round(((o.subtotal || 0) * emp.commissionRate) / 100)), 0);
+    const totalCommission = emp.role === 'rider'
+      ? empOrders.reduce((s, o) => s + (o.deliveryFee || 0), 0)
+      : empOrders.reduce((s, o) => s + (o.waiterCommission || Math.round(((o.subtotal || 0) * emp.commissionRate) / 100)), 0);
+    const unsettledCod = emp.role === 'rider'
+      ? empOrders.filter(o => o.orderType === 'delivery' && !o.riderSettled).reduce((s, o) => s + (o.totalAmount || 0), 0)
+      : 0;
     const baseSalary = emp.baseSalary || 0;
     const netPayout = baseSalary + totalCommission;
 
@@ -493,10 +576,27 @@ class HotelRestaurantDataService {
       totalOrders,
       totalSales,
       totalCommission,
+      unsettledCod,
       baseSalary,
       netPayout,
       orders: empOrders
     };
+  }
+
+  settleRiderOrder(orderId: string): RestaurantOrder | null {
+    const orders = this.getOrders();
+    const idx = orders.findIndex(o => o.id === orderId);
+    if (idx < 0) return null;
+    const updated: RestaurantOrder = {
+      ...orders[idx],
+      riderSettled: true,
+      riderSettledAt: new Date().toISOString(),
+      paymentStatus: orders[idx].paymentStatus === 'pending' ? 'paid' : orders[idx].paymentStatus,
+    };
+    const nextOrders = orders.map((o, i) => (i === idx ? updated : o));
+    this.setStorage('orders', nextOrders);
+    this.pushOrderToCloud(updated);
+    return updated;
   }
 
   // Categories Management (Add / Edit / Delete)
@@ -591,31 +691,44 @@ class HotelRestaurantDataService {
   }
 
   updateTableStatus(
-    tableId: string, 
-    status: TableStatus, 
-    currentOrderId?: string, 
-    waiterName?: string, 
+    tableId: string,
+    status: TableStatus,
+    currentOrderId?: string,
+    waiterName?: string,
     guestCount?: number,
     waiterId?: string
   ): void {
     const tables = this.getTables();
-    const table = tables.find(t => t.id === tableId);
-    if (table) {
-      table.status = status;
-      table.currentOrderId = currentOrderId;
+    const updatedTables = tables.map((table) => {
+      if (table.id !== tableId) return table;
       if (status === 'occupied') {
-        table.occupiedSince = 'Just now';
-        table.waiterName = waiterName || table.waiterName || 'Staff';
-        table.waiterId = waiterId || table.waiterId;
-        table.guestCount = guestCount || table.guestCount || 2;
-      } else if (status === 'vacant') {
-        table.occupiedSince = undefined;
-        table.currentOrderId = undefined;
-        table.guestCount = undefined;
-        table.waiterId = undefined;
+        return {
+          ...table,
+          status,
+          currentOrderId,
+          occupiedSince: 'Just now',
+          waiterName: waiterName || table.waiterName || 'Staff',
+          waiterId: waiterId || table.waiterId,
+          guestCount: guestCount || table.guestCount || 2,
+        };
       }
-      this.setStorage('tables', tables);
-    }
+      if (status === 'vacant') {
+        return {
+          ...table,
+          status,
+          occupiedSince: undefined,
+          currentOrderId: undefined,
+          guestCount: undefined,
+          waiterId: undefined,
+        };
+      }
+      return {
+        ...table,
+        status,
+        currentOrderId: currentOrderId ?? table.currentOrderId,
+      };
+    });
+    this.setStorage('tables', updatedTables);
   }
 
   shiftTable(fromTableId: string, toTableId: string): boolean {
@@ -646,14 +759,23 @@ class HotelRestaurantDataService {
     return this.getStorage<RestaurantOrder[]>('orders', []);
   }
 
-  createOrder(order: Omit<RestaurantOrder, 'id' | 'kotNumber' | 'timestamp'>): { order: RestaurantOrder; kot: KotTicket } {
+  getNextKotNumber(): number {
     const orders = this.getOrders();
     const kots = this.getKots();
-    
-    const nextKotNumber = kots.length > 0 ? Math.max(...kots.map(k => k.kotNumber)) + 1 : 101;
+    const maxNum = Math.max(
+      100,
+      ...kots.map(k => Number(k.kotNumber || 0)),
+      ...orders.map(o => Number(o.kotNumber || 0))
+    );
+    return maxNum + 1;
+  }
+
+  createOrder(order: Omit<RestaurantOrder, 'id' | 'kotNumber' | 'timestamp'>): { order: RestaurantOrder; kot: KotTicket } {
+    const orders = this.getOrders();
+    const nextKotNumber = this.getNextKotNumber();
     const now = new Date().toISOString();
     
-    // Look up staff to calculate commission accurately
+    // Look up staff to calculate commission accurately (skip default waiter assignment on delivery orders assigned to a rider)
     let waiterId = order.waiterId;
     let waiterName = order.waiterName;
     let waiterCommission = 0;
@@ -664,7 +786,7 @@ class HotelRestaurantDataService {
         waiterName = `${emp.name} (${emp.employeeId})`;
         waiterCommission = Math.round((order.subtotal * (emp.commissionRate || 0)) / 100);
       }
-    } else {
+    } else if (order.orderType !== 'delivery') {
       const defaultEmp = this.getEmployees().find(e => e.role === 'waiter' || e.role === 'captain');
       if (defaultEmp) {
         waiterId = defaultEmp.employeeId;
@@ -719,7 +841,7 @@ class HotelRestaurantDataService {
       }))
     };
 
-    this.setStorage('kots', [kotTicket, ...kots]);
+    this.setStorage('kots', [kotTicket, ...this.getKots()]);
 
     // If room service, auto-post to room folio
     if (newOrder.orderType === 'room_service' && newOrder.roomNumber) {
@@ -824,11 +946,11 @@ class HotelRestaurantDataService {
   verifyManagerPin(pin: string): Employee | null {
     const clean = (pin || '').trim();
     if (!clean) return null;
-    const customAdmin = typeof window !== 'undefined' ? localStorage.getItem('dineflow_admin_custom_pwd') : null;
+    const customAdmin = typeof window !== 'undefined' ? localStorage.getItem(`${PREFIX}admin_custom_pwd`) : null;
     const mgrs = this.getEmployees().filter(e => e.isActive && (e.role === 'admin' || e.role === 'manager' || e.role === 'captain'));
     for (const emp of mgrs) {
       if (emp.loginPin === clean || emp.loginPassword === clean) return emp;
-      if (emp.role === 'admin' && (clean === '1234' || clean === 'admin123' || (customAdmin && clean === customAdmin))) {
+      if (emp.role === 'admin' && ((customAdmin && clean === customAdmin) || (!customAdmin && clean === 'admin123'))) {
         return emp;
       }
     }
@@ -1003,6 +1125,13 @@ class HotelRestaurantDataService {
     return this.getStorage<HotelRoom[]>('hotel_rooms', INITIAL_HOTEL_ROOMS);
   }
 
+  saveHotelRoom(room: HotelRoom): void {
+    const rooms = this.getHotelRooms();
+    const idx = rooms.findIndex(r => r.id === room.id || r.roomNumber === room.roomNumber);
+    const next = idx >= 0 ? rooms.map((r, i) => (i === idx ? room : r)) : [...rooms, room];
+    this.setStorage('hotel_rooms', next);
+  }
+
   updateRoomStatus(roomId: string, status: HotelRoom['status']): void {
     const rooms = this.getHotelRooms();
     const room = rooms.find(r => r.id === roomId);
@@ -1130,17 +1259,26 @@ class HotelRestaurantDataService {
     });
 
     const orders = this.getOrders();
-    const todaySales = orders
-      .filter(o => o.timestamp?.startsWith(today) && o.status !== 'cancelled' && (o.status === 'completed' || o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room'))
-      .reduce((s, o) => s + (o.totalAmount || 0), 0);
+    const paidTodayOrders = orders.filter(
+      o => o.timestamp?.startsWith(today) && o.status !== 'cancelled' && (o.status === 'completed' || o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room')
+    );
+    const todaySales = paidTodayOrders.reduce((s, o) => s + (o.totalAmount || 0), 0);
+    const todayFoodCost = paidTodayOrders.reduce((sum, o) => {
+      const orderCogs = (o.items || []).reduce((itSum, it) => {
+        const unitCost = Number(it.menuItem?.costPrice) || Math.round((Number(it.menuItem?.price) || 0) * 0.45);
+        return itSum + unitCost * (it.qty || 1);
+      }, 0);
+      return sum + orderCogs;
+    }, 0);
 
-    const netProfitToday = todaySales - todayExpenses;
+    const netProfitToday = todaySales - todayFoodCost - todayExpenses;
 
     return {
       todayExpenses,
       thisMonthExpenses,
       categoryBreakdown,
       todaySales,
+      todayFoodCost,
       netProfitToday,
       totalCount: expenses.length
     };
@@ -1165,7 +1303,7 @@ class HotelRestaurantDataService {
     const kots = this.getKots();
     let existingKot = kots.find(k => k.orderId === order.id);
     if (!existingKot) {
-      const nextKotNum = kots.length > 0 ? Math.max(...kots.map(k => k.kotNumber)) + 1 : 101;
+      const nextKotNum = this.getNextKotNumber();
       existingKot = {
         id: `kot_${Date.now()}`,
         kotNumber: order.kotNumber || nextKotNum,
@@ -1356,6 +1494,34 @@ class HotelRestaurantDataService {
   deleteBanquetBooking(id: string): void {
     const list = this.getBanquetBookings().filter(b => b.id !== id);
     this.setStorage('banquet_bookings', list);
+  }
+
+  // --- Khata / Ledger Accounts (Receivables & Mandi Vendors Payables) ---
+  getKhataTransactions(): KhataTransaction[] {
+    return this.getStorage<KhataTransaction[]>('khata_ledger', []);
+  }
+
+  saveKhataTransaction(entry: KhataTransaction): void {
+    const list = this.getKhataTransactions();
+    const idx = list.findIndex(k => k.id === entry.id);
+    const next = idx >= 0 ? list.map((k, i) => (i === idx ? entry : k)) : [entry, ...list];
+    this.setStorage('khata_ledger', next);
+  }
+
+  recordKhataPayment(id: string, payAmount: number, method: 'cash' | 'card' | 'online' = 'cash'): void {
+    if (!payAmount || payAmount <= 0) return;
+    const list = this.getKhataTransactions();
+    const next = list.map((k) => {
+      if (k.id !== id) return k;
+      const newPaid = Math.min(k.totalAmount, Number(k.paidAmount || 0) + Number(payAmount));
+      return {
+        ...k,
+        paidAmount: newPaid,
+        status: (newPaid >= k.totalAmount ? 'settled' : 'open') as 'settled' | 'open',
+        paymentMethod: method,
+      };
+    });
+    this.setStorage('khata_ledger', next);
   }
 
   // --- Table Bill Splitting & Table Merging ---

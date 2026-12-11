@@ -3,8 +3,12 @@
  * Uses device disk space (theoretically unlimited) instead of localStorage 5MB cap.
  */
 import { openDB, IDBPDatabase } from 'idb';
+import { getRestaurantTenantDomain } from './saasSubscriptionService';
 
-const DB_NAME = 'RestaurantErpDB';
+const TENANT_SLUG = (typeof window !== 'undefined' ? getRestaurantTenantDomain() : 'default')
+  .toLowerCase()
+  .replace(/[^a-z0-9]/g, '_');
+const DB_NAME = `RestaurantErpDB_${TENANT_SLUG}`;
 const STORE_NAME = 'app_keyval_store';
 const DB_VERSION = 1;
 

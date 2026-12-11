@@ -101,6 +101,8 @@ export interface RestaurantOrder {
   deliveryLocationUrl?: string;
   riderId?: string;
   riderName?: string;
+  riderSettled?: boolean;
+  riderSettledAt?: string;
   waiterId?: string;
   waiterName?: string;
   waiterCommission?: number;
@@ -142,6 +144,19 @@ export interface CustomerRecord {
   totalSpent: number;
   lastVisitAt: string;
   notes?: string;
+}
+
+export interface KhataTransaction {
+  id: string;
+  type: 'receivable' | 'payable';
+  partyName: string;
+  phone?: string;
+  description: string;
+  totalAmount: number;
+  paidAmount: number;
+  date: string;
+  status: 'open' | 'settled';
+  paymentMethod?: 'cash' | 'card' | 'online';
 }
 
 export interface HeldBill {
