@@ -1389,59 +1389,107 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
         </div>
       )}
 
-      {/* Main Area: Ergonomic Flex POS Layout */}
-      <div className="flex flex-col md:flex-row gap-4 items-start w-full">
-        {/* Left Column: Category Tabs & Food Items Grid (independently scrollable) */}
-        <div className="w-full md:flex-1 min-w-0 space-y-3.5 md:max-h-[calc(100vh-11.5rem)] md:overflow-y-auto md:pr-1.5 custom-scrollbar">
-          {/* Category Tabs & Add Dish Button */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1.5 custom-scrollbar">
-            <button
-              onClick={handleOpenAddDish}
-              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-xs transition-all flex items-center gap-1.5 shrink-0 cursor-pointer shadow-md shadow-amber-500/20"
-            >
-              <Plus className="h-4 w-4 stroke-[3]" />
-              <span>{t('Add Dish', 'ڈش شامل کریں')}</span>
-            </button>
-
-            <button
-              onClick={handleOpenCategoryManager}
-              className="px-3.5 py-2 rounded-xl bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-amber-500/50 text-stone-700 dark:text-stone-300 hover:text-amber-600 dark:hover:text-amber-400 font-bold text-xs transition-all flex items-center gap-1.5 shrink-0 cursor-pointer shadow-xs"
-              title={t('Manage Categories', 'کیٹیگریز منیجر')}
-            >
-              <Tag className="h-3.5 w-3.5 text-amber-500" />
-              <span>{t('Categories', 'کیٹیگریز')}</span>
-            </button>
-
-            {categoryTabs.map(cat => {
-              const isActive = activeCategory === cat.id;
-              const catCount = cat.id === 'all' ? menuItems.length : menuItems.filter(m => m.category === cat.id).length;
-              return (
-                <button
-                  key={cat.id}
-                  onClick={() => setActiveCategory(cat.id)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer border ${
-                    isActive
-                      ? 'bg-amber-500 text-stone-950 border-amber-600 font-black shadow-sm'
-                      : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white hover:border-amber-500/50 hover:bg-stone-50 dark:hover:bg-stone-800/80 shadow-xs'
-                  }`}
-                >
-                  <span className="flex items-center gap-1.5 font-bold">
+      {/* Main Area: Ergonomic Flex POS Layout — Category Rail + Menu Cards Grid + Sticky Active Cart */}
+      <div className="flex flex-col md:flex-row gap-3.5 items-start w-full">
+        {/* Left & Center Menu Workspace */}
+        <div className="w-full md:flex-1 min-w-0 flex flex-col lg:flex-row gap-3 items-start">
+          {/* Mobile / Tablet Compact Top Bar (Scrollable Categories + Right Management Cluster) */}
+          <div className="w-full flex lg:hidden items-center justify-between gap-2 pb-1">
+            <div className="flex items-center gap-1.5 overflow-x-auto flex-1 pb-1 custom-scrollbar">
+              {categoryTabs.map(cat => {
+                const isActive = activeCategory === cat.id;
+                const catCount = cat.id === 'all' ? menuItems.length : menuItems.filter(m => m.category === cat.id).length;
+                return (
+                  <button
+                    key={cat.id}
+                    onClick={() => setActiveCategory(cat.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer border whitespace-nowrap ${
+                      isActive
+                        ? 'bg-amber-500 text-stone-950 border-amber-600 font-black shadow-sm'
+                        : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300'
+                    }`}
+                  >
                     <span>{cat.icon ? `${cat.icon} ` : ''}{isEn ? cat.label : cat.labelUrdu}</span>
-                    <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-mono ${isActive ? 'bg-black/20 text-stone-950' : 'bg-stone-200 dark:bg-stone-800 text-stone-600 dark:text-stone-400'}`}>
-                      {catCount}
-                    </span>
-                  </span>
-                  <span className={`text-[10px] block font-normal ${isActive ? 'text-stone-900/80' : 'text-stone-500 dark:text-stone-400'}`}>
-                    {isEn ? cat.labelUrdu : cat.label}
-                  </span>
-                </button>
-              );
-            })}
+                    <span className="ms-1 text-[10px] opacity-75 font-mono">({catCount})</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                onClick={handleOpenAddDish}
+                className="px-2.5 py-1.5 rounded-xl bg-amber-500 text-black font-black text-xs flex items-center gap-1 cursor-pointer shadow-sm"
+              >
+                <Plus className="h-3.5 w-3.5 stroke-[3]" />
+                <span>{t('Dish', 'ڈش')}</span>
+              </button>
+              <button
+                onClick={handleOpenCategoryManager}
+                className="p-1.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-amber-500 cursor-pointer"
+                title={t('Manage Categories', 'کیٹیگریز')}
+              >
+                <Tag className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
+          {/* Desktop Left Vertical Scrollable Category Rail + Dedicated Add Dish / Categories Header */}
+          <aside className="hidden lg:flex flex-col w-48 xl:w-52 shrink-0 p-2.5 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800 shadow-sm lg:sticky lg:top-20 lg:max-h-[calc(100vh-6.5rem)] space-y-2.5">
+            {/* Management Cluster (Side Controls — Never Crowds Category Tabs) */}
+            <div className="grid grid-cols-2 gap-1.5 pb-2.5 border-b border-stone-200 dark:border-stone-800 shrink-0">
+              <button
+                onClick={handleOpenAddDish}
+                className="py-2 px-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-[11px] transition-all flex items-center justify-center gap-1 cursor-pointer shadow-md shadow-amber-500/20"
+              >
+                <Plus className="h-3.5 w-3.5 stroke-[3] shrink-0" />
+                <span className="truncate">{t('Add Dish', 'نئی ڈش')}</span>
+              </button>
+              <button
+                onClick={handleOpenCategoryManager}
+                className="py-2 px-2 rounded-xl bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 font-bold text-[11px] transition-all flex items-center justify-center gap-1 cursor-pointer"
+                title={t('Manage Categories', 'کیٹیگریز منیجر')}
+              >
+                <Tag className="h-3 w-3 text-amber-500 shrink-0" />
+                <span className="truncate">{t('Categories', 'کیٹیگریز')}</span>
+              </button>
+            </div>
+
+            {/* Independently Scrollable Category List */}
+            <div className="flex-1 overflow-y-auto space-y-1.5 pe-1 custom-scrollbar">
+              {categoryTabs.map(cat => {
+                const isActive = activeCategory === cat.id;
+                const catCount = cat.id === 'all' ? menuItems.length : menuItems.filter(m => m.category === cat.id).length;
+                return (
+                  <button
+                    key={cat.id}
+                    onClick={() => setActiveCategory(cat.id)}
+                    className={`w-full px-3 py-2 rounded-xl text-start transition-all cursor-pointer border flex items-center justify-between gap-2 ${
+                      isActive
+                        ? 'bg-amber-500 text-stone-950 border-amber-600 font-black shadow-sm'
+                        : 'bg-stone-50 dark:bg-stone-950/60 border-stone-200/80 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:border-amber-500/50 hover:bg-stone-100 dark:hover:bg-stone-800/80'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold flex items-center gap-1.5 truncate">
+                        {cat.icon && <span className="shrink-0">{cat.icon}</span>}
+                        <span className="truncate">{isEn ? cat.label : cat.labelUrdu}</span>
+                      </span>
+                      <span className={`text-[10px] block truncate ${isActive ? 'text-stone-900/75 font-semibold' : 'text-stone-400'}`}>
+                        {isEn ? cat.labelUrdu : cat.label}
+                      </span>
+                    </div>
+                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono shrink-0 ${isActive ? 'bg-black/20 text-stone-950 font-black' : 'bg-stone-200 dark:bg-stone-800 text-stone-600 dark:text-stone-400'}`}>
+                      {catCount}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+
           {/* Food Items Grid - Independently Scrollable Menu Cards */}
-          <div className="lg:max-h-[calc(100vh-14.5rem)] lg:overflow-y-auto lg:pe-1.5 custom-scrollbar">
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
+          <div className="w-full lg:flex-1 min-w-0 lg:max-h-[calc(100vh-11.5rem)] lg:overflow-y-auto lg:pe-1.5 custom-scrollbar">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
             {filteredItems.map(item => (
               <div
                 key={item.id}

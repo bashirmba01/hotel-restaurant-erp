@@ -224,6 +224,57 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
     return buckets;
   }, [todayOrders]);
 
+  // Live KDS Kitchen Station Queue + Category Sales Share for Lower-Left Analytics Panel
+  const kdsStationPulse = useMemo(() => {
+    const counts: Record<string, { id: string; label: string; icon: string; tickets: number; items: number }> = {
+      bbq: { id: 'bbq', label: isUrdu ? 'باربی کیو' : 'BBQ & Grill', icon: '🔥', tickets: 0, items: 0 },
+      kitchen: { id: 'kitchen', label: isUrdu ? 'ہاٹ کچن' : 'Hot Kitchen', icon: '🍲', tickets: 0, items: 0 },
+      fastfood: { id: 'fastfood', label: isUrdu ? 'فاسٹ فوڈ' : 'Fast Food', icon: '🍔', tickets: 0, items: 0 },
+      bar: { id: 'bar', label: isUrdu ? 'کولڈ بار' : 'Cold Bar', icon: '🥤', tickets: 0, items: 0 },
+      bakery: { id: 'bakery', label: isUrdu ? 'میٹھے' : 'Desserts', icon: '🍨', tickets: 0, items: 0 },
+    };
+    pendingOrders.forEach(o => {
+      const seenStations = new Set<string>();
+      o.items.forEach(it => {
+        const st = dataService.getDishStation(it.menuItem);
+        if (counts[st]) {
+          counts[st].items += it.qty || 1;
+          if (!seenStations.has(st)) {
+            counts[st].tickets += 1;
+            seenStations.add(st);
+          }
+        }
+      });
+    });
+    return Object.values(counts);
+  }, [pendingOrders, isUrdu]);
+
+  const categoryRevenueShare = useMemo(() => {
+    const cats = dataService.getCategories();
+    const catNames = new Map(cats.map(c => [c.id, isUrdu ? (c.nameUrdu || c.name) : c.name]));
+    const source = todayOrders.filter(o => o.status !== 'cancelled');
+    const pool = source.length > 0 ? source : orders.filter(o => o.status !== 'cancelled');
+    const totals = new Map<string, { name: string; revenue: number; qty: number }>();
+    let grand = 0;
+    pool.forEach(o => {
+      o.items.forEach(it => {
+        const catId = it.menuItem.category || 'karahi';
+        const label = catNames.get(catId) || catId;
+        const unit = it.selectedVariant ? it.selectedVariant.price : it.menuItem.price;
+        const rev = (unit + (it.selectedModifiers || []).reduce((ms, m) => ms + m.price, 0)) * (it.qty || 1);
+        const prev = totals.get(catId) || { name: label, revenue: 0, qty: 0 };
+        prev.revenue += rev;
+        prev.qty += it.qty || 1;
+        totals.set(catId, prev);
+        grand += rev;
+      });
+    });
+    return Array.from(totals.values())
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 4)
+      .map(c => ({ ...c, pct: grand > 0 ? Math.round((c.revenue / grand) * 100) : 0 }));
+  }, [todayOrders, orders, isUrdu]);
+
   // Top Selling Dishes Leaderboard from Real Orders
   const topDishesData = useMemo(() => {
     const map = new Map<string, { name: string; nameUrdu: string; qty: number; revenue: number }>();
@@ -381,7 +432,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
   const trendAreaD = `${trendPathD} L ${trendPoints[trendPoints.length - 1].x},${padT + plotH} L ${trendPoints[0].x},${padT + plotH} Z`;
 
   return (
-    <div className="space-y-6 w-full max-w-[1720px] mx-auto">
+    <div className="space-y-6 w-full max-w-none mx-auto">
       {/* Animated Live Ticker & Operational Status Header */}
       <div className="p-4 rounded-3xl glass-card neon-card border border-amber-500/40 shadow-2xl flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden">
         <div className="flex items-center gap-3">
@@ -661,9 +712,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
       {/* ════════════════════════════════════════════════════════════════════════════════════
           LIVE VISUAL GRAPHS & CHARTS SUITE (Interactive Dynamic Charts)
          ════════════════════════════════════════════════════════════════════════════════════ */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-        {/* GRAPH 1: Hourly Peak Rush OR 7-Day Sales & Profit Velocity Curve */}
-        <div className="xl:col-span-8 p-5 rounded-3xl glass-card neon-card border border-amber-500/35 shadow-xl space-y-3 flex flex-col justify-start">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        {/* LEFT COLUMN: Compact Peak Rush Chart + Live KDS Station & Category Analytics */}
+        <div className="xl:col-span-8 flex flex-col gap-5">
+        <div className="p-5 rounded-3xl glass-card neon-card border border-amber-500/35 shadow-xl space-y-3 flex flex-col">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-800 pb-3">
             <div>
               <h3 className="text-sm font-bold text-white flex items-center gap-2 font-serif">
@@ -736,9 +788,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
             </div>
           </div>
 
-          {/* Interactive SVG Area Chart */}
-          <div className="relative w-full flex-1 flex flex-col justify-between overflow-hidden select-none gap-3">
-            <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full h-56 block overflow-visible">
+          {/* Interactive SVG Area Chart (Compact Height — Zero Dead Space) */}
+          <div className="relative w-full overflow-hidden select-none">
+            <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full h-44 sm:h-48 block overflow-visible">
               <defs>
                 <linearGradient id="rushGradient" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#F59E0B" stopOpacity="0.45" />
@@ -796,9 +848,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                     </linearGradient>
                   </defs>
                   {(chartTab === 'rush' ? points : trendPoints).map((pt, idx, arr) => {
-                    const capW = Math.max(12, Math.min(28, (plotW / Math.max(1, arr.length)) * 0.56));
+                    const capW = Math.max(12, Math.min(24, (plotW / Math.max(1, arr.length)) * 0.52));
                     const rx = pt.x - capW / 2;
-                    const fillH = Math.max(capW, padT + plotH - pt.y);
+                    const rawH = padT + plotH - pt.y;
+                    const fillH = rawH > 4 ? Math.max(12, rawH) : 10;
                     return (
                       <g
                         key={`rcap-${idx}`}
@@ -902,6 +955,133 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               </div>
             )}
           </div>
+
+          {/* Chart Summary Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-stone-800/80 text-xs">
+            <div className="p-2.5 rounded-xl bg-stone-900/70 border border-stone-800">
+              <span className="text-[10px] text-stone-400 block">{isUrdu ? 'مصروف ترین وقت' : 'Peak Hour'}</span>
+              <strong className="font-mono text-amber-400">
+                {hourlyData.find(h => h.peak)?.hour || '8 PM (Dinner)'}
+              </strong>
+            </div>
+            <div className="p-2.5 rounded-xl bg-stone-900/70 border border-stone-800">
+              <span className="text-[10px] text-stone-400 block">{isUrdu ? 'آج کے آرڈرز' : 'Today Orders'}</span>
+              <strong className="font-mono text-white">{completedToday.length}</strong>
+            </div>
+            <div className="p-2.5 rounded-xl bg-stone-900/70 border border-stone-800">
+              <span className="text-[10px] text-stone-400 block">{isUrdu ? 'اوسط بل' : 'Avg Ticket Size'}</span>
+              <strong className="font-mono text-emerald-400">
+                {formatMoney(completedToday.length > 0 ? Math.round(todayRevenue / completedToday.length) : 0, settings)}
+              </strong>
+            </div>
+            <div className="p-2.5 rounded-xl bg-stone-900/70 border border-stone-800">
+              <span className="text-[10px] text-stone-400 block">{isUrdu ? '7 روزہ سیلز' : '7-Day Total Sales'}</span>
+              <strong className="font-mono text-cyan-400">
+                {formatMoney(weeklyTrendData.reduce((s, d) => s + d.sales, 0), settings)}
+              </strong>
+            </div>
+          </div>
+        </div>
+
+        {/* CARD B (Under Graph): Live Kitchen Station Pulse & Category Revenue Breakdown */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {/* Sub-Card 1: KDS Kitchen Station Live Pulse */}
+          <div className="p-5 rounded-3xl glass-card border border-stone-800 shadow-xl space-y-3">
+            <div className="flex items-center justify-between border-b border-stone-800 pb-2.5">
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-2 font-serif">
+                  <span>👨‍🍳</span>
+                  <span>{isUrdu ? 'کچن اسٹیشنز کی لائیو صورتحال' : 'Live Kitchen Station Queue'}</span>
+                </h3>
+                <p className="text-[11px] text-stone-400">
+                  {isUrdu ? 'ہر کچن سیکشن میں زیرِ تیاری آرڈرز' : 'Active KDS tickets across preparation stations'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateTab && onNavigateTab('kitchen')}
+                className="text-[11px] font-bold text-amber-400 hover:underline cursor-pointer"
+              >
+                {isUrdu ? 'KDS کھولیں ←' : 'Open KDS →'}
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {kdsStationPulse.map(st => (
+                <div
+                  key={st.id}
+                  onClick={() => onNavigateTab && onNavigateTab('kitchen')}
+                  className="p-2.5 rounded-xl bg-stone-900/80 border border-stone-800 hover:border-amber-500/40 flex items-center justify-between gap-2 cursor-pointer transition-colors text-xs"
+                >
+                  <div className="flex items-center gap-2 font-bold text-stone-200">
+                    <span>{st.icon}</span>
+                    <span>{st.label}</span>
+                  </div>
+                  <div className="flex items-center gap-2 font-mono">
+                    <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${
+                      st.tickets > 0
+                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                        : 'bg-stone-800 text-stone-400'
+                    }`}>
+                      {st.tickets} {isUrdu ? 'آرڈرز' : 'orders'}
+                    </span>
+                    <span className="text-[11px] text-stone-400 w-14 text-end">{st.items} items</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Sub-Card 2: Menu Category Sales Mix */}
+          <div className="p-5 rounded-3xl glass-card border border-stone-800 shadow-xl space-y-3">
+            <div className="flex items-center justify-between border-b border-stone-800 pb-2.5">
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-2 font-serif">
+                  <span>🍽️</span>
+                  <span>{isUrdu ? 'کیٹیگری سیلز اور مقبول آئٹمز' : 'Menu Category Sales & Share'}</span>
+                </h3>
+                <p className="text-[11px] text-stone-400">
+                  {isUrdu ? 'مینیو سیکشن کے لحاظ سے کمائی' : 'Live revenue share across cuisine categories'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateTab && onNavigateTab('pos')}
+                className="text-[11px] font-bold text-emerald-400 hover:underline cursor-pointer"
+              >
+                {isUrdu ? 'POS کھولیں ←' : 'Menu POS →'}
+              </button>
+            </div>
+
+            {categoryRevenueShare.length === 0 ? (
+              <div className="py-10 text-center text-xs text-stone-500">
+                {isUrdu ? 'آرڈرز درج ہونے پر کیٹیگری سیلز گراف یہاں ظاہر ہوگا۔' : 'Category revenue bars will appear automatically once POS orders are placed.'}
+              </div>
+            ) : (
+              <div className="space-y-3 pt-1">
+                {categoryRevenueShare.map((cat, idx) => {
+                  const barColors = ['bg-amber-500', 'bg-emerald-500', 'bg-cyan-500', 'bg-purple-500'];
+                  return (
+                    <div key={cat.name} className="space-y-1 text-xs">
+                      <div className="flex items-center justify-between font-bold">
+                        <span className="text-stone-200 truncate">{cat.name}</span>
+                        <span className="font-mono text-stone-300 shrink-0">
+                          {formatMoney(cat.revenue, settings)} <span className="text-[10px] text-stone-500">({cat.pct}%)</span>
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-stone-800 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${barColors[idx % barColors.length]} transition-all duration-500`}
+                          style={{ width: `${Math.max(8, cat.pct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
         </div>
 
         {/* Right Stack: Radiant Restaurant Wallet + Dining Channels Share Donut */}
