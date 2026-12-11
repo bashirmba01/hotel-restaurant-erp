@@ -1434,7 +1434,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
           </div>
 
           {/* Desktop Left Vertical Scrollable Category Rail + Dedicated Add Dish / Categories Header */}
-          <aside className="hidden lg:flex flex-col w-48 xl:w-52 shrink-0 p-2.5 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800 shadow-sm lg:sticky lg:top-20 lg:max-h-[calc(100vh-6.5rem)] space-y-2.5">
+          <aside className="hidden lg:flex flex-col w-52 xl:w-56 shrink-0 p-2.5 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800 shadow-sm lg:sticky lg:top-20 lg:max-h-[calc(100vh-6.5rem)] space-y-2.5">
             {/* Management Cluster (Side Controls — Never Crowds Category Tabs) */}
             <div className="grid grid-cols-2 gap-1.5 pb-2.5 border-b border-stone-200 dark:border-stone-800 shrink-0">
               <button
@@ -2191,7 +2191,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
               {/* Pricing: Half & Full */}
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-stone-300 font-bold mb-1">{t(`Base / Starting Price (${settings.currencySymbol})`, `بنیادی قیمت (${settings.currencySymbol})`)}</label>
+                  <label className="block text-stone-300 font-bold mb-1">{t(`Base / Starting Price (${settings.currencySymbol || settings.defaultCurrency || 'Rs.'})`, `بنیادی قیمت (${settings.currencySymbol || settings.defaultCurrency || 'Rs.'})`)}</label>
                   <input
                     type="number"
                     required
@@ -2203,7 +2203,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-stone-300 font-bold mb-1">{t(`Half Price (${settings.currencySymbol})`, `نصف قیمت (${settings.currencySymbol})`)}</label>
+                  <label className="block text-stone-300 font-bold mb-1">{t(`Half Price (${settings.currencySymbol || settings.defaultCurrency || 'Rs.'})`, `نصف قیمت (${settings.currencySymbol || settings.defaultCurrency || 'Rs.'})`)}</label>
                   <input
                     type="number"
                     min={0}
@@ -2215,7 +2215,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-stone-300 font-bold mb-1">{t(`Cost Price (${settings.currencySymbol})`, `لاگت قیمت (${settings.currencySymbol})`)}</label>
+                  <label className="block text-stone-300 font-bold mb-1">{t(`Cost Price (${settings.currencySymbol || settings.defaultCurrency || 'Rs.'})`, `لاگت قیمت (${settings.currencySymbol || settings.defaultCurrency || 'Rs.'})`)}</label>
                   <input
                     type="number"
                     min={0}

@@ -712,9 +712,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
       {/* ════════════════════════════════════════════════════════════════════════════════════
           LIVE VISUAL GRAPHS & CHARTS SUITE (Interactive Dynamic Charts)
          ════════════════════════════════════════════════════════════════════════════════════ */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* LEFT COLUMN: Compact Peak Rush Chart + Live KDS Station & Category Analytics */}
-        <div className="xl:col-span-8 flex flex-col gap-5">
+        <div className="lg:col-span-8 flex flex-col gap-5">
         <div className="p-5 rounded-3xl glass-card neon-card border border-amber-500/35 shadow-xl space-y-3 flex flex-col">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-800 pb-3">
             <div>
@@ -1085,7 +1085,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
         </div>
 
         {/* Right Stack: Radiant Restaurant Wallet + Dining Channels Share Donut */}
-        <div className="xl:col-span-4 space-y-5 flex flex-col">
+        <div className="lg:col-span-4 space-y-5 flex flex-col">
           {/* Signature Tokari Counter & Floor Occupancy Wallet Card */}
           <div className="tokari-wallet-card preserve-dark rounded-3xl p-5 border border-amber-400/35 space-y-3.5 relative overflow-hidden">
             <div className="flex items-start justify-between gap-2">
