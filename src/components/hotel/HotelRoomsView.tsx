@@ -649,7 +649,7 @@ export const HotelRoomsView: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block font-bold text-stone-300 mb-1">Rent / Night ({settings.currencySymbol})</label>
+                  <label className="block font-bold text-stone-300 mb-1">Rent / Night ({settings.currencySymbol || settings.defaultCurrency || 'Rs.'})</label>
                   <input type="number" min={0} value={roomForm.basePricePerNight} onChange={e => setRoomForm({ ...roomForm, basePricePerNight: Number(e.target.value) })} className="w-full p-2.5 rounded-xl bg-stone-950 border border-stone-700 text-amber-400 font-mono font-bold" />
                 </div>
               </div>
