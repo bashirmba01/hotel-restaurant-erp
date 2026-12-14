@@ -128,17 +128,21 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
         });
         const d = await r.json().catch(() => null);
         if (r.ok && d?.authenticated) {
-          if (d?.clientName) {
-            try { sessionStorage.setItem('mba_restaurant_shop', d.clientName); } catch {}
+          const shopName = d?.shopName || d?.clientName;
+          const phone = d?.phone || d?.tenant?.phone;
+          const email = d?.email || d?.tenant?.email;
+          const city = d?.city || d?.tenant?.city;
+          if (shopName) {
+            try { sessionStorage.setItem('mba_restaurant_shop', shopName); } catch {}
           }
-          if (d?.tenant?.phone) {
-            try { sessionStorage.setItem('mba_restaurant_phone', d.tenant.phone); } catch {}
+          if (phone) {
+            try { sessionStorage.setItem('mba_restaurant_phone', phone); } catch {}
           }
-          if (d?.tenant?.email) {
-            try { sessionStorage.setItem('mba_restaurant_email', d.tenant.email); } catch {}
+          if (email) {
+            try { sessionStorage.setItem('mba_restaurant_email', email); } catch {}
           }
-          if (d?.tenant?.city) {
-            try { sessionStorage.setItem('mba_restaurant_city', d.tenant.city); } catch {}
+          if (city) {
+            try { sessionStorage.setItem('mba_restaurant_city', city); } catch {}
           }
           dataService.resetAdminPassword(cleanPass);
           user = dataService.authenticate('admin', cleanPass);
