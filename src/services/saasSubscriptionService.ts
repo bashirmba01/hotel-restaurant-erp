@@ -21,25 +21,6 @@ export function getRestaurantTenantDomain(): string {
   if (typeof window === 'undefined') return 'restaurant.mbasofthub.com';
   try {
     const params = new URLSearchParams(window.location.search);
-    const ps = params.get('shop');
-    if (ps && ps.trim()) {
-      try { sessionStorage.setItem('mba_restaurant_shop', ps.trim()); } catch {}
-    }
-    for (const [qp, sk] of [
-      ['owner', 'mba_restaurant_owner'],
-      ['phone', 'mba_restaurant_phone'],
-      ['email', 'mba_restaurant_email'],
-      ['city', 'mba_restaurant_city'],
-      ['exp', 'mba_restaurant_exp'],
-      ['trial', 'mba_restaurant_trial'],
-      ['user', 'mba_restaurant_admin_user'],
-      ['pass', 'mba_restaurant_admin_pass'],
-    ] as const) {
-      const pv = params.get(qp);
-      if (pv && pv.trim()) {
-        try { sessionStorage.setItem(sk, pv.trim()); } catch {}
-      }
-    }
     const pt = params.get('tenant');
     if (pt && pt.trim()) {
       const clean = pt.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0];
@@ -205,21 +186,6 @@ class RestaurantSaasSubscriptionService {
       if (!data || !data.ok) return { online: true };
 
       const prev = this.getSaasCache();
-      try {
-        const profRes = await fetch(`${CLOUD_BACKEND_URL}/api/saas/tenant-profile?domain=${encodeURIComponent(domain)}`, {
-          headers: { Accept: 'application/json' },
-        }).catch(() => null);
-        if (profRes && profRes.ok) {
-          const prof = await profRes.json().catch(() => null);
-          if (prof?.ok) {
-            if (prof.clientName && !sessionStorage.getItem('mba_restaurant_shop')) sessionStorage.setItem('mba_restaurant_shop', prof.clientName);
-            if (prof.phone && !sessionStorage.getItem('mba_restaurant_phone')) sessionStorage.setItem('mba_restaurant_phone', prof.phone);
-            if (prof.email && !sessionStorage.getItem('mba_restaurant_email')) sessionStorage.setItem('mba_restaurant_email', prof.email);
-            if (prof.city && !sessionStorage.getItem('mba_restaurant_city')) sessionStorage.setItem('mba_restaurant_city', prof.city);
-            if (prof.expiresAt && !sessionStorage.getItem('mba_restaurant_exp')) sessionStorage.setItem('mba_restaurant_exp', prof.expiresAt);
-          }
-        }
-      } catch {}
       if (prev && !prev.isRevoked && prev.licenseKey && !prev.isLocked && data.status === 'unactivated') {
         if (verifySaasKeyLocally(prev.licenseKey, domain).valid) {
           return { online: true, updated: false };
@@ -339,36 +305,55 @@ class RestaurantSaasSubscriptionService {
     }
   }
 
-  public async verifyRecoveryKey(keyInput: string): Promise<{ verified: boolean; message: string }> {
+  public async verifyRecoveryKey(keyInput: string): Promise<{ verified: boolean; recoveryToken?: string; message: string }> {
     const domain = getRestaurantTenantDomain();
-    const raw = keyInput.trim();
-    const cleanKey = raw.toUpperCase();
-    if (!cleanKey) return { verified: false, message: 'Please enter your Registered Phone, Email, or Cloud License Key.' };
+    const cleanKey = keyInput.trim().toUpperCase();
+    if (!cleanKey) return { verified: false, message: 'Please enter your Portal Recovery Key (MBA-REC-...) or Cloud SaaS Key.' };
 
     try {
       const res = await fetch(`${CLOUD_BACKEND_URL}/api/saas/verify-recovery`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ domain, licenseKey: cleanKey, contact: raw, productCode: 'RES' }),
+        body: JSON.stringify({ domain, recoveryKey: cleanKey, licenseKey: cleanKey, productCode: 'RES' }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.verified) {
-        return { verified: true, message: data.message || 'Portal ownership verified! Set your new Admin password below.' };
+        return {
+          verified: true,
+          recoveryToken: data.recoveryToken || '',
+          message: data.message || 'Portal ownership verified! Set your new Admin password below.',
+        };
       }
-      if (res.status === 403 && /revoked/i.test(data?.message || '')) {
-        return { verified: false, message: data.message };
-      }
-      const local = verifySaasKeyLocally(cleanKey, domain);
-      return {
-        verified: local.valid,
-        message: local.valid ? 'License key verified offline! Set a new Admin password below.' : (data?.message || local.message),
-      };
+      return { verified: false, message: data?.message || 'Invalid Recovery Key or Cloud License Key.' };
     } catch {
-      const local = verifySaasKeyLocally(cleanKey, domain);
-      return {
-        verified: local.valid,
-        message: local.valid ? 'License key verified! Set a new Admin password below.' : local.message,
-      };
+      return { verified: false, message: 'Unable to reach verification server. Check your internet connection.' };
+    }
+  }
+
+  public async updatePasswordWithRecovery(params: {
+    username?: string;
+    newPassword: string;
+    recoveryToken?: string;
+  }): Promise<{ ok: boolean; message: string }> {
+    const domain = getRestaurantTenantDomain();
+    try {
+      const res = await fetch(`${CLOUD_BACKEND_URL}/api/saas/update-tenant-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          domain,
+          username: params.username || 'admin',
+          newPassword: params.newPassword,
+          recoveryToken: params.recoveryToken || '',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.ok) {
+        return { ok: true, message: data.message || 'Password updated successfully!' };
+      }
+      return { ok: false, message: data?.message || 'Could not update password. Please verify recovery key again.' };
+    } catch {
+      return { ok: false, message: 'Server unreachable while saving new password.' };
     }
   }
 }

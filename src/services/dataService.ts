@@ -482,9 +482,6 @@ class HotelRestaurantDataService {
     const cleanSecret = (secret || '').trim();
     if (!cleanId) return null;
 
-    const trialCustomUser = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_restaurant_admin_user') || localStorage.getItem(`${PREFIX}admin_custom_user`) || '').trim().toLowerCase() : '';
-    const trialCustomPass = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_restaurant_admin_pass') || '').trim() : '';
-
     const all = this.getEmployees().filter(e => e.isActive);
     const match = all.find(e => {
       const idMatches = 
@@ -492,7 +489,7 @@ class HotelRestaurantDataService {
         e.id.toLowerCase() === cleanId ||
         (e.email && e.email.toLowerCase() === cleanId) ||
         e.name.toLowerCase() === cleanId ||
-        ((cleanId === 'admin' || (trialCustomUser && cleanId === trialCustomUser)) && (e.role === 'admin' || e.employeeId === 'EMP-001')) ||
+        (cleanId === 'admin' && (e.role === 'admin' || e.employeeId === 'EMP-001')) ||
         (cleanId === 'tariq' && (e.employeeId === 'EMP-101' || e.name.toLowerCase().includes('tariq'))) ||
         (cleanId === 'kamran' && (e.employeeId === 'EMP-102' || e.name.toLowerCase().includes('kamran'))) ||
         (cleanId === 'asad' && (e.employeeId === 'EMP-103' || e.name.toLowerCase().includes('asad'))) ||
@@ -505,10 +502,6 @@ class HotelRestaurantDataService {
       const customAdminOverride = e.role === 'admin' ? localStorage.getItem(`${PREFIX}admin_custom_pwd`) : null;
       if (customAdminOverride) {
         return cleanSecret === customAdminOverride || (!!e.loginPin && e.loginPin === cleanSecret);
-      }
-
-      if (e.role === 'admin' && trialCustomPass && cleanSecret === trialCustomPass) {
-        return true;
       }
 
       const pinOk = !!e.loginPin && e.loginPin === cleanSecret;

@@ -47,6 +47,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
   const [showRecovery, setShowRecovery] = useState<boolean>(false);
   const [recoveryInput, setRecoveryInput] = useState<string>('');
   const [recoveryVerified, setRecoveryVerified] = useState<boolean>(false);
+  const [recoveryToken, setRecoveryToken] = useState<string>('');
   const [recoveryNewPwd, setRecoveryNewPwd] = useState<string>('');
   const [recoveryMsg, setRecoveryMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [recoveryBusy, setRecoveryBusy] = useState<boolean>(false);
@@ -57,46 +58,40 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
     if (!val) return;
     setRecoveryBusy(true);
     setRecoveryMsg(null);
-    if (/^MBA-SAAS-/i.test(val)) {
-      const res = await restaurantSaasService.verifyRecoveryKey(val);
-      setRecoveryBusy(false);
-      setRecoveryVerified(res.verified);
-      setRecoveryMsg({ ok: res.verified, text: res.message });
-      return;
-    }
-    const normPhone = (s: string) => s.replace(/[\s\-+()]/g, '').replace(/^(92|0092|0)/, '').toLowerCase();
-    const norm = normPhone(val);
-    const trialPhone = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_restaurant_phone') || '') : '';
-    const trialEmail = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_restaurant_email') || '') : '';
-    const regPhones = [settings.phone, trialPhone].flatMap(p => (p || '').split('/')).map(normPhone).filter(p => p.length >= 6);
-    const regEmails = [settings.email, trialEmail].map(e => (e || '').trim().toLowerCase()).filter(e => e.length >= 5);
-    const localMatched = (norm.length >= 6 && regPhones.includes(norm)) || regEmails.includes(val.toLowerCase());
-    if (localMatched) {
-      setRecoveryBusy(false);
-      setRecoveryVerified(true);
-      setRecoveryMsg({ ok: true, text: isEn ? 'Registered phone/email verified! Set a new Admin password below.' : 'فون/ای میل تصدیق ہو گئی۔ نیا پاس ورڈ سیٹ کریں۔' });
-      return;
-    }
-    const remoteRes = await restaurantSaasService.verifyRecoveryKey(val);
+    const res = await restaurantSaasService.verifyRecoveryKey(val);
     setRecoveryBusy(false);
-    if (remoteRes.verified) {
-      setRecoveryVerified(true);
-      setRecoveryMsg({ ok: true, text: remoteRes.message });
-    } else {
-      setRecoveryMsg({ ok: false, text: remoteRes.message || (isEn ? 'Invalid Cloud Key or Phone/Email. Contact MBA SoftHub support.' : 'غلط لائسنس کی یا فون/ای میل۔ سپورٹ سے رابطہ کریں۔') });
-    }
+    setRecoveryVerified(res.verified);
+    setRecoveryToken(res.recoveryToken || '');
+    setRecoveryMsg({ ok: res.verified, text: res.message });
   };
 
-  const handleSaveRecoveredPwd = (e: React.FormEvent) => {
+  const handleSaveRecoveredPwd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!recoveryVerified) return;
-    const res = dataService.resetAdminPassword(recoveryNewPwd);
+    const np = recoveryNewPwd.trim();
+    if (np.length < 4) {
+      setRecoveryMsg({ ok: false, text: 'Password must be at least 4 characters.' });
+      return;
+    }
+    setRecoveryBusy(true);
+    const up = await restaurantSaasService.updatePasswordWithRecovery({
+      username: 'admin',
+      newPassword: np,
+      recoveryToken,
+    });
+    setRecoveryBusy(false);
+    if (!up.ok) {
+      setRecoveryMsg({ ok: false, text: up.message || 'Password update failed.' });
+      return;
+    }
+    const res = dataService.resetAdminPassword(np);
     if (!res.success) {
       setRecoveryMsg({ ok: false, text: res.message || 'Password too short.' });
       return;
     }
     setLoginId(res.username || 'admin');
-    setPassword(recoveryNewPwd.trim());
+    setPassword(np);
+    setRecoveryToken('');
     setShowRecovery(false);
     setErrorMessage('');
   };
@@ -123,20 +118,36 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
     setIsLoading(true);
 
     setTimeout(async () => {
-      let user = dataService.authenticate(cleanId, cleanPass);
-      if (!user) {
-        try {
-          const r = await fetch('https://api.mbasofthub.com/api/saas/verify-tenant-login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ domain: getRestaurantTenantDomain(), username: cleanId, password: cleanPass }),
-          });
-          const d = await r.json().catch(() => null);
-          if (r.ok && d?.authenticated) {
-            dataService.resetAdminPassword(cleanPass);
-            user = dataService.authenticate('admin', cleanPass);
+      let user: Employee | null = null;
+      let cloudRejected = false;
+      try {
+        const r = await fetch('https://api.mbasofthub.com/api/saas/verify-tenant-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ domain: getRestaurantTenantDomain(), username: cleanId, password: cleanPass }),
+        });
+        const d = await r.json().catch(() => null);
+        if (r.ok && d?.authenticated) {
+          if (d?.clientName) {
+            try { sessionStorage.setItem('mba_restaurant_shop', d.clientName); } catch {}
           }
-        } catch {}
+          if (d?.tenant?.phone) {
+            try { sessionStorage.setItem('mba_restaurant_phone', d.tenant.phone); } catch {}
+          }
+          if (d?.tenant?.email) {
+            try { sessionStorage.setItem('mba_restaurant_email', d.tenant.email); } catch {}
+          }
+          if (d?.tenant?.city) {
+            try { sessionStorage.setItem('mba_restaurant_city', d.tenant.city); } catch {}
+          }
+          dataService.resetAdminPassword(cleanPass);
+          user = dataService.authenticate('admin', cleanPass);
+        } else if (r.status === 401 || r.status === 403 || d?.rejected) {
+          cloudRejected = true;
+        }
+      } catch {}
+      if (!user && !cloudRejected) {
+        user = dataService.authenticate(cleanId, cleanPass);
       }
       setIsLoading(false);
 
@@ -339,9 +350,9 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
           <div className="lg:col-span-6 bg-stone-900/90 border border-stone-800 rounded-3xl p-6 sm:p-8 flex flex-col justify-between backdrop-blur-md shadow-2xl relative">
             <div>
               {(() => {
-                const qp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-                const customShop = qp?.get('shop');
-                const isTrialLink = qp?.get('trial') === '1' || Boolean(customShop);
+                const cachedSaas = restaurantSaasService.getSaasCache();
+                const domain = getRestaurantTenantDomain();
+                const isTrialLink = Boolean(cachedSaas?.isTrial || (domain && domain !== 'restaurant.mbasofthub.com'));
                 if (!isTrialLink) return null;
                 return (
                   <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-400/15 to-lime-400/15 border border-amber-400/35 text-xs flex items-center justify-between gap-2">
@@ -350,10 +361,10 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                         ⚡ {t('1-Month Restaurant Trial Workspace', '1 ماہ کا ریسٹورنٹ ٹرائل ورک اسپیس', 'مساحة تجربة المطعم لمدة شهر')}
                       </div>
                       <div className="font-bold text-white truncate">
-                        {customShop || settings.businessName || 'Hospitality Cloud Trial'}
+                        {cachedSaas?.clientName || settings.businessName || 'Hospitality Cloud Trial'}
                       </div>
                       <div className="text-[10px] font-mono text-amber-200/90 mt-0.5">
-                        Default Admin: <strong className="text-white">admin</strong> / <strong className="text-white">admin123</strong> (or signup password · Change in Settings)
+                        {t('Sign in with the Admin credentials created during trial setup', 'ٹرائل سیٹ اپ کے وقت بنائی گئی ایڈمن تفصیلات سے لاگ ان کریں', 'سجل الدخول ببيانات المدير المنشأة عند التسجيل')}
                       </div>
                     </div>
                     <span className={`px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 font-black text-[10px] shrink-0 ${fontCls}`}>
@@ -516,8 +527,8 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
             </div>
             <p className="text-[11px] text-stone-400 leading-relaxed">
               {isEn
-                ? 'Admin / Owner: Enter your Portal Cloud License Key (MBA-SAAS-RES-...) or registered Hotel Phone/Email to view your Admin ID and set a new password. Staff/Waiters/Riders can ask their Manager in Staff Management.'
-                : 'ایڈمن / اونر: کلاؤڈ لائسنس کی (MBA-SAAS-RES-...) یا رجسٹرڈ فون/ای میل درج کر کے آئی ڈی دیکھیں اور نیا پاس ورڈ سیٹ کریں۔ اسٹاف اپنے مینیجر سے رابطہ کرے۔'}
+                ? 'Admin / Owner: Enter your Portal Recovery Key (MBA-REC-...) or Cloud SaaS Key (MBA-SAAS-RES-...) to reset your Admin password. Staff/Waiters/Riders can ask their Manager.'
+                : 'ایڈمن / اونر: پورٹل ریکوری کی (MBA-REC-...) یا کلاؤڈ لائسنس کی (MBA-SAAS-RES-...) درج کر کے نیا پاس ورڈ سیٹ کریں۔'}
             </p>
             {!recoveryVerified ? (
               <form onSubmit={handleVerifyRecovery} className="space-y-2.5">
@@ -526,7 +537,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                   required
                   value={recoveryInput}
                   onChange={e => setRecoveryInput(e.target.value)}
-                  placeholder="MBA-SAAS-RES-... or Phone / Email"
+                  placeholder="MBA-REC-... or MBA-SAAS-RES-..."
                   className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white font-mono"
                 />
                 <button type="submit" disabled={recoveryBusy || !recoveryInput.trim()} className={`w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-black cursor-pointer disabled:opacity-50 ${fontCls}`}>
@@ -537,10 +548,10 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
               <form onSubmit={handleSaveRecoveredPwd} className="space-y-2.5">
                 <div className="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/30 flex items-center justify-between">
                   <span className={`text-stone-300 ${fontCls}`}>{t('Admin Login ID:', 'ایڈمن لاگ ان آئی ڈی:', 'معرف المدير:')}</span>
-                  <strong className="font-mono text-amber-300 text-sm">EMP-001 / admin</strong>
+                  <strong className="font-mono text-amber-300 text-sm">admin</strong>
                 </div>
                 <input
-                  type="text"
+                  type="password"
                   required
                   minLength={4}
                   value={recoveryNewPwd}
