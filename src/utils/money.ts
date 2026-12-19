@@ -1,4 +1,4 @@
-import { HotelRestaurantSettings } from '../types';
+import type { HotelRestaurantSettings } from '../types';
 
 const SUFFIX_CURRENCIES = ['AED', 'SAR', 'QAR', 'OMR', 'KWD', 'BHD', 'AFN', 'TL', 'د.إ', 'ر.س', 'ر.ق', 'ر.ع', 'د.ك', 'د.ب', '؋'];
 
@@ -25,6 +25,11 @@ export const formatMoney = (
       position = 'suffix';
     }
   }
+
+  // Round 14: standardize the rupee symbol to "Rs" (no trailing dot) so
+  // amounts render as "Rs 1,078" — the old "Rs." dot rendered detached
+  // ("Rs . 1, 078") in monospace money text.
+  if (/^rs\.?$/i.test(symbol.trim())) symbol = 'Rs';
 
   const decimals = forceDecimals !== undefined 
     ? forceDecimals 
