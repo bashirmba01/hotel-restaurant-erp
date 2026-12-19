@@ -3,7 +3,42 @@ import { dataService } from '../../services/dataService';
 import { KhataTransaction, Employee, BanquetBooking, HotelGuest, RestaurantOrder } from '../../types';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
-import { BookOpen, Plus, CheckCircle2, Bike, Building2, Sparkles, ArrowUpRight, ArrowDownLeft, X } from 'lucide-react';
+import { BookOpen, Plus, CheckCircle2, Bike, Building2, Sparkles, ArrowUpRight, ArrowDownLeft, X, Paperclip, MessageCircle } from 'lucide-react';
+
+// Ageing bucket from entry date (local days).
+const ageingOf = (dateStr: string): { days: number; bucket: 'aaj' | '7din' | '30din' | '30plus' } => {
+  const d = new Date(`${dateStr}T00:00:00`);
+  const days = Number.isNaN(d.getTime()) ? 0 : Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000));
+  return { days, bucket: days === 0 ? 'aaj' : days <= 7 ? '7din' : days <= 30 ? '30din' : '30plus' };
+};
+
+const AGEING_STYLE: Record<string, string> = {
+  aaj: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40',
+  '7din': 'bg-amber-500/15 text-amber-400 border-amber-500/40',
+  '30din': 'bg-orange-500/15 text-orange-400 border-orange-500/40',
+  '30plus': 'bg-rose-500/15 text-rose-400 border-rose-500/40',
+};
+
+// Downscale a proof photo so tenant storage + cloud sync stay light.
+const downscaleProof = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const maxSide = 1200;
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) { reject(new Error('canvas')); return; }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', 0.8));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image')); };
+    img.src = url;
+  });
 
 export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payables' | 'riders' }> = ({ initialSubTab }) => {
   const { isEn, t } = useLanguage();
@@ -35,7 +70,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
     totalAmount: 0,
   });
 
-  const [payModal, setPayModal] = useState<{ entry: KhataTransaction; amount: number; method: 'cash' | 'card' | 'online' } | null>(null);
+  const [payModal, setPayModal] = useState<{ entry: KhataTransaction; amount: number; method: 'cash' | 'card' | 'online'; proof?: { name: string; dataUrl: string }; proofError?: string } | null>(null);
 
   const reloadAll = () => {
     setEntries(dataService.getKhataTransactions());
@@ -103,9 +138,27 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
     setNewEntry({ type: 'receivable', partyName: '', phone: '', description: '', totalAmount: 0 });
   };
 
+  const handleProofFile = async (file: File | undefined) => {
+    if (!payModal || !file) return;
+    if (!file.type.startsWith('image/')) {
+      setPayModal({ ...payModal, proofError: t('Only photo proof (JPG/PNG) allowed', 'صرف تصویر ثبوت (JPG/PNG) ہو سکتی ہے', 'صورة فقط') });
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setPayModal({ ...payModal, proofError: t('Photo too large (max 8 MB)', 'تصویر بہت بڑی ہے (زیادہ سے زیادہ 8 MB)', 'الصورة كبيرة جدًا') });
+      return;
+    }
+    try {
+      const dataUrl = await downscaleProof(file);
+      setPayModal(prev => (prev ? { ...prev, proof: { name: file.name, dataUrl }, proofError: undefined } : prev));
+    } catch {
+      setPayModal(prev => (prev ? { ...prev, proofError: t('Photo could not be read', 'تصویر پڑھی نہیں جا سکی', 'تعذر قراءة الصورة') } : prev));
+    }
+  };
+
   const handleConfirmPayment = () => {
     if (!payModal || payModal.amount <= 0) return;
-    dataService.recordKhataPayment(payModal.entry.id, payModal.amount, payModal.method);
+    dataService.recordKhataPayment(payModal.entry.id, payModal.amount, payModal.method, payModal.proof);
     if (payModal.entry.type === 'payable') {
       dataService.saveExpense({
         id: `exp_kht_${Date.now()}`,
@@ -121,6 +174,71 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
     }
     reloadAll();
     setPayModal(null);
+  };
+
+  const ageingChip = (entry: KhataTransaction) => {
+    if (entry.status === 'settled') return <span className="text-emerald-400 font-bold">✓</span>;
+    const { days, bucket } = ageingOf(entry.date);
+    const label = bucket === 'aaj' ? t('Aaj', 'آج', 'اليوم') : bucket === '7din' ? `${days} ${t('Din', 'دن', 'يوم')}` : bucket === '30din' ? `${days} ${t('Din', 'دن', 'يوم')}` : `${days}+ ${t('Din', 'دن', 'يوم')}`;
+    return <span className={`ageing-chip inline-block px-2 py-0.5 rounded-full border text-[10px] font-black ${AGEING_STYLE[bucket]}`}>{label}</span>;
+  };
+
+  const ageingSummary = (list: KhataTransaction[]) => {
+    const open = list.filter(e => e.status === 'open' && e.totalAmount - e.paidAmount > 0);
+    const buckets = [
+      { key: 'aaj', label: t('Aaj', 'آج', 'اليوم') },
+      { key: '7din', label: t('7 Din', '7 دن', '7 أيام') },
+      { key: '30din', label: t('30 Din', '30 دن', '30 يومًا') },
+      { key: '30plus', label: t('30+ Din', '30+ دن', '+30 يومًا') },
+    ];
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        <span className="font-black text-stone-400">{t('Ageing', 'عمر (Ageing)', 'التقادم')}:</span>
+        {buckets.map(b => {
+          const inBucket = open.filter(e => ageingOf(e.date).bucket === b.key);
+          const amt = inBucket.reduce((s, e) => s + Math.max(0, e.totalAmount - e.paidAmount), 0);
+          return (
+            <span key={b.key} className={`ageing-chip px-2.5 py-1 rounded-full border font-bold ${AGEING_STYLE[b.key]}`}>
+              {b.label}: {inBucket.length} · {formatMoney(amt, settings)}
+            </span>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const proofThumbs = (entry: KhataTransaction) => {
+    if (!entry.proofs || entry.proofs.length === 0) return <span className="text-stone-600">—</span>;
+    return (
+      <span className="inline-flex items-center gap-1">
+        {entry.proofs.slice(-3).map(p => (
+          <a key={p.id} href={p.dataUrl} target="_blank" rel="noopener noreferrer" title={p.name} className="inline-block">
+            <img src={p.dataUrl} alt={p.name} className="h-8 w-8 rounded-lg object-cover border border-emerald-500/40" />
+          </a>
+        ))}
+        <span className="text-[10px] text-stone-500 font-bold">{entry.proofs.length}</span>
+      </span>
+    );
+  };
+
+  const whatsappBtn = (entry: KhataTransaction, rem: number) => {
+    if (!entry.phone) return null;
+    const digits = entry.phone.replace(/[^0-9]/g, '').replace(/^0/, '92');
+    if (digits.length < 10) return null;
+    const text = encodeURIComponent(
+      `${settings.businessName || 'Restaurant'} — Khata Statement\n${entry.partyName}\nTotal: ${formatMoney(entry.totalAmount, settings)}\nPaid: ${formatMoney(entry.paidAmount, settings)}\nRemaining: ${formatMoney(rem, settings)}\nDate: ${entry.date}`
+    );
+    return (
+      <a
+        href={`https://wa.me/${digits}?text=${text}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={t('WhatsApp Statement', 'واٹس ایپ اسٹیٹمنٹ', 'كشف واتساب')}
+        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/40 font-bold text-[11px] ms-1.5"
+      >
+        <MessageCircle className="h-3.5 w-3.5" /> WA
+      </a>
+    );
   };
 
   return (
@@ -249,16 +367,20 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
           )}
 
           {customReceivables.length > 0 && (
+            <div className="space-y-3">
+              {ageingSummary(customReceivables)}
             <div className="p-4 rounded-2xl bg-stone-900 border border-stone-800 overflow-x-auto">
               <table className="w-full text-start text-xs">
                 <thead>
                   <tr className="border-b border-stone-800 text-stone-400">
-                    <th className="pb-2 text-start">Customer / Party</th>
-                    <th className="pb-2 text-start">Description</th>
-                    <th className="pb-2 text-end">Total</th>
-                    <th className="pb-2 text-end">Paid</th>
-                    <th className="pb-2 text-end">Remaining</th>
-                    <th className="pb-2 text-end">Action</th>
+                    <th className="pb-2 text-start">{t('Customer / Party', 'کسٹمر / پارٹی', 'العميل')}</th>
+                    <th className="pb-2 text-start">{t('Description', 'تفصیل', 'الوصف')}</th>
+                    <th className="pb-2 text-start">{t('Ageing', 'عمر', 'التقادم')}</th>
+                    <th className="pb-2 text-end">{t('Total', 'کل', 'الإجمالي')}</th>
+                    <th className="pb-2 text-end">{t('Paid', 'ادا شدہ', 'المدفوع')}</th>
+                    <th className="pb-2 text-end">{t('Remaining', 'بقایا', 'المتبقي')}</th>
+                    <th className="pb-2 text-start">{t('Proof', 'ثبوت', 'إثبات')}</th>
+                    <th className="pb-2 text-end">{t('Action', 'عمل', 'إجراء')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-800">
@@ -268,21 +390,24 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                       <tr key={entry.id}>
                         <td className="py-2.5 font-bold text-white">{entry.partyName} {entry.phone ? `(${entry.phone})` : ''}</td>
                         <td className="py-2.5 text-stone-400">{entry.description}</td>
+                        <td className="py-2.5">{ageingChip(entry)}</td>
                         <td className="py-2.5 text-end font-mono">{formatMoney(entry.totalAmount, settings)}</td>
                         <td className="py-2.5 text-end font-mono text-emerald-400">{formatMoney(entry.paidAmount, settings)}</td>
                         <td className="py-2.5 text-end font-mono font-black text-amber-400">{formatMoney(rem, settings)}</td>
-                        <td className="py-2.5 text-end">
+                        <td className="py-2.5">{proofThumbs(entry)}</td>
+                        <td className="py-2.5 text-end whitespace-nowrap">
                           {rem > 0 ? (
                             <button
                               type="button"
                               onClick={() => setPayModal({ entry, amount: rem, method: 'cash' })}
                               className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[11px] cursor-pointer"
                             >
-                              Receive Cash/Card
+                              {t('Record Payment', 'ادائیگی درج کریں', 'تسجيل دفعة')}
                             </button>
                           ) : (
                             <span className="text-emerald-400 font-bold">✓ Settled</span>
                           )}
+                          {whatsappBtn(entry, rem)}
                         </td>
                       </tr>
                     );
@@ -290,12 +415,15 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                 </tbody>
               </table>
             </div>
+            </div>
           )}
         </div>
       )}
 
       {/* Payables Tab */}
       {subTab === 'payables' && (
+        <div className="space-y-3">
+          {customPayables.length > 0 && ageingSummary(customPayables)}
         <div className="p-4 rounded-2xl bg-stone-900 border border-stone-800 overflow-x-auto">
           {customPayables.length === 0 ? (
             <div className="p-8 text-center text-xs text-stone-400">
@@ -305,12 +433,14 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
             <table className="w-full text-start text-xs">
               <thead>
                 <tr className="border-b border-stone-800 text-stone-400">
-                  <th className="pb-2 text-start">Vendor / Mandi Supplier</th>
-                  <th className="pb-2 text-start">Bill / Notes</th>
-                  <th className="pb-2 text-end">Total Bill</th>
-                  <th className="pb-2 text-end">Paid</th>
-                  <th className="pb-2 text-end">Remaining</th>
-                  <th className="pb-2 text-end">Action</th>
+                  <th className="pb-2 text-start">{t('Vendor / Mandi Supplier', 'سپلائر / منڈی', 'المورد')}</th>
+                  <th className="pb-2 text-start">{t('Bill / Notes', 'بل / نوٹس', 'ملاحظات')}</th>
+                  <th className="pb-2 text-start">{t('Ageing', 'عمر', 'التقادم')}</th>
+                  <th className="pb-2 text-end">{t('Total Bill', 'کل بل', 'إجمالي الفاتورة')}</th>
+                  <th className="pb-2 text-end">{t('Paid', 'ادا شدہ', 'المدفوع')}</th>
+                  <th className="pb-2 text-end">{t('Remaining', 'بقایا', 'المتبقي')}</th>
+                  <th className="pb-2 text-start">{t('Proof', 'ثبوت', 'إثبات')}</th>
+                  <th className="pb-2 text-end">{t('Action', 'عمل', 'إجراء')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-800">
@@ -320,10 +450,12 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                     <tr key={entry.id}>
                       <td className="py-2.5 font-bold text-white">{entry.partyName}</td>
                       <td className="py-2.5 text-stone-400">{entry.description}</td>
+                      <td className="py-2.5">{ageingChip(entry)}</td>
                       <td className="py-2.5 text-end font-mono">{formatMoney(entry.totalAmount, settings)}</td>
                       <td className="py-2.5 text-end font-mono text-emerald-400">{formatMoney(entry.paidAmount, settings)}</td>
                       <td className="py-2.5 text-end font-mono font-black text-rose-400">{formatMoney(rem, settings)}</td>
-                      <td className="py-2.5 text-end">
+                      <td className="py-2.5">{proofThumbs(entry)}</td>
+                      <td className="py-2.5 text-end whitespace-nowrap">
                         {rem > 0 ? (
                           <button
                             type="button"
@@ -342,6 +474,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
               </tbody>
             </table>
           )}
+        </div>
         </div>
       )}
 
@@ -509,9 +642,28 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                 <option value="online">Online Transfer</option>
               </select>
             </div>
+            <div>
+              <label className="block font-bold text-stone-300 mb-1 flex items-center gap-1.5">
+                <Paperclip className="h-3.5 w-3.5 text-emerald-400" />
+                {t('Attach Proof', 'ثبوت لگائیں (چیک/بل تصویر)', 'إرفاق إثبات')}
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={e => handleProofFile(e.target.files?.[0])}
+                className="w-full p-2 rounded-xl bg-stone-950 border border-stone-700 text-stone-300 file:me-2 file:px-2.5 file:py-1 file:rounded-lg file:border-0 file:bg-emerald-600 file:text-white file:font-bold cursor-pointer"
+              />
+              {payModal.proof && (
+                <div className="mt-2 flex items-center gap-2">
+                  <img src={payModal.proof.dataUrl} alt={payModal.proof.name} className="h-10 w-10 rounded-lg object-cover border border-emerald-500/40" />
+                  <span className="text-emerald-400 font-bold truncate">{payModal.proof.name}</span>
+                </div>
+              )}
+              {payModal.proofError && <p className="mt-1.5 text-rose-400 font-bold">{payModal.proofError}</p>}
+            </div>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setPayModal(null)} className="px-4 py-2 rounded-xl bg-stone-800 text-stone-300 font-bold">Cancel</button>
-              <button type="button" onClick={handleConfirmPayment} className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-black">Confirm Payment</button>
+              <button type="button" onClick={() => setPayModal(null)} className="px-4 py-2 rounded-xl bg-stone-800 text-stone-300 font-bold">{t('Cancel', 'منسوخ', 'إلغاء')}</button>
+              <button type="button" onClick={handleConfirmPayment} className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-black">{t('Record Payment', 'ادائیگی درج کریں', 'تسجيل دفعة')}</button>
             </div>
           </div>
         </div>
