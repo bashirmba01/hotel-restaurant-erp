@@ -14,6 +14,7 @@ import {
 import { dataService } from '../../services/dataService';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
+import { computeBill } from '../../utils/billing';
 import { KotModal } from '../restaurant/KotModal';
 import { 
   Smartphone, 
@@ -359,9 +360,16 @@ export const WaiterMobileView: React.FC = () => {
     }, 0);
   }, [cart]);
 
-  const serviceCharges = Math.round((cartSubtotal * settings.serviceChargeRate) / 100);
-  const taxAmount = Math.round((cartSubtotal * settings.gstRate) / 100);
-  const cartGrandTotal = cartSubtotal + serviceCharges + taxAmount;
+  const waiterBill = computeBill({
+    subtotal: cartSubtotal,
+    discount: 0,
+    gstRate: settings.gstRate,
+    serviceChargeRate: settings.serviceChargeRate,
+    serviceApplies: true,
+  });
+  const serviceCharges = waiterBill.serviceCharges;
+  const taxAmount = waiterBill.taxAmount;
+  const cartGrandTotal = waiterBill.total;
   const waiterCommissionEarned = loggedWaiter ? Math.round((cartSubtotal * (loggedWaiter.commissionRate || 0)) / 100) : 0;
 
   const selectedTable = tables.find(t => t.id === selectedTableId);
