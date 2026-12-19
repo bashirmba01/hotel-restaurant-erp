@@ -353,7 +353,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
             </div>
           )}
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-lg font-black tracking-tight text-white truncate max-w-[220px] sm:max-w-none">
+            <h1 className="text-sm sm:text-lg font-black tracking-tight text-white truncate max-w-[150px] min-[420px]:max-w-[220px] sm:max-w-none">
               {settings.businessName || 'DineFlow & GrandStay'}
             </h1>
             <p className={`hidden sm:block text-[11px] text-stone-400 truncate ${fontCls}`}>
@@ -366,13 +366,13 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-2 rounded-xl bg-stone-900 hover:bg-stone-800 border border-stone-800 text-stone-300 hover:text-amber-400 transition-colors cursor-pointer"
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-stone-900 hover:bg-stone-800 border border-stone-800 text-stone-300 hover:text-amber-400 transition-colors cursor-pointer"
             title={isDark ? t('Switch to Light Mode', 'روشن موڈ آن کریں') : t('Switch to Dark Mode', 'ڈارک موڈ آن کریں')}
             aria-label={isDark ? 'Light Mode' : 'Dark Mode'}
           >
             {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-stone-600" />}
           </button>
-          <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 border border-stone-800 text-xs font-bold text-stone-300 transition-colors cursor-pointer whitespace-nowrap">
+          <label className="min-h-[44px] flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 border border-stone-800 text-xs font-bold text-stone-300 transition-colors cursor-pointer whitespace-nowrap">
             <Languages className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <select
               aria-label={t('Select Language', 'زبان منتخب کریں', 'اختر اللغة')}
@@ -520,7 +520,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                         <span className="h-11 w-11 rounded-full bg-gradient-to-tr from-emerald-600 to-amber-500 flex items-center justify-center text-white font-black text-sm" aria-hidden="true">{initials(emp.name)}</span>
                       )}
                       <span className="text-[11px] font-black text-stone-900 dark:text-white leading-tight text-center line-clamp-2">{emp.name}</span>
-                      <span className="text-[9px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{emp.role}</span>
+                      <span className="text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{emp.role}</span>
                     </button>
                   );
                 })}
@@ -658,8 +658,8 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
 
       {/* Password & User ID Recovery Modal */}
       {showRecovery && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-stone-900 border border-emerald-500/35 p-5 shadow-2xl space-y-3.5 text-xs text-stone-200">
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-md rounded-2xl bg-stone-900 border border-emerald-500/35 p-5 shadow-2xl space-y-3.5 text-xs text-stone-200 max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-stone-800 pb-2.5">
               <h3 className="font-black text-sm text-white flex items-center gap-2">
                 <KeyRound className="h-4 w-4 text-emerald-400" />
