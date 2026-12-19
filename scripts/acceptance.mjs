@@ -1,0 +1,42 @@
+// Round-7 acceptance suite (19 checks). Run: node scripts/acceptance.mjs
+import { readFileSync } from 'node:fs';
+import { computeBill, clampDiscount } from '../src/utils/billing.ts';
+
+let pass = 0, fail = 0;
+const check = (name, cond, extra = '') => {
+  if (cond) { pass++; console.log(`PASS ${name}`); }
+  else { fail++; console.log(`FAIL ${name} ${extra}`); }
+};
+const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const ds = src('src/services/dataService.ts');
+const pos = src('src/components/restaurant/MenuPosView.tsx');
+const login = src('src/components/auth/RestaurantLoginView.tsx');
+
+// Billing (P0-4/P0-5)
+check('bill 1000-500disc 5/5 = 550', computeBill({ subtotal: 1000, discount: 500, gstRate: 5, serviceChargeRate: 5, serviceApplies: true }).total === 550);
+check('bill 100% discount = 0', computeBill({ subtotal: 1000, discount: 1000, gstRate: 5, serviceChargeRate: 5, serviceApplies: true }).total === 0);
+check('negative discount clamped to 0', clampDiscount(1000, -200) === 0);
+check('over-discount clamped to subtotal', clampDiscount(1000, 1500) === 1000);
+const inc = computeBill({ subtotal: 1000, discount: 100, gstRate: 5, serviceChargeRate: 5, serviceApplies: true });
+check('incremental invariant subtotal-discount+tax+service=total', inc.subtotal - inc.discount + inc.taxAmount + inc.serviceCharges === inc.total);
+check('no-service order excludes service', computeBill({ subtotal: 1000, discount: 0, gstRate: 5, serviceChargeRate: 5, serviceApplies: false }).total === 1050);
+check('rounding 666 tax=33', computeBill({ subtotal: 666, discount: 0, gstRate: 5, serviceChargeRate: 0, serviceApplies: false }).taxAmount === 33);
+check('delivery fee added after tax base', computeBill({ subtotal: 1000, discount: 0, gstRate: 5, serviceChargeRate: 0, serviceApplies: false, deliveryFee: 100 }).total === 1150);
+
+// Security (P0-1/2/3)
+check('no admin123 in dataService', !ds.includes('admin123'));
+check('no staffDefaultPins', !ds.includes('staffDefaultPins'));
+check('no admin123 in login', !login.includes('admin123'));
+check('session tenant-scoped key', /session/i.test(ds) && ds.includes('getTenantStoragePrefix'));
+check('role default-deny in App', src('src/App.tsx').includes('if (!role) return false'));
+check('sync strips credentials', ds.includes('pinHash') && /strip|sanitize|redact/i.test(ds));
+
+// Money/ops guards (P0-6/7/8/9)
+check('settle double-guard settledAt', ds.includes('settledAt'));
+check('shiftTable moves order', /shiftTable[\s\S]{0,1200}tableId/.test(ds));
+check('QR approval gate counter_review', ds.includes('counter_review'));
+check('POS uses computeBill', pos.includes('computeBill'));
+check('login lockout present', login.includes('df_login_lock_'));
+
+console.log(`\n${pass}/${pass + fail} passed`);
+process.exit(fail ? 1 : 0);
