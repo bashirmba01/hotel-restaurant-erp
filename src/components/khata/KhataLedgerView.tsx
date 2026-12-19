@@ -310,7 +310,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
             <ArrowDownLeft className="h-4 w-4" />
             {t('Total Receivables (پیسے لینے ہیں)', 'کل وصول طلب (Receivables)')}
           </span>
-          <div dir="ltr" className="text-2xl font-black font-mono tracking-normal tabular-nums text-white">{formatMoney(totalReceivableAmt, settings)}</div>
+          <div dir="ltr" className="text-2xl font-black money-num tracking-normal tabular-nums text-white">{formatMoney(totalReceivableAmt, settings)}</div>
           <p className="text-[11px] text-stone-600 dark:text-stone-300">{banquetDues.length} Banquets • {guestDues.length} Room Folios • {customReceivables.length} Custom Khata</p>
         </div>
 
@@ -319,7 +319,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
             <ArrowUpRight className="h-4 w-4" />
             {t('Vendor / Mandi Payables (پیسے دینے ہیں)', 'سپلائر واجبات (Payables)')}
           </span>
-          <div dir="ltr" className="text-2xl font-black font-mono tracking-normal tabular-nums text-white">{formatMoney(totalPayableAmt, settings)}</div>
+          <div dir="ltr" className="text-2xl font-black money-num tracking-normal tabular-nums text-white">{formatMoney(totalPayableAmt, settings)}</div>
           <p className="text-[11px] text-stone-600 dark:text-stone-300">{customPayables.filter(p => p.status === 'open').length} Open Vendor Bills</p>
         </div>
 
@@ -328,7 +328,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
             <Bike className="h-4 w-4" />
             {t('Unsettled Rider COD', 'رائیڈر کیش سیٹلمنٹ')}
           </span>
-          <div dir="ltr" className="text-2xl font-black font-mono tracking-normal tabular-nums text-white">
+          <div dir="ltr" className="text-2xl font-black money-num tracking-normal tabular-nums text-white">
             {formatMoney(deliveryOrders.filter(o => !o.riderSettled).reduce((s, o) => s + (o.totalAmount || 0), 0), settings)}
           </div>
           <p className="text-[11px] text-stone-600 dark:text-stone-300">{deliveryOrders.filter(o => !o.riderSettled).length} Pending COD Handovers</p>
@@ -382,7 +382,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                     </div>
                   </div>
                   <div className="text-end">
-                    <span dir="ltr" className="font-mono tracking-normal tabular-nums font-black text-emerald-600 dark:text-emerald-400 text-sm">{formatMoney(b.remainingDue, settings)}</span>
+                    <span dir="ltr" className="money-num tracking-normal tabular-nums font-black text-emerald-600 dark:text-emerald-400 text-sm">{formatMoney(b.remainingDue, settings)}</span>
                     <span className="block text-[10px] text-stone-500 dark:text-stone-400">Banquet Balance</span>
                   </div>
                 </div>
@@ -401,7 +401,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                     </div>
                   </div>
                   <div className="text-end">
-                    <span dir="ltr" className="font-mono tracking-normal tabular-nums font-black text-emerald-600 dark:text-emerald-400 text-sm">{formatMoney(due, settings)}</span>
+                    <span dir="ltr" className="money-num tracking-normal tabular-nums font-black text-emerald-600 dark:text-emerald-400 text-sm">{formatMoney(due, settings)}</span>
                     <span className="block text-[10px] text-stone-500 dark:text-stone-400">Room Folio Due</span>
                   </div>
                 </div>
@@ -416,14 +416,14 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
               <table className="w-full text-start text-xs">
                 <thead>
                   <tr className="border-b border-stone-800 text-stone-400">
-                    <th className="pb-2 text-start">{t('Customer / Party', 'کسٹمر / پارٹی', 'العميل')}</th>
-                    <th className="pb-2 text-start">{t('Description', 'تفصیل', 'الوصف')}</th>
-                    <th className="pb-2 text-start">{t('Ageing', 'عمر', 'التقادم')}</th>
-                    <th className="pb-2 text-end">{t('Total', 'کل', 'الإجمالي')}</th>
-                    <th className="pb-2 text-end">{t('Paid', 'ادا شدہ', 'المدفوع')}</th>
-                    <th className="pb-2 text-end">{t('Remaining', 'بقایا', 'المتبقي')}</th>
-                    <th className="pb-2 text-start">{t('Proof', 'ثبوت', 'إثبات')}</th>
-                    <th className="pb-2 text-end">{t('Action', 'عمل', 'إجراء')}</th>
+                    <th className="pb-2 px-2 text-start">{t('Customer / Party', 'کسٹمر / پارٹی', 'العميل')}</th>
+                    <th className="pb-2 px-2 text-start">{t('Description', 'تفصیل', 'الوصف')}</th>
+                    <th className="pb-2 px-2 text-start">{t('Ageing', 'عمر', 'التقادم')}</th>
+                    <th className="pb-2 px-2 text-end">{t('Total', 'کل', 'الإجمالي')}</th>
+                    <th className="pb-2 px-2 text-end">{t('Paid', 'ادا شدہ', 'المدفوع')}</th>
+                    <th className="pb-2 px-2 text-end">{t('Remaining', 'بقایا', 'المتبقي')}</th>
+                    <th className="pb-2 px-3 text-start">{t('Proof', 'ثبوت', 'إثبات')}</th>
+                    <th className="pb-2 px-2 text-end">{t('Action', 'عمل', 'إجراء')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-800">
@@ -431,14 +431,14 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                     const rem = Math.max(0, entry.totalAmount - entry.paidAmount);
                     return (
                       <tr key={entry.id}>
-                        <td className="py-2.5 font-bold text-white">{entry.partyName} {entry.phone ? `(${entry.phone})` : ''}</td>
-                        <td className="py-2.5 text-stone-400">{entry.description}</td>
-                        <td className="py-2.5">{ageingChip(entry)}</td>
-                        <td dir="ltr" className="py-2.5 text-end font-mono tracking-normal tabular-nums">{formatMoney(entry.totalAmount, settings)}</td>
-                        <td dir="ltr" className="py-2.5 text-end font-mono tracking-normal tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoney(entry.paidAmount, settings)}</td>
-                        <td dir="ltr" className="py-2.5 text-end font-mono tracking-normal tabular-nums font-black text-amber-600 dark:text-amber-400">{formatMoney(rem, settings)}</td>
-                        <td className="py-2.5">{proofThumbs(entry)}</td>
-                        <td className="py-2.5 text-end whitespace-nowrap">
+                        <td className="py-2.5 px-2 font-bold text-white">{entry.partyName} {entry.phone ? `(${entry.phone})` : ''}</td>
+                        <td className="py-2.5 px-2 text-stone-400">{entry.description}</td>
+                        <td className="py-2.5 px-2">{ageingChip(entry)}</td>
+                        <td dir="ltr" className="py-2.5 px-2 text-end money-num tracking-normal tabular-nums">{formatMoney(entry.totalAmount, settings)}</td>
+                        <td dir="ltr" className="py-2.5 px-2 text-end money-num tracking-normal tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoney(entry.paidAmount, settings)}</td>
+                        <td dir="ltr" className="py-2.5 px-2 text-end money-num tracking-normal tabular-nums font-black text-amber-600 dark:text-amber-400">{formatMoney(rem, settings)}</td>
+                        <td className="py-2.5 px-3">{proofThumbs(entry)}</td>
+                        <td className="py-2.5 px-2 text-end whitespace-nowrap">
                           {rem > 0 ? (
                             <button
                               type="button"
@@ -476,14 +476,14 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
             <table className="w-full text-start text-xs">
               <thead>
                 <tr className="border-b border-stone-800 text-stone-400">
-                  <th className="pb-2 text-start">{t('Vendor / Mandi Supplier', 'سپلائر / منڈی', 'المورد')}</th>
-                  <th className="pb-2 text-start">{t('Bill / Notes', 'بل / نوٹس', 'ملاحظات')}</th>
-                  <th className="pb-2 text-start">{t('Ageing', 'عمر', 'التقادم')}</th>
-                  <th className="pb-2 text-end">{t('Total Bill', 'کل بل', 'إجمالي الفاتورة')}</th>
-                  <th className="pb-2 text-end">{t('Paid', 'ادا شدہ', 'المدفوع')}</th>
-                  <th className="pb-2 text-end">{t('Remaining', 'بقایا', 'المتبقي')}</th>
-                  <th className="pb-2 text-start">{t('Proof', 'ثبوت', 'إثبات')}</th>
-                  <th className="pb-2 text-end">{t('Action', 'عمل', 'إجراء')}</th>
+                  <th className="pb-2 px-2 text-start">{t('Vendor / Mandi Supplier', 'سپلائر / منڈی', 'المورد')}</th>
+                  <th className="pb-2 px-2 text-start">{t('Bill / Notes', 'بل / نوٹس', 'ملاحظات')}</th>
+                  <th className="pb-2 px-2 text-start">{t('Ageing', 'عمر', 'التقادم')}</th>
+                  <th className="pb-2 px-2 text-end">{t('Total Bill', 'کل بل', 'إجمالي الفاتورة')}</th>
+                  <th className="pb-2 px-2 text-end">{t('Paid', 'ادا شدہ', 'المدفوع')}</th>
+                  <th className="pb-2 px-2 text-end">{t('Remaining', 'بقایا', 'المتبقي')}</th>
+                  <th className="pb-2 px-3 text-start">{t('Proof', 'ثبوت', 'إثبات')}</th>
+                  <th className="pb-2 px-2 text-end">{t('Action', 'عمل', 'إجراء')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-800">
@@ -491,14 +491,14 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                   const rem = Math.max(0, entry.totalAmount - entry.paidAmount);
                   return (
                     <tr key={entry.id}>
-                      <td className="py-2.5 font-bold text-white">{entry.partyName}</td>
-                      <td className="py-2.5 text-stone-400">{entry.description}</td>
-                      <td className="py-2.5">{ageingChip(entry)}</td>
-                      <td dir="ltr" className="py-2.5 text-end font-mono tracking-normal tabular-nums">{formatMoney(entry.totalAmount, settings)}</td>
-                      <td dir="ltr" className="py-2.5 text-end font-mono tracking-normal tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoney(entry.paidAmount, settings)}</td>
-                      <td dir="ltr" className="py-2.5 text-end font-mono tracking-normal tabular-nums font-black text-rose-600 dark:text-rose-400">{formatMoney(rem, settings)}</td>
-                      <td className="py-2.5">{proofThumbs(entry)}</td>
-                      <td className="py-2.5 text-end whitespace-nowrap">
+                      <td className="py-2.5 px-2 font-bold text-white">{entry.partyName}</td>
+                      <td className="py-2.5 px-2 text-stone-400">{entry.description}</td>
+                      <td className="py-2.5 px-2">{ageingChip(entry)}</td>
+                      <td dir="ltr" className="py-2.5 px-2 text-end money-num tracking-normal tabular-nums">{formatMoney(entry.totalAmount, settings)}</td>
+                      <td dir="ltr" className="py-2.5 px-2 text-end money-num tracking-normal tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoney(entry.paidAmount, settings)}</td>
+                      <td dir="ltr" className="py-2.5 px-2 text-end money-num tracking-normal tabular-nums font-black text-rose-600 dark:text-rose-400">{formatMoney(rem, settings)}</td>
+                      <td className="py-2.5 px-3">{proofThumbs(entry)}</td>
+                      <td className="py-2.5 px-2 text-end whitespace-nowrap">
                         {rem > 0 ? (
                           <button
                             type="button"
@@ -545,11 +545,11 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                   </div>
                   <div className="flex justify-between text-stone-400">
                     <span>Unsettled COD:</span>
-                    <strong dir="ltr" className="font-mono tracking-normal tabular-nums text-amber-600 dark:text-amber-400">{formatMoney((stats as any)?.unsettledCod || 0, settings)}</strong>
+                    <strong dir="ltr" className="money-num tracking-normal tabular-nums text-amber-600 dark:text-amber-400">{formatMoney((stats as any)?.unsettledCod || 0, settings)}</strong>
                   </div>
                   <div className="flex justify-between text-stone-400">
                     <span>Delivery Fees Earned:</span>
-                    <strong dir="ltr" className="font-mono tracking-normal tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoney(stats?.totalCommission || 0, settings)}</strong>
+                    <strong dir="ltr" className="money-num tracking-normal tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoney(stats?.totalCommission || 0, settings)}</strong>
                   </div>
                 </div>
               );
@@ -565,23 +565,23 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
               <table className="w-full text-start text-xs">
                 <thead>
                   <tr className="border-b border-stone-800 text-stone-400">
-                    <th className="pb-2 text-start">Order #</th>
-                    <th className="pb-2 text-start">Rider</th>
-                    <th className="pb-2 text-start">Customer</th>
-                    <th className="pb-2 text-end">Delivery Fee</th>
-                    <th className="pb-2 text-end">Bill Total</th>
-                    <th className="pb-2 text-end">Settlement</th>
+                    <th className="pb-2 px-2 text-start">Order #</th>
+                    <th className="pb-2 px-2 text-start">Rider</th>
+                    <th className="pb-2 px-2 text-start">Customer</th>
+                    <th className="pb-2 px-2 text-end">Delivery Fee</th>
+                    <th className="pb-2 px-2 text-end">Bill Total</th>
+                    <th className="pb-2 px-2 text-end">Settlement</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-800">
                   {deliveryOrders.map(ord => (
                     <tr key={ord.id}>
-                      <td className="py-2.5 font-mono font-bold text-amber-400">#{ord.orderNumber}</td>
-                      <td className="py-2.5 font-bold text-white">{ord.riderName || ord.riderId || 'Unassigned'}</td>
-                      <td className="py-2.5 text-stone-400">{ord.customerName || 'Delivery'}</td>
-                      <td dir="ltr" className="py-2.5 text-end font-mono tracking-normal tabular-nums">{formatMoney(ord.deliveryFee || 0, settings)}</td>
-                      <td dir="ltr" className="py-2.5 text-end font-mono tracking-normal tabular-nums font-bold text-white">{formatMoney(ord.totalAmount, settings)}</td>
-                      <td className="py-2.5 text-end">
+                      <td className="py-2.5 px-2 money-num font-bold text-amber-400">#{ord.orderNumber}</td>
+                      <td className="py-2.5 px-2 font-bold text-white">{ord.riderName || ord.riderId || 'Unassigned'}</td>
+                      <td className="py-2.5 px-2 text-stone-400">{ord.customerName || 'Delivery'}</td>
+                      <td dir="ltr" className="py-2.5 px-2 text-end money-num tracking-normal tabular-nums">{formatMoney(ord.deliveryFee || 0, settings)}</td>
+                      <td dir="ltr" className="py-2.5 px-2 text-end money-num tracking-normal tabular-nums font-bold text-white">{formatMoney(ord.totalAmount, settings)}</td>
+                      <td className="py-2.5 px-2 text-end">
                         {ord.riderSettled ? (
                           <span className="inline-flex items-center gap-1 text-emerald-400 font-bold">
                             <CheckCircle2 className="h-3.5 w-3.5" /> Settled

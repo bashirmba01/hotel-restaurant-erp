@@ -534,7 +534,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                       {table.tableNumber}
                     </div>
                     <div className="min-w-0">
-                      <span className="text-sm font-black text-white block truncate">
+                      <span className="text-[13px] font-black text-white block break-words leading-tight">
                         {t('Table', 'ٹیبل')} {table.tableNumber}
                       </span>
                       <span className="text-xs text-stone-400 flex items-center gap-1 font-semibold mt-0.5 whitespace-nowrap">
@@ -595,7 +595,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                     <div className="h-full p-2.5 rounded-2xl bg-stone-900/95 border border-stone-800 space-y-1 text-xs text-stone-300">
                       <div className="flex justify-between items-center">
                         <span className="text-stone-400">{t('Bill:', 'بل:')}</span>
-                        <span className="font-mono font-black text-sm text-amber-400 tabular-nums">
+                        <span className="money-num font-black text-sm text-amber-400 tabular-nums">
                           {activeOrder ? formatMoney(activeOrder.totalAmount, settings) : '—'}
                         </span>
                       </div>
@@ -608,7 +608,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                       {waiterLabel && (
                         <div className="flex justify-between items-center gap-2">
                           <span className="text-stone-400 shrink-0">{t('Waiter:', 'ویٹر:')}</span>
-                          <span className="font-bold text-white truncate">{waiterLabel}</span>
+                          <span className="font-bold text-white text-end break-words leading-snug min-w-0">{waiterLabel}</span>
                         </div>
                       )}
                       {table.guestCount ? (
@@ -1165,7 +1165,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                   <div className="p-3.5 rounded-2xl bg-stone-950 border border-purple-500/30 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-stone-400">{isEn ? 'Each Person Share:' : 'فی کس حصہ:'}</span>
-                      <span className="font-mono font-black text-emerald-400 text-base">
+                      <span className="money-num font-black text-emerald-400 text-base">
                         {formatMoney(splitResult.splitAmount, settings)}
                       </span>
                     </div>
@@ -1221,7 +1221,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
               </div>
               <div className="flex justify-between text-base font-black text-white pt-2 border-t border-stone-800">
                 <span>{t('Total Bill Amount:', 'کل رقم:')}</span>
-                <span className="font-mono text-emerald-400 font-bold">{formatMoney(settleTableConfirm.order.totalAmount, settings)}</span>
+                <span className="money-num text-emerald-400 font-bold">{formatMoney(settleTableConfirm.order.totalAmount, settings)}</span>
               </div>
             </div>
 

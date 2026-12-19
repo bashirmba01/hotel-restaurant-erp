@@ -478,6 +478,16 @@ html:not(.dark) .tokari-wallet-card {
   font-variant-numeric: tabular-nums;
 }
 
+/* Round 14: money numerals. Monospace (font-mono) gives "." and "," a
+   full-width cell, so "Rs. 1,078" rendered as "Rs . 1, 078". Money uses
+   the proportional UI font with tabular figures instead: digits stay
+   aligned, punctuation sits tight. */
+.money-num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+  unicode-bidi: isolate;
+}
+
 
 /* ==================================================== */
 /* AWAIS DESIGN SYSTEM (Phase 3) — dark premium charcoal */

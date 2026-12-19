@@ -78,7 +78,7 @@ const NeonCard: React.FC<{
         <p className="text-xs font-bold text-stone-300 mb-0.5">
           {t(label, labelUrdu || label, labelArabic || labelUrdu || label)}
         </p>
-        <p dir="ltr" className="text-2xl sm:text-3xl font-black text-white tracking-normal tabular-nums font-mono my-1">
+        <p dir="ltr" className="text-2xl sm:text-3xl font-black text-white tracking-normal tabular-nums money-num my-1">
           {value}
         </p>
         {sub && <p className="text-[11px] text-stone-400 font-medium">{sub}</p>}
@@ -607,7 +607,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               >
                 <span className="min-w-0">
                   <span className="block text-[11px] font-black uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{k.label}</span>
-                  <span dir="ltr" className="block text-2xl sm:text-3xl font-black text-stone-900 dark:text-white font-mono tabular-nums tracking-normal my-1">{k.value}</span>
+                  <span dir="ltr" className="block text-2xl sm:text-3xl font-black text-stone-900 dark:text-white money-num tabular-nums tracking-normal my-1">{k.value}</span>
                   <span className="block text-[11px] text-stone-500 dark:text-stone-400 font-medium">{k.sub}</span>
                   <Sparkline values={k.spark} stroke={k.stroke} fill={`color-mix(in srgb, ${k.stroke} 18%, transparent)`} />
                 </span>
@@ -736,7 +736,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {isUrdu ? 'پارٹی ادھار' : 'Credit'}
               </span>
             </div>
-            <div dir="ltr" className="text-2xl font-black font-mono tabular-nums tracking-normal text-emerald-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-2xl font-black money-num tabular-nums tracking-normal text-emerald-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {formatMoney(totalReceivables, settings)}
             </div>
             <div className="flex items-center justify-between text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -760,7 +760,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {isUrdu ? 'منڈی سپلائر' : 'Vendors'}
               </span>
             </div>
-            <div dir="ltr" className="text-2xl font-black font-mono tabular-nums tracking-normal text-rose-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-2xl font-black money-num tabular-nums tracking-normal text-rose-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {formatMoney(totalPayables, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -784,7 +784,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {rawMaterials.length} {isUrdu ? 'آئٹمز' : 'Items'}
               </span>
             </div>
-            <div dir="ltr" className="text-2xl font-black font-mono tabular-nums tracking-normal text-amber-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-2xl font-black money-num tabular-nums tracking-normal text-amber-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {formatMoney(rawStockValuation, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -808,7 +808,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {isNetProfitPositive ? '+Surplus' : '-Deficit'}
               </span>
             </div>
-            <div dir="ltr" className="text-2xl font-black font-mono tabular-nums tracking-normal text-cyan-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-2xl font-black money-num tabular-nums tracking-normal text-cyan-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {netProfit < 0 ? '-' : ''}{formatMoney(Math.abs(netProfit), settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -832,7 +832,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {expenseStats.totalCount} {isUrdu ? 'واؤچرز' : 'Vouchers'}
               </span>
             </div>
-            <div dir="ltr" className="text-2xl font-black font-mono tabular-nums tracking-normal text-orange-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-2xl font-black money-num tabular-nums tracking-normal text-orange-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {formatMoney(expenseStats.todayExpenses, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -856,7 +856,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {isUrdu ? 'موجود کیش' : 'Liquid'}
               </span>
             </div>
-            <div dir="ltr" className="text-2xl font-black font-mono tabular-nums tracking-normal text-teal-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-2xl font-black money-num tabular-nums tracking-normal text-teal-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {formatMoney(counterCash, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -1152,13 +1152,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
             </div>
             <div className="p-2.5 rounded-xl bg-stone-900/70 border border-stone-800">
               <span className="text-[10px] text-stone-400 block">{isUrdu ? 'اوسط بل' : 'Avg Ticket Size'}</span>
-              <strong dir="ltr" className="font-mono tabular-nums tracking-normal text-emerald-400 inline-block">
+              <strong dir="ltr" className="money-num tabular-nums tracking-normal text-emerald-400 inline-block">
                 {formatMoney(completedToday.length > 0 ? Math.round(todayRevenue / completedToday.length) : 0, settings)}
               </strong>
             </div>
             <div className="p-2.5 rounded-xl bg-stone-900/70 border border-stone-800">
               <span className="text-[10px] text-stone-400 block">{isUrdu ? '7 روزہ سیلز' : '7-Day Total Sales'}</span>
-              <strong dir="ltr" className="font-mono tabular-nums tracking-normal text-cyan-400 inline-block">
+              <strong dir="ltr" className="money-num tabular-nums tracking-normal text-cyan-400 inline-block">
                 {formatMoney(weeklyTrendData.reduce((s, d) => s + d.sales, 0), settings)}
               </strong>
             </div>
@@ -1247,7 +1247,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                     <div key={cat.name} className="space-y-1 text-xs">
                       <div className="flex items-center justify-between font-bold">
                         <span className="text-stone-200 truncate">{cat.name}</span>
-                        <span dir="ltr" className="font-mono tabular-nums tracking-normal text-stone-300 shrink-0 inline-block">
+                        <span dir="ltr" className="money-num tabular-nums tracking-normal text-stone-300 shrink-0 inline-block">
                           {formatMoney(cat.revenue, settings)} <span className="text-[10px] text-stone-500">({cat.pct}%)</span>
                         </span>
                       </div>
@@ -1285,7 +1285,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
             </div>
 
             <div>
-              <div dir="ltr" className="text-3xl font-black tracking-normal tabular-nums font-mono">
+              <div dir="ltr" className="text-3xl font-black tracking-normal tabular-nums money-num">
                 {formatMoney(counterCash, settings)}
               </div>
               <p className="text-[11px] opacity-85 mt-0.5 font-mono">
@@ -1430,7 +1430,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                     <span className="w-3 h-3 rounded-md shrink-0 shadow-xs" style={{ backgroundColor: ch.color }} />
                     <span className="font-bold text-stone-200 truncate">{ch.icon} {ch.label}</span>
                   </div>
-                  <div className="text-end shrink-0 ps-2 font-mono">
+                  <div className="text-end shrink-0 ps-2 money-num">
                     <span className="font-bold text-white block tabular-nums">{ch.count} ({ch.percent}%)</span>
                     <span dir="ltr" className="text-[10px] text-stone-400 tabular-nums tracking-normal inline-block">{formatMoney(ch.revenue, settings)}</span>
                   </div>
@@ -1486,7 +1486,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                       <span>{dish.medal}</span>
                       <span>{isUrdu ? dish.nameUrdu : dish.name}</span>
                     </span>
-                    <div className="text-end font-mono shrink-0 ps-2">
+                    <div className="text-end money-num shrink-0 ps-2">
                       <span className="font-bold text-amber-400">{dish.qty} {isUrdu ? 'پلیٹ' : 'sold'}</span>
                       <span dir="ltr" className="text-stone-400 text-[11px] ps-2 tabular-nums tracking-normal inline-block">{formatMoney(dish.revenue, settings)}</span>
                     </div>
@@ -1570,10 +1570,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 </div>
 
                 <div className="text-end shrink-0">
-                  <span dir="ltr" className="text-xs font-black text-amber-400 font-mono tabular-nums tracking-normal block">
+                  <span dir="ltr" className="text-xs font-black text-amber-400 money-num tabular-nums tracking-normal block">
                     {formatMoney(item.salesTotal, settings)}
                   </span>
-                  <span dir="ltr" className="text-[10px] font-bold text-emerald-400 font-mono tabular-nums tracking-normal inline-block">
+                  <span dir="ltr" className="text-[10px] font-bold text-emerald-400 money-num tabular-nums tracking-normal inline-block">
                     +{formatMoney(item.commissionTotal, settings)} {t('comm.', 'کمیشن', 'عمولة')}
                   </span>
                 </div>
@@ -1636,7 +1636,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                     <span className={`text-[10px] px-2 py-0.5 rounded-full border font-black ${statusColor(order.status)}`}>
                       {statusLabel(order.status)}
                     </span>
-                    <span dir="ltr" className="text-xs font-black text-white font-mono tabular-nums tracking-normal inline-block">
+                    <span dir="ltr" className="text-xs font-black text-white money-num tabular-nums tracking-normal inline-block">
                       {formatMoney(order.totalAmount, settings)}
                     </span>
                   </div>

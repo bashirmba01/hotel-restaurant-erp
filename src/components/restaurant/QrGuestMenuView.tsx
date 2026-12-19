@@ -294,7 +294,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
                 </div>
                 <p className="text-[11px] text-stone-400 line-clamp-1">{item.description || (isUrdu ? item.name : item.nameUrdu)}</p>
                 <div className="flex items-center justify-between mt-2">
-                  <span className="font-mono font-black text-sm text-amber-400">
+                  <span className="money-num font-black text-sm text-amber-400">
                     {item.variants && item.variants.length > 0
                       ? `From ${formatMoney(Math.min(...item.variants.map(v => v.price)), settings)}`
                       : formatMoney(item.price, settings)}
@@ -318,7 +318,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
               <ShoppingBag className="h-5 w-5" />
               {cart.reduce((s, i) => s + i.qty, 0)} {isUrdu ? 'آئٹمز کارٹ میں' : 'Items in Order'}
             </span>
-            <span className="font-mono text-base">{formatMoney(totalAmount, settings)} →</span>
+            <span className="money-num text-base">{formatMoney(totalAmount, settings)} →</span>
           </button>
         </div>
       )}
@@ -343,7 +343,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
                     }`}
                   >
                     <span>{v.name}</span>
-                    <span className="font-mono">{formatMoney(v.price, settings)}</span>
+                    <span className="money-num">{formatMoney(v.price, settings)}</span>
                   </div>
                 ))}
               </div>
@@ -362,7 +362,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
                       }`}
                     >
                       <span className="flex items-center gap-2">{sel && <Check className="h-3.5 w-3.5" />} {m.name}</span>
-                      <span className="font-mono">+{formatMoney(m.price, settings)}</span>
+                      <span className="money-num">+{formatMoney(m.price, settings)}</span>
                     </div>
                   );
                 })}
@@ -400,7 +400,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
                   <div key={c.id} className="p-2.5 rounded-xl bg-stone-950 border border-stone-800 flex items-center justify-between text-xs">
                     <div className="min-w-0 flex-1">
                       <p className="font-bold text-white truncate">{c.menuItem.name} {c.selectedVariant ? `(${c.selectedVariant.name})` : ''}</p>
-                      <p className="text-amber-400 font-mono">{formatMoney(p * c.qty, settings)}</p>
+                      <p className="text-amber-400 money-num">{formatMoney(p * c.qty, settings)}</p>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <button onClick={() => setCart(prev => prev.map(x => x.id === c.id ? { ...x, qty: x.qty - 1 } : x).filter(x => x.qty > 0))} className="p-1 rounded bg-stone-800"><Minus className="h-3 w-3" /></button>
@@ -422,9 +422,9 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
               </div>
             </div>
             <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 text-xs space-y-1">
-              <div className="flex justify-between text-stone-400"><span>Subtotal:</span><span className="font-mono">{formatMoney(subtotal, settings)}</span></div>
-              <div className="flex justify-between text-stone-400"><span>Tax &amp; Service:</span><span className="font-mono">{formatMoney(taxAmount + serviceCharges, settings)}</span></div>
-              <div className="flex justify-between text-sm font-black text-white pt-1 border-t border-stone-800"><span>Total:</span><span className="font-mono text-amber-400">{formatMoney(totalAmount, settings)}</span></div>
+              <div className="flex justify-between text-stone-400"><span>Subtotal:</span><span className="money-num">{formatMoney(subtotal, settings)}</span></div>
+              <div className="flex justify-between text-stone-400"><span>Tax &amp; Service:</span><span className="money-num">{formatMoney(taxAmount + serviceCharges, settings)}</span></div>
+              <div className="flex justify-between text-sm font-black text-white pt-1 border-t border-stone-800"><span>Total:</span><span className="money-num text-amber-400">{formatMoney(totalAmount, settings)}</span></div>
             </div>
             <button
               onClick={handleSubmitQrOrder}

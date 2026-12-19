@@ -423,10 +423,10 @@ export const RawMaterialInventoryView: React.FC = () => {
                               {isEn ? 'Alert under' : 'الرٹ حد'}: {item.minAlertStock} {item.unit}
                             </span>
                           </td>
-                          <td className="py-3 px-3 font-mono text-stone-300">
+                          <td className="py-3 px-3 money-num text-stone-300">
                             {formatMoney(item.costPerUnit, settings)} / {item.unit}
                           </td>
-                          <td className="py-3 px-3 font-mono font-bold text-amber-400">
+                          <td className="py-3 px-3 money-num font-bold text-amber-400">
                             {formatMoney(Math.round(item.currentStock * item.costPerUnit), settings)}
                           </td>
                           <td className="py-3 px-3 text-stone-400 text-[11px]">
@@ -482,7 +482,7 @@ export const RawMaterialInventoryView: React.FC = () => {
                       <h4 className="font-bold text-stone-100">{dish.name}</h4>
                       <span className="text-xs text-amber-400 font-urdu">{dish.nameUrdu}</span>
                     </div>
-                    <span className="font-mono font-bold text-sm text-emerald-400">
+                    <span className="money-num font-bold text-sm text-emerald-400">
                       {formatMoney(dish.price, settings)}
                     </span>
                   </div>
@@ -560,9 +560,9 @@ export const RawMaterialInventoryView: React.FC = () => {
                   return (
                     <tr key={dish.id}>
                       <td className="py-2 font-bold text-white">{dish.name}</td>
-                      <td className="py-2 text-end font-mono">{formatMoney(dish.price, settings)}</td>
-                      <td className="py-2 text-end font-mono text-stone-400">{formatMoney(dish.costPrice || effCost, settings)}</td>
-                      <td className="py-2 text-end font-mono text-amber-400">{bomCost > 0 ? formatMoney(Math.round(bomCost), settings) : 'Est. Standard'}</td>
+                      <td className="py-2 text-end money-num">{formatMoney(dish.price, settings)}</td>
+                      <td className="py-2 text-end money-num text-stone-400">{formatMoney(dish.costPrice || effCost, settings)}</td>
+                      <td className="py-2 text-end money-num text-amber-400">{bomCost > 0 ? formatMoney(Math.round(bomCost), settings) : 'Est. Standard'}</td>
                       <td className="py-2 text-end font-mono font-bold text-emerald-400">{marginPct}%</td>
                     </tr>
                   );
@@ -692,8 +692,8 @@ export const RawMaterialInventoryView: React.FC = () => {
                   <div className={`p-3 rounded-2xl border text-[11px] flex flex-wrap items-center justify-between gap-2 ${lowItem ? 'bg-rose-500/10 border-rose-500/40 text-rose-300' : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'}`}>
                     <span>
                       <strong>{isEn ? 'Live Preview:' : 'پیش نظارہ:'}</strong>{' '}
-                      {isEn ? 'Est. Cost' : 'تخمینی لاگت'}: <strong className="font-mono">{formatMoney(Math.round(estTotalCost), settings)}</strong> ·{' '}
-                      {isEn ? 'Per Portion' : 'فی پورشن'}: <strong className="font-mono">{formatMoney(estPerPortion, settings)}</strong>
+                      {isEn ? 'Est. Cost' : 'تخمینی لاگت'}: <strong className="money-num">{formatMoney(Math.round(estTotalCost), settings)}</strong> ·{' '}
+                      {isEn ? 'Per Portion' : 'فی پورشن'}: <strong className="money-num">{formatMoney(estPerPortion, settings)}</strong>
                     </span>
                     {lowItem && (
                       <span className="font-bold text-rose-400">
@@ -722,11 +722,11 @@ export const RawMaterialInventoryView: React.FC = () => {
                     <div key={log.id} className="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-1">
                       <div className="flex items-center justify-between font-bold text-white">
                         <span>{log.batchQty}x {log.dishName}</span>
-                        <span className={log.variance > 0 ? 'text-rose-400 font-mono' : 'text-emerald-400 font-mono'}>
+                        <span className={log.variance > 0 ? 'text-rose-400 money-num' : 'text-emerald-400 money-num'}>
                           Variance: {log.variance >= 0 ? '+' : ''}{formatMoney(log.variance, settings)}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between text-[11px] text-stone-400 font-mono">
+                      <div className="flex items-center justify-between text-[11px] text-stone-400 money-num">
                         <span>Std: {formatMoney(log.standardCost, settings)} • Actual: {formatMoney(log.actualCost, settings)}</span>
                         <span>Waste: {log.wasteQty} • {new Date(log.timestamp).toLocaleTimeString()}</span>
                       </div>

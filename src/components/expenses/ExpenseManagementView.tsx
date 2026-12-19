@@ -202,7 +202,7 @@ export const ExpenseManagementView: React.FC = () => {
               <TrendingDown className="h-4 w-4" />
             </div>
           </div>
-          <span className="text-2xl sm:text-3xl font-black text-rose-400 font-mono block">
+          <span className="text-2xl sm:text-3xl font-black text-rose-400 money-num block">
             {formatMoney(stats.todayExpenses, settings)}
           </span>
           <span className="text-[10px] text-stone-400 mt-1 block">
@@ -218,7 +218,7 @@ export const ExpenseManagementView: React.FC = () => {
               <Calendar className="h-4 w-4" />
             </div>
           </div>
-          <span className="text-2xl sm:text-3xl font-black text-amber-400 font-mono block">
+          <span className="text-2xl sm:text-3xl font-black text-amber-400 money-num block">
             {formatMoney(stats.thisMonthExpenses, settings)}
           </span>
           <span className="text-[10px] text-stone-400 mt-1 block">
@@ -234,7 +234,7 @@ export const ExpenseManagementView: React.FC = () => {
               <TrendingUp className="h-4 w-4" />
             </div>
           </div>
-          <span className="text-2xl sm:text-3xl font-black text-emerald-400 font-mono block">
+          <span className="text-2xl sm:text-3xl font-black text-emerald-400 money-num block">
             {formatMoney(stats.todaySales, settings)}
           </span>
           <span className="text-[10px] text-stone-400 mt-1 block">
@@ -254,7 +254,7 @@ export const ExpenseManagementView: React.FC = () => {
               <Sparkles className="h-4 w-4" />
             </div>
           </div>
-          <span className={`text-2xl sm:text-3xl font-black font-mono block ${stats.netProfitToday >= 0 ? 'text-cyan-400' : 'text-rose-400'}`}>
+          <span className={`text-2xl sm:text-3xl font-black money-num block ${stats.netProfitToday >= 0 ? 'text-cyan-400' : 'text-rose-400'}`}>
             {formatMoney(stats.netProfitToday, settings)}
           </span>
           <span className="text-[10px] text-stone-400 mt-1 block">
@@ -349,7 +349,7 @@ export const ExpenseManagementView: React.FC = () => {
             <Receipt className="h-4 w-4 text-rose-400" />
             {t('Itemized Expense Roster', 'اخراجات کی تفصیل')} ({filteredExpenses.length})
           </h3>
-          <span className="text-xs font-mono font-bold text-rose-400">
+          <span className="text-xs money-num font-bold text-rose-400">
             {t('Total Filtered:', 'منتخب ٹوٹل:')} {formatMoney(filteredExpenses.reduce((s, e) => s + e.amount, 0), settings)}
           </span>
         </div>
@@ -413,7 +413,7 @@ export const ExpenseManagementView: React.FC = () => {
                       </span>
                     </td>
 
-                    <td className="py-3 text-center font-mono font-black text-rose-400 text-sm">
+                    <td className="py-3 text-center money-num font-black text-rose-400 text-sm">
                       {formatMoney(exp.amount, settings)}
                     </td>
 

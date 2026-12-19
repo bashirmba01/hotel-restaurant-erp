@@ -440,7 +440,7 @@ export const KitchenKdsView: React.FC = () => {
 
       {/* Ready Alert Toast */}
       {readyToast && (
-        <div className="p-3.5 rounded-2xl bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 text-xs font-bold flex items-center justify-between gap-2 shadow-xl animate-in fade-in">
+        <div role="status" className="fixed top-20 end-4 z-[200] w-[calc(100%-2rem)] max-w-md p-3.5 rounded-2xl bg-emerald-950 border border-emerald-500/50 text-emerald-300 text-xs font-bold flex items-center justify-between gap-2 shadow-2xl animate-in fade-in">
           <div className="flex items-center gap-2">
             <Bell className="h-4 w-4 text-emerald-400 animate-bounce" />
             <span>{readyToast}</span>

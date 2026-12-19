@@ -18,7 +18,7 @@ import {
 } from '../../types';
 import { dataService } from '../../services/dataService';
 import { formatMoney } from '../../utils/money';
-import { computeBill, clampDiscount } from '../../utils/billing';
+import { computeBill, clampDiscount, computeSubtotal } from '../../utils/billing';
 import { createWhatsAppLink } from '../../utils/whatsapp';
 import { KotModal } from './KotModal';
 import { ReceiptModal } from './ReceiptModal';
@@ -194,9 +194,14 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     };
     window.addEventListener('restaurant_menu_updated', refreshMenuAndDb);
     window.addEventListener('restaurant_db_ready', refreshMenuAndDb);
+    // Round 14: incremental KOTs arriving via waiter/KDS paths dispatch
+    // restaurant_data_updated; without this the POS orders state (and the
+    // settle total) went stale while settleOrder used the fresh record.
+    window.addEventListener('restaurant_data_updated', refreshMenuAndDb);
     return () => {
       window.removeEventListener('restaurant_menu_updated', refreshMenuAndDb);
       window.removeEventListener('restaurant_db_ready', refreshMenuAndDb);
+      window.removeEventListener('restaurant_data_updated', refreshMenuAndDb);
     };
   }, []);
 
@@ -1084,7 +1089,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     <div className="space-y-4 w-full">
       {/* Scan Toast Banner */}
       {scanToast && (
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-stone-900 border border-emerald-500/60 dark:border-amber-500/50 text-stone-900 dark:text-white text-xs font-bold flex items-center justify-between gap-2 shadow-xl animate-in fade-in">
+        <div role="status" className="fixed top-20 end-4 z-[200] w-[calc(100%-2rem)] max-w-md p-3.5 rounded-2xl bg-white dark:bg-stone-900 border border-emerald-500/60 dark:border-amber-500/50 text-stone-900 dark:text-white text-xs font-bold flex items-center justify-between gap-2 shadow-2xl animate-in fade-in">
           <div className="flex items-center gap-2 min-w-0">
             <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span className="text-stone-900 dark:text-white">{scanToast.message}</span>
@@ -1315,7 +1320,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
             <div>
               <h4 className="text-xs sm:text-sm font-black text-stone-900 dark:text-white flex items-center gap-1.5">
                 <span>{t('Home Delivery & Live Dispatching', 'ہوم ڈلیوری و لائیو لوکیشن روانگی')}</span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-500/20 text-purple-800 dark:text-purple-300 border border-purple-300 dark:border-purple-500/40">
+                <span className="text-[10px] money-num px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-500/20 text-purple-800 dark:text-purple-300 border border-purple-300 dark:border-purple-500/40">
                   {formatMoney(settings.deliveryFeeDefault, settings)} {t('Delivery Fee', 'ڈلیوری فیس')}
                 </span>
               </h4>
@@ -1586,16 +1591,17 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   <div className="flex flex-col items-start gap-1 mb-1 min-w-0">
                     <span
                       onClick={() => handleOpenItem(item)}
-                      className="text-xs font-black text-stone-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors line-clamp-2 break-words leading-snug cursor-pointer min-w-0 w-full min-h-[2rem]"
+                      title={isEn ? item.name : item.nameUrdu}
+                      className="text-[11.5px] font-black text-stone-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors line-clamp-3 break-words leading-snug cursor-pointer min-w-0 w-full min-h-[2.6rem]"
                     >
                       {isEn ? item.name : item.nameUrdu}
                     </span>
                     {item.variants && item.variants.length > 0 ? (
-                      <span dir="ltr" className="text-[10.5px] font-black px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 font-mono tracking-normal tabular-nums whitespace-nowrap">
+                      <span dir="ltr" className="text-[10.5px] font-black px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 money-num tracking-normal tabular-nums whitespace-nowrap">
                         {isEn ? 'From ' : 'شروع '}{formatMoney(Math.min(...item.variants.map(v => v.price)), settings)}
                       </span>
                     ) : (
-                      <span dir="ltr" className="text-[10.5px] font-black px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 font-mono tracking-normal tabular-nums whitespace-nowrap">
+                      <span dir="ltr" className="text-[10.5px] font-black px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 money-num tracking-normal tabular-nums whitespace-nowrap">
                         {formatMoney(item.price, settings)}
                       </span>
                     )}
@@ -1815,7 +1821,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
               <div className="flex items-center justify-between font-black text-stone-900 dark:text-white pt-1.5 border-t border-amber-200 dark:border-amber-500/20 text-xs">
                 <span className="text-stone-600 dark:text-stone-300">{t('Current Running Bill:', 'موجودہ بل:')}</span>
-                <span dir="ltr" className="font-mono tracking-normal tabular-nums text-emerald-700 dark:text-emerald-400 text-sm">{formatMoney(activeTableOrder.totalAmount, settings)}</span>
+                <span dir="ltr" className="money-num tracking-normal tabular-nums text-emerald-700 dark:text-emerald-400 text-sm">{formatMoney(activeTableOrder.totalAmount, settings)}</span>
               </div>
 
               {/* Table Bill Actions: Print Bill (کچا بل), Settle Table & Void (PIN) */}
@@ -1854,11 +1860,31 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                 </button>
                 </div>
               </div>
-              {tableSettleModalOpen && (
+              {tableSettleModalOpen && (() => {
+                // Round 14: recompute from the FRESH stored order's items
+                // (all KOTs) at render/open time — never trust a possibly
+                // stale totalAmount snapshot. Items are the truth.
+                const freshOrder = dataService.getOrders().find(o => o.id === activeTableOrder.id) || activeTableOrder;
+                const itemsSubtotal = computeSubtotal(freshOrder.items || []);
+                const settleBill = computeBill({
+                  subtotal: itemsSubtotal,
+                  discount: freshOrder.discount || 0,
+                  gstRate: freshOrder.gstRateSnapshot ?? settings.gstRate,
+                  serviceChargeRate: freshOrder.serviceRateSnapshot ?? settings.serviceChargeRate,
+                  serviceApplies: freshOrder.orderType === 'dine_in',
+                  deliveryFee: freshOrder.deliveryFee || 0,
+                });
+                const settleItemCount = (freshOrder.items || []).reduce((s, it) => s + it.qty, 0);
+                return (
                 <div className="p-2.5 rounded-xl bg-stone-900 border border-emerald-500/40 space-y-2 text-[11px] mt-1">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-emerald-300">Settle {formatMoney(activeTableOrder.totalAmount, settings)}:</span>
+                    <span className="font-bold text-emerald-300">Settle {formatMoney(settleBill.total, settings)}:</span>
                     <button type="button" onClick={() => setTableSettleModalOpen(false)} className="text-stone-400 hover:text-white">×</button>
+                  </div>
+                  <div className="space-y-0.5 text-stone-400">
+                    <div className="flex justify-between"><span>{t('Items', 'آئٹمز')} ({settleItemCount})</span><span dir="ltr" className="money-num tabular-nums">{formatMoney(settleBill.subtotal, settings)}</span></div>
+                    {settleBill.discount > 0 && <div className="flex justify-between"><span>{t('Discount', 'رعایت')}</span><span dir="ltr" className="money-num tabular-nums">−{formatMoney(settleBill.discount, settings)}</span></div>}
+                    <div className="flex justify-between"><span>{t('Tax + Service', 'ٹیکس + سروس')}</span><span dir="ltr" className="money-num tabular-nums">{formatMoney(settleBill.taxAmount + settleBill.serviceCharges, settings)}</span></div>
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
                     <button type="button" onClick={() => handleSettleActiveTable('cash')} className="py-1.5 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer">Cash</button>
@@ -1866,7 +1892,8 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                     <button type="button" onClick={() => handleSettleActiveTable('online')} className="py-1.5 rounded-lg bg-purple-600 text-white font-bold cursor-pointer">Online</button>
                   </div>
                 </div>
-              )}
+                );
+              })()}
             </div>
           )}
 
@@ -1914,7 +1941,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                           ★ {item.specialNotes}
                         </span>
                       )}
-                      <span dir="ltr" className="text-[10px] font-mono tracking-normal tabular-nums text-stone-700 dark:text-stone-300 font-bold">
+                      <span dir="ltr" className="text-[10px] money-num tracking-normal tabular-nums text-stone-700 dark:text-stone-300 font-bold">
                         {formatMoney(lineTotal, settings)}
                       </span>
                     </div>
@@ -1953,7 +1980,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
             <div className="space-y-1.5 pt-2 border-t border-stone-200 dark:border-stone-800 text-xs">
               <div className="flex justify-between text-stone-600 dark:text-stone-400">
                 <span>{t('Subtotal:', 'ذیلی میزان:')}</span>
-                <span dir="ltr" className="font-mono tracking-normal tabular-nums font-bold text-stone-900 dark:text-white">{formatMoney(cartSubtotal, settings)}</span>
+                <span dir="ltr" className="money-num tracking-normal tabular-nums font-bold text-stone-900 dark:text-white">{formatMoney(cartSubtotal, settings)}</span>
               </div>
 
               <div className="flex justify-between items-center text-stone-600 dark:text-stone-400">
@@ -1969,20 +1996,20 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
               <div className="flex justify-between text-stone-600 dark:text-stone-400">
                 <span>{t(`GST / Sales Tax (${settings.gstRate}%):`, `سیلز ٹیکس (${settings.gstRate}%):`)}</span>
-                <span dir="ltr" className="font-mono tracking-normal tabular-nums font-bold text-stone-800 dark:text-stone-200">{formatMoney(taxAmount, settings)}</span>
+                <span dir="ltr" className="money-num tracking-normal tabular-nums font-bold text-stone-800 dark:text-stone-200">{formatMoney(taxAmount, settings)}</span>
               </div>
 
               {orderType === 'dine_in' && (
                 <div className="flex justify-between text-stone-600 dark:text-stone-400">
                   <span>{t(`Service Charges (${settings.serviceChargeRate}%):`, `سروس چارجز (${settings.serviceChargeRate}%):`)}</span>
-                  <span dir="ltr" className="font-mono tracking-normal tabular-nums font-bold text-stone-800 dark:text-stone-200">{formatMoney(serviceCharges, settings)}</span>
+                  <span dir="ltr" className="money-num tracking-normal tabular-nums font-bold text-stone-800 dark:text-stone-200">{formatMoney(serviceCharges, settings)}</span>
                 </div>
               )}
 
               {orderType === 'delivery' && (
                 <div className="flex justify-between text-stone-600 dark:text-stone-400">
                   <span>{t('Delivery Charges:', 'ڈلیوری چارجز:')}</span>
-                  <span dir="ltr" className="font-mono tracking-normal tabular-nums font-bold text-stone-800 dark:text-stone-200">{formatMoney(deliveryFee, settings)}</span>
+                  <span dir="ltr" className="money-num tracking-normal tabular-nums font-bold text-stone-800 dark:text-stone-200">{formatMoney(deliveryFee, settings)}</span>
                 </div>
               )}
 
@@ -2011,13 +2038,13 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
               {currentWaiter && (
                 <div className="flex justify-between text-cyan-700 dark:text-cyan-400/90 text-[11px] pt-1 border-t border-stone-200 dark:border-stone-800/80">
                   <span>{t('Staff Commission Earned:', 'ویٹر کمیشن رقم:')}</span>
-                  <span dir="ltr" className="font-mono tracking-normal tabular-nums font-bold">{formatMoney(estimatedCommission, settings)} ({currentWaiter.commissionRate}%)</span>
+                  <span dir="ltr" className="money-num tracking-normal tabular-nums font-bold">{formatMoney(estimatedCommission, settings)} ({currentWaiter.commissionRate}%)</span>
                 </div>
               )}
 
               <div className="flex justify-between text-sm font-black text-stone-900 dark:text-white pt-2 border-t border-dashed border-stone-300 dark:border-stone-700">
                 <span>{t('Net Payable:', 'کل واجب الادا:')}</span>
-                <span dir="ltr" className="text-base font-mono tracking-normal tabular-nums text-amber-700 dark:text-amber-400 font-black">{formatMoney(grandTotal, settings)}</span>
+                <span dir="ltr" className="text-base money-num tracking-normal tabular-nums text-amber-700 dark:text-amber-400 font-black">{formatMoney(grandTotal, settings)}</span>
               </div>
 
               {/* Action Buttons */}
@@ -2709,7 +2736,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                             <span className="font-bold text-xs text-white leading-snug">
                               {v.name}
                             </span>
-                            <span className="font-mono font-black text-xs px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-400 shrink-0">
+                            <span className="money-num font-black text-xs px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-400 shrink-0">
                               {formatMoney(v.price, settings)}
                             </span>
                           </div>
@@ -2786,7 +2813,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                           </span>
                           <span>{mod.name}</span>
                         </div>
-                        {mod.price > 0 && <span className="font-mono text-amber-400">+{formatMoney(mod.price, settings)}</span>}
+                        {mod.price > 0 && <span className="money-num text-amber-400">+{formatMoney(mod.price, settings)}</span>}
                       </div>
                     );
                   })}
@@ -2810,7 +2837,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
             {/* Bottom Confirm Action Bar */}
             <div className="pt-2 border-t border-stone-800 flex items-center justify-between gap-3">
-              <div className="text-xs font-mono">
+              <div className="text-xs money-num">
                 <span className="text-stone-300 block">{t('Selected Total:', 'کل رقم:')}</span>
                 <span dir="ltr" className="text-base font-black tracking-normal tabular-nums text-amber-400">
                   {formatMoney(((activeVariant ? activeVariant.price : selectedItemForModal.price) + activeModifiers.reduce((s, m) => s + m.price, 0)), settings)}
@@ -3177,7 +3204,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
                       <div className="text-start sm:text-end">
                         <span className="text-[10px] text-stone-400 block">{t('Total Amount', 'کل رقم')}</span>
-                        <span className="font-mono font-black text-white text-base">
+                        <span className="money-num font-black text-white text-base">
                           {formatMoney(order.totalAmount, settings)}
                         </span>
                       </div>
@@ -3202,7 +3229,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                               {it.specialNotes && <span className="text-rose-400 text-[10px] block">★ {it.specialNotes}</span>}
                             </span>
                           </div>
-                          <span className="font-mono text-stone-400">
+                          <span className="money-num text-stone-400">
                             {formatMoney(it.menuItem.price * it.qty, settings)}
                           </span>
                         </div>
@@ -3317,7 +3344,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
             </div>
             <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 flex justify-between items-center text-xs">
               <span className="text-stone-400">{t('Bill Total Payable:', 'کل بل رقم:')}</span>
-              <span dir="ltr" className="text-base font-mono tracking-normal tabular-nums font-black text-amber-400">{formatMoney(grandTotal, settings)}</span>
+              <span dir="ltr" className="text-base money-num tracking-normal tabular-nums font-black text-amber-400">{formatMoney(grandTotal, settings)}</span>
             </div>
             <div className="space-y-3 text-xs">
               <div>
@@ -3338,7 +3365,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
               const diff = grandTotal - splitSum;
               return (
                 <div className="space-y-3 pt-2 border-t border-stone-800">
-                  <div className="flex justify-between text-xs font-mono">
+                  <div className="flex justify-between text-xs money-num">
                     <span className="text-stone-400">Entered Sum:</span>
                     <span className={diff === 0 ? 'text-emerald-400 font-black' : 'text-rose-400 font-bold'}>
                       {formatMoney(splitSum, settings)} {diff !== 0 ? `(${diff > 0 ? `${diff} short` : `${Math.abs(diff)} excess`})` : '✓ Exact'}

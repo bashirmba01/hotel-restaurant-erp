@@ -41,7 +41,7 @@ import {
 import { idb } from './indexedDbService';
 import { getRestaurantTenantDomain, restaurantSaasService } from './saasSubscriptionService';
 import { hashCredential, verifyCredential, isCredentialHash } from '../utils/credentialHash';
-import { computeBill } from '../utils/billing';
+import { computeBill, computeSubtotal } from '../utils/billing';
 
 // Credential fields must never leave this device: not in cloud sync payloads, not in backups.
 const CREDENTIAL_FIELDS = ['loginPin', 'loginPassword', 'pinHash', 'passwordHash', 'wifiPassword'];
@@ -1105,6 +1105,26 @@ class HotelRestaurantDataService {
     // Legacy orders settled before settledAt existed: paid + completed = settled.
     if (order.paymentStatus !== 'pending' && order.status === 'completed') return null;
 
+    // Round 14: recompute the bill from the order's items (all KOTs) so the
+    // recorded sale always equals what the settle modal showed — a stale
+    // stored totalAmount can never under/over-record revenue.
+    {
+      const settings = this.getSettings();
+      const recomputed = computeBill({
+        subtotal: computeSubtotal(order.items || []),
+        discount: order.discount || 0,
+        gstRate: order.gstRateSnapshot ?? settings.gstRate,
+        serviceChargeRate: order.serviceRateSnapshot ?? settings.serviceChargeRate,
+        serviceApplies: order.orderType === 'dine_in',
+        deliveryFee: order.deliveryFee || 0,
+      });
+      order.subtotal = recomputed.subtotal;
+      order.discount = recomputed.discount;
+      order.taxAmount = recomputed.taxAmount;
+      order.serviceCharges = recomputed.serviceCharges;
+      order.totalAmount = recomputed.total;
+    }
+
     // Split tender must equal the bill exactly. Excess is rejected outright —
     // it is change to hand back, never revenue to record.
     if (paymentMethod === 'split') {
@@ -2069,7 +2089,9 @@ class HotelRestaurantDataService {
   // Currency & Internationalization Helper
   formatCurrency(amount: number): string {
     const s = this.getSettings();
-    const sym = s.currencySymbol || s.defaultCurrency || 'Rs.';
+    const raw = s.currencySymbol || s.defaultCurrency || 'Rs.';
+    // Round 14: "Rs 1,078" standard — no trailing dot on the rupee symbol.
+    const sym = /^rs\.?$/i.test(raw.trim()) ? 'Rs' : raw;
     return `${sym} ${amount.toLocaleString()}`;
   }
 }

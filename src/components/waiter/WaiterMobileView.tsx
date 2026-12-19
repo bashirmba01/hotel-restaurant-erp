@@ -745,7 +745,7 @@ export const WaiterMobileView: React.FC = () => {
     <div className="w-full max-w-[1920px] 2xl:max-w-none mx-auto space-y-4 pb-24 px-1 sm:px-2">
       {/* Toast Notification */}
       {orderSentToast && (
-        <div className="p-3.5 rounded-2xl bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 text-xs font-bold flex items-center justify-between gap-2 shadow-lg animate-in fade-in">
+        <div role="status" className="fixed top-20 end-4 z-[200] w-[calc(100%-2rem)] max-w-md p-3.5 rounded-2xl bg-emerald-950 border border-emerald-500/50 text-emerald-300 text-xs font-bold flex items-center justify-between gap-2 shadow-2xl animate-in fade-in">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-400" />
             <span>{orderSentToast}</span>
@@ -821,21 +821,21 @@ export const WaiterMobileView: React.FC = () => {
 
           <div className="p-2.5 rounded-2xl bg-stone-900/90 border border-stone-800/80">
             <span className="text-[10px] text-stone-400 block">{t('Shift Sales', 'سیلز والیوم')}</span>
-            <span className="text-base font-black text-amber-400 font-mono">
+            <span className="text-base font-black text-amber-400 money-num">
               {formatMoney(waiterStats?.totalSales || 0, settings)}
             </span>
           </div>
 
           <div className="p-2.5 rounded-2xl bg-emerald-950/30 border border-emerald-500/30">
             <span className="text-[10px] text-emerald-400 block font-bold">{t('Earned Commission', 'کمیشن کمائی')}</span>
-            <span className="text-base font-black text-emerald-300 font-mono">
+            <span className="text-base font-black text-emerald-300 money-num">
               {formatMoney(waiterStats?.totalCommission || 0, settings)}
             </span>
           </div>
 
           <div className="p-2.5 rounded-2xl bg-stone-900/90 border border-stone-800/80">
             <span className="text-[10px] text-stone-400 block">{t('Base Salary', 'ماہانہ تنخواہ')}</span>
-            <span className="text-base font-black text-stone-200 font-mono">
+            <span className="text-base font-black text-stone-200 money-num">
               {formatMoney(loggedWaiter.baseSalary || 25000, settings)}
             </span>
           </div>
@@ -1035,7 +1035,7 @@ export const WaiterMobileView: React.FC = () => {
                   </p>
 
                   <div className="mt-1 flex items-center justify-between">
-                    <span className="text-xs font-black text-amber-400 font-mono">
+                    <span className="text-xs font-black text-amber-400 money-num">
                       {formatMoney(item.variants && item.variants.length > 0 ? Math.min(...item.variants.map(v => v.price)) : item.price, settings)}
                     </span>
                   </div>
@@ -1284,7 +1284,7 @@ export const WaiterMobileView: React.FC = () => {
                             {it.selectedVariant && <span className="text-stone-400"> ({it.selectedVariant.name})</span>}
                             {it.portionSelected && <span className="text-stone-400"> ({it.portionSelected})</span>}
                           </span>
-                          <span className="font-mono text-stone-400">
+                          <span className="money-num text-stone-400">
                             {formatMoney(it.menuItem.price * it.qty, settings)}
                           </span>
                         </div>
@@ -1295,14 +1295,14 @@ export const WaiterMobileView: React.FC = () => {
                     <div className="flex items-center justify-between pt-1 text-xs">
                       <div>
                         <span className="text-stone-400 block">{t('Total Bill:', 'کل بل:')}</span>
-                        <span className="text-sm font-black text-amber-400 font-mono">
+                        <span className="text-sm font-black text-amber-400 money-num">
                           {formatMoney(order.totalAmount, settings)}
                         </span>
                       </div>
 
                       <div className="text-end">
                         <span className="text-stone-400 block">{t('My Commission:', 'میرا کمیشن:')}</span>
-                        <span className="text-xs font-black text-emerald-400 font-mono">
+                        <span className="text-xs font-black text-emerald-400 money-num">
                           +{formatMoney(order.waiterCommission || Math.round((order.subtotal * (loggedWaiter.commissionRate || 0)) / 100), settings)}
                         </span>
                       </div>
@@ -1357,14 +1357,14 @@ export const WaiterMobileView: React.FC = () => {
 
               <div className="p-3 rounded-2xl bg-stone-900 border border-stone-800">
                 <span className="text-[10px] text-stone-400 block">{t('Total Revenue Generated', 'کل سیلز والیوم')}</span>
-                <span className="text-lg font-black text-amber-400 font-mono">
+                <span className="text-lg font-black text-amber-400 money-num">
                   {formatMoney(waiterStats?.totalSales || 0, settings)}
                 </span>
               </div>
 
               <div className="p-3 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 col-span-2 sm:col-span-1">
                 <span className="text-[10px] text-emerald-400 font-bold block">{t('Total Commission Earned', 'کل کمیشن کمائی')}</span>
-                <span className="text-lg font-black text-emerald-300 font-mono">
+                <span className="text-lg font-black text-emerald-300 money-num">
                   {formatMoney(waiterStats?.totalCommission || 0, settings)}
                 </span>
               </div>
@@ -1374,11 +1374,11 @@ export const WaiterMobileView: React.FC = () => {
             <div className="p-4 rounded-2xl bg-stone-950 border border-stone-800 flex items-center justify-between text-xs">
               <div>
                 <span className="text-stone-400 block">{t('Monthly Base Salary:', 'ماہانہ بنیادی تنخواہ:')}</span>
-                <span className="font-bold text-white font-mono">{formatMoney(loggedWaiter.baseSalary || 25000, settings)}</span>
+                <span className="font-bold text-white money-num">{formatMoney(loggedWaiter.baseSalary || 25000, settings)}</span>
               </div>
               <div className="text-end">
                 <span className="text-stone-400 block">{t('Projected Payout (Base + Commission):', 'تخمینہ شدہ کل ادائیگی:')}</span>
-                <span className="text-base font-black text-emerald-400 font-mono">
+                <span className="text-base font-black text-emerald-400 money-num">
                   {formatMoney(((loggedWaiter.baseSalary || 25000) + (waiterStats?.totalCommission || 0)), settings)}
                 </span>
               </div>
@@ -1467,7 +1467,7 @@ export const WaiterMobileView: React.FC = () => {
                           Note: {item.specialNotes}
                         </span>
                       )}
-                      <span className="text-[11px] font-mono text-stone-300">
+                      <span className="text-[11px] money-num text-stone-300">
                         {formatMoney((unitPrice + modSum) * item.qty, settings)}
                       </span>
                     </div>
@@ -1504,23 +1504,23 @@ export const WaiterMobileView: React.FC = () => {
             <div className="p-3.5 rounded-2xl bg-stone-950/90 border border-stone-800 space-y-1.5 text-xs">
               <div className="flex justify-between text-stone-400">
                 <span>{t('Subtotal', 'سب ٹوٹل')}:</span>
-                <span className="font-mono text-white">{formatMoney(cartSubtotal, settings)}</span>
+                <span className="money-num text-white">{formatMoney(cartSubtotal, settings)}</span>
               </div>
               <div className="flex justify-between text-stone-400">
                 <span>{t('Service Charges', 'سروس چارجز')}:</span>
-                <span className="font-mono text-white">{formatMoney(serviceCharges, settings)}</span>
+                <span className="money-num text-white">{formatMoney(serviceCharges, settings)}</span>
               </div>
               <div className="flex justify-between text-stone-400">
                 <span>{t('GST / Tax', 'ٹیکس')}:</span>
-                <span className="font-mono text-white">{formatMoney(taxAmount, settings)}</span>
+                <span className="money-num text-white">{formatMoney(taxAmount, settings)}</span>
               </div>
               <div className="flex justify-between text-base font-black text-amber-400 pt-1.5 border-t border-stone-800">
                 <span>{t('Grand Total', 'کل رقم')}:</span>
-                <span className="font-mono">{formatMoney(cartGrandTotal, settings)}</span>
+                <span className="money-num">{formatMoney(cartGrandTotal, settings)}</span>
               </div>
               <div className="flex justify-between text-xs font-bold text-emerald-400 pt-1">
                 <span>{t('Your Commission on this Order', 'آپ کا کمیشن')}:</span>
-                <span className="font-mono">+{formatMoney(waiterCommissionEarned, settings)} ({loggedWaiter.commissionRate}%)</span>
+                <span className="money-num">+{formatMoney(waiterCommissionEarned, settings)} ({loggedWaiter.commissionRate}%)</span>
               </div>
             </div>
 
@@ -1598,7 +1598,7 @@ export const WaiterMobileView: React.FC = () => {
                           <span className="text-xs block">{variant.name}</span>
                           {variant.nameUrdu && <span className="text-[10px] text-amber-500/80 font-serif block">{variant.nameUrdu}</span>}
                         </div>
-                        <span className="font-mono text-amber-400 font-bold text-xs">
+                        <span className="money-num text-amber-400 font-bold text-xs">
                           {formatMoney(variant.price, settings)}
                         </span>
                       </div>
