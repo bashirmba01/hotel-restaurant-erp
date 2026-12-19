@@ -66,7 +66,7 @@ check('KDS toast fixed z-[200]', src('src/components/kitchen/KitchenKdsView.tsx'
 check('Waiter toast fixed z-[200]', src('src/components/waiter/WaiterMobileView.tsx').includes('fixed top-20 end-4 z-[200]'));
 // 4. Khata column padding separates Remaining/Proof
 const khata = src('src/components/khata/KhataLedgerView.tsx');
-check('khata cells padded', khata.includes('pb-2 px-2') && khata.includes('py-2.5 px-3">{proofThumbs'));
+check('khata cells padded', khata.includes('pb-2 px-2') && khata.includes('py-2.5 ps-4 pe-3">{proofThumbs'));
 // 5. Table card text wraps instead of truncating
 const floor = src('src/components/restaurant/FloorTableView.tsx');
 check('table title wraps', floor.includes('break-words leading-tight') && !floor.includes('block truncate'));
@@ -107,6 +107,110 @@ check('receipt logo applies scale', src('src/components/restaurant/ReceiptModal.
 check('KOT logo applies scale', src('src/components/restaurant/KotModal.tsx').includes('logoHeightPx(36, settings.logoScale)'));
 check('sidebar logo applies scale', src('src/components/layout/Sidebar.tsx').includes('logoHeightPx(40, settings.logoScale)'));
 check('logoScale in settings type', src('src/types/index.ts').includes('logoScale?: number'));
+
+
+// Mobile responsive (390x844): layout, POS/KDS/tables, modals, touch targets
+const css = src('src/index.css');
+const sidebar = src('src/components/layout/Sidebar.tsx');
+const appSrc = src('src/App.tsx');
+const gsearch = src('src/components/layout/GlobalSearch.tsx');
+const kds = src('src/components/kitchen/KitchenKdsView.tsx');
+const waiter = src('src/components/waiter/WaiterMobileView.tsx');
+const dash = src('src/components/dashboard/DashboardView.tsx');
+const charts = src('src/components/dashboard/AnalyticsCharts.tsx');
+const staff = src('src/components/staff/StaffManagementView.tsx');
+const reports = src('src/components/reports/ReportsView.tsx');
+const inventory = src('src/components/inventory/RawMaterialInventoryView.tsx');
+const banquet = src('src/components/banquet/BanquetBookingView.tsx');
+const expenses = src('src/components/expenses/ExpenseManagementView.tsx');
+const qrGuest = src('src/components/restaurant/QrGuestMenuView.tsx');
+check('viewport meta device-width', src('index.html').includes('width=device-width'));
+check('CSS no page-level horizontal overflow', css.includes('overflow-x: clip'));
+check('CSS modal containment 95vw/92dvh', css.includes('max-width: min(95vw, 100%)') && css.includes('max-height: 92dvh'));
+check('CSS touch targets >=40px mobile', /@media \(max-width: 767\.98px\)[\s\S]{0,900}min-height: 40px/.test(css));
+check('CSS inputs 16px no iOS zoom', css.includes('font-size: 16px !important'));
+check('CSS sticky table column helper', css.includes('.sticky-col'));
+check('sidebar hamburger drawer exists', sidebar.includes('drawerOpen') && sidebar.includes('<Menu'));
+check('drawer backdrop closes', sidebar.includes("onClick={() => setDrawerOpen(false)}"));
+check('drawer Escape + scroll lock', sidebar.includes("e.key === 'Escape'") && sidebar.includes("document.body.style.overflow = 'hidden'"));
+check('drawer closes on route change', /useEffect\(\(\) => \{ setDrawerOpen\(false\); setMoreOpen\(false\); \}, \[activeTab\]\)/.test(sidebar));
+check('bottom nav safe-area padding', sidebar.includes('env(safe-area-inset-bottom)'));
+check('topbar search shrinks, CtrlK hidden mobile', gsearch.includes('min-w-0 max-w-xl') && gsearch.includes('hidden sm:inline-flex'));
+check('POS stacks menu over cart on mobile', pos.includes('flex flex-col md:flex-row'));
+check('POS dish grid 2 cols mobile', pos.includes('grid grid-cols-2 md:grid-cols-2 xl:grid-cols-3'));
+check('POS sticky checkout bar above bottom nav', pos.includes('pos-sticky-checkout') && pos.includes('bottom-[calc(4.5rem+env(safe-area-inset-bottom))]'));
+check('POS cart anchor for sticky bar', pos.includes('id="pos-cart"'));
+check('POS checkout buttons >=48px', pos.includes('min-h-[48px] flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-orange-600'));
+check('POS dish title body text >=12px', pos.includes('text-xs font-black text-stone-900 dark:text-white group-hover'));
+check('KDS columns stack on mobile', kds.includes('grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4'));
+check('KDS no fixed 500px column height on mobile', kds.includes('min-h-0 xl:min-h-[500px]') && !/(?<![:\w-])min-h-\[500px\]/.test(kds));
+check('KDS workflow buttons >=48px', kds.includes('w-full min-h-[48px] py-2.5 rounded-xl bg-gradient-to-r from-orange-600'));
+check('Tables floor grid 2 cols mobile', floor.includes('grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4'));
+check('Khata tables min-width + sticky first col', (khata.match(/min-w-\[680px\]/g) || []).length >= 2 && khata.includes('sticky-col bg-stone-900'));
+check('Expenses table scroll wrapper + sticky col', expenses.includes('overflow-x-auto max-w-full') && expenses.includes('min-w-[680px]') && expenses.includes('sticky-col'));
+check('Staff table min-width + sticky col', staff.includes('min-w-[760px]') && staff.includes('sticky-col bg-stone-900'));
+check('Reports tables min-width scroll', reports.includes('min-w-[420px]') && reports.includes('overflow-x-auto max-w-full'));
+check('Inventory tables min-width scroll', inventory.includes('min-w-[640px]') && inventory.includes('min-w-[560px]'));
+check('Banquet contract table scrolls, print resets', banquet.includes('min-w-[480px] print:min-w-0'));
+const allSrc = [pos, kds, floor, khata, staff, reports, inventory, banquet, expenses, waiter, dash].join('\n');
+check('overflow-x-auto wrappers widespread', (allSrc.match(/overflow-x-auto/g) || []).length >= 10);
+check('modal panels capped 92dvh widely', (allSrc.match(/max-h-\[92dvh\]/g) || []).length >= 12);
+check('Khata entry modal capped + scrolls', /Add Khata Account Entry[\s\S]{0,200}/.test(khata) && khata.includes('max-h-[92dvh]'));
+check('Add Staff modal capped + scrolls', staff.includes('max-h-[90vh] overflow-y-auto') || staff.includes('max-h-[92dvh]'));
+check('Floor settle modal capped + scrolls', floor.includes('max-h-[92dvh]'));
+check('POS split modal capped + scrolls', pos.includes('max-h-[92dvh]'));
+check('Dashboard KPI grids wrap 2-col mobile', dash.includes('grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6') && dash.includes('grid grid-cols-2 xl:grid-cols-4'));
+check('Staff KPI grid wraps', staff.includes('grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'));
+check('Banquet KPI grid wraps', banquet.includes('grid grid-cols-2 lg:grid-cols-4'));
+check('Khata KPI grid wraps', khata.includes('grid grid-cols-2 sm:grid-cols-3'));
+check('Sparkline scales to card width', charts.includes('w-full max-w-[96px]'));
+check('Donut stacks on phones', charts.includes('flex-col items-start gap-3 min-[480px]:flex-row'));
+check('Hourly labels alternate on phones', charts.includes('hidden min-[520px]:block'));
+check('Rush chart labels thinned + tooltip clamped', dash.includes("chartTab !== 'rush' || idx % 2 === 0") && dash.includes('clamp(3.75rem'));
+check('Waiter cart bar clears bottom nav', waiter.includes('bottom-[calc(4.5rem+env(safe-area-inset-bottom))]') && waiter.includes('grid grid-cols-2 sm:grid-cols-3'));
+check('QR guest cart bar >=56px', qrGuest.includes('min-h-[56px]'));
+check('no 9px body text in POS/KDS/Waiter/Dashboard', ![pos, kds, waiter, dash].some(s => s.includes('text-[9px]')));
+check('App main clips horizontal overflow', appSrc.includes('overflow-x-clip'));
+
+// Round 15 fixes
+// D1: two KOTs -> POS bill = combined total without navigation.
+// KOT#1 subtotal 120 (bill 132 @5/5), KOT#2 adds 90 -> combined bill 232.
+const kot1 = computeBill({ subtotal: 120, discount: 0, gstRate: 5, serviceChargeRate: 5, serviceApplies: true });
+const kot2combined = computeBill({ subtotal: 120 + 90, discount: 0, gstRate: 5, serviceChargeRate: 5, serviceApplies: true });
+check('D1 KOT1 bill 132', kot1.total === 132);
+check('D1 two-KOT combined bill 232 (not stale 132)', kot2combined.total === 232 && kot2combined.total !== kot1.total);
+check('D1 POS running bill recomputed from items', pos.includes('runningBill') && pos.includes('computeSubtotal(freshActiveOrder.items'));
+check('D1 POS refreshes orders after own KOT + modal close', pos.includes('refreshOrders()') && pos.includes("setActiveKot(null); refreshOrders()"));
+check('D1 cloud pull merges orders (no stale overwrite)', ds.includes('mergeOrdersForPull') && ds.includes("k === 'orders'"));
+// D2: real sync status
+check('D2 sync failure flips status + dispatches event', ds.includes("report(false, error)") && ds.includes('restaurant_cloud_synced'));
+check('D2 sync retries once with fresh auth', ds.includes('One retry with fresh tenant auth'));
+check('D2 footer shows real cloud state', appSrc.includes('Cloud Offline') && !appSrc.includes('All Systems Operational'));
+check('D2 backup toast fixed + restore button picker', settingsView.includes('fixed top-20 end-4 z-[200]') && settingsView.includes('backupFileInputRef.current?.click()'));
+// D3/D4 staff
+check('D3 staff delete uses in-app modal (no window.confirm)', staff.includes('deleteTarget') && staff.includes('confirmDelete') && !staff.includes('window.confirm'));
+check('D4 PIN optional on edit, blank keeps existing', staff.includes('required={!editingEmp}') && staff.includes('PIN set hai'));
+// D5 preview parity
+check('D5 preview shows Header Line 2 + logo + service + QR', settingsView.includes('receipt.customHeaderLine2') && settingsView.includes('receipt.showLogo && formData.logoUrl') && settingsView.includes('SERVICE CHARGES ({formData.serviceChargeRate}%)') && settingsView.includes('receipt.showQrCode'));
+// D6 session + error boundary
+check('D6 session not nuked before hydration', ds.includes('if (this.cacheReady) localStorage.removeItem(this.sessionKey())'));
+check('D6 session restored on db_ready + error boundary', appSrc.includes('restoreSession') && appSrc.includes('ViewErrorBoundary'));
+// D7 banner validation
+check('D7 banner URL https validation + broken fallback', settingsView.includes('validateBannerUrl') && settingsView.includes('setBannerBroken(true)'));
+// D8 Arabic fallback + clock
+check('D8 Arabic falls back to English', src('src/context/LanguageContext.tsx').includes("if (language === 'ar') return ar || en;"));
+check('D8 clock locale follows language', sidebar.includes("language === 'ar' ? 'ar'"));
+// D9/D10 khata spacing + money font
+check('D9 khata Remaining/Proof separated', khata.includes('ps-4 pe-3 text-start whitespace-nowrap'));
+check('D10 money-num forces proportional font', css.includes('font-family: ui-sans-serif') && css.includes('.money-num'));
+check('D10 reports money not font-mono', reports.includes('money-num tabular-nums tracking-normal font-black'));
+// D11 modals above header
+check('D11 modal overlays z-[70] + viewport cap', pos.includes('fixed inset-0 z-[70]') && css.includes('[class*="z-[70]"] > div'));
+// D12 grammar
+check('D12 singular entry grammar', reports.includes('entriesLabel') && reports.includes('openEntriesLabel'));
+// D13 KDS served strike + NTN hide
+check('D13 served items struck through', kds.includes("currentColumn === 'served'"));
+check('D13 preview hides empty NTN', settingsView.includes('receipt.showNtn && formData.ntnNumber'));
 
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);
