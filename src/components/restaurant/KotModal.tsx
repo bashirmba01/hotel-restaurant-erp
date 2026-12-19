@@ -2,6 +2,8 @@ import React from 'react';
 import { KotTicket } from '../../types';
 import { Printer, X, ChefHat, Clock } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
+import { dataService } from '../../services/dataService';
+import { logoHeightPx, logoMaxWidthPx } from '../../utils/logoImage';
 
 interface KotModalProps {
   kot: KotTicket | null;
@@ -12,6 +14,7 @@ export const KotModal: React.FC<KotModalProps> = ({ kot, onClose }) => {
   if (!kot) return null;
 
   const { isEn, t } = useLanguage();
+  const settings = dataService.getSettings();
 
   const handlePrint = () => {
     window.print();
@@ -45,6 +48,17 @@ export const KotModal: React.FC<KotModalProps> = ({ kot, onClose }) => {
         {/* 80mm Thermal KOT Preview */}
         <div className="print-area bg-white text-black p-4 rounded-2xl font-mono text-xs shadow-inner space-y-3">
           <div className="text-center border-b border-black pb-2">
+            {settings.logoUrl && (
+              <img
+                src={settings.logoUrl}
+                alt="Logo"
+                className="mx-auto w-auto object-contain pb-1"
+                style={{
+                  height: `${logoHeightPx(36, settings.logoScale)}px`,
+                  maxWidth: `${logoMaxWidthPx(120, settings.logoScale)}px`,
+                }}
+              />
+            )}
             <h4 className="font-bold text-sm uppercase tracking-wider">
               *** KITCHEN ORDER TICKET (KOT) ***
             </h4>
