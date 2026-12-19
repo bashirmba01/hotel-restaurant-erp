@@ -163,6 +163,17 @@ class RestaurantSaasSubscriptionService {
     } catch {}
   }
 
+  /**
+   * Tenant-scoped credential for cloud API calls. The backend must verify
+   * this server-side; the client only presents it. Returns '' when the
+   * tenant has no license key yet (trial bootstrap), in which case callers
+   * send no Authorization header and the backend decides.
+   */
+  public getCloudToken(): string {
+    const c = this.getSaasCache();
+    return c?.licenseKey?.trim() || '';
+  }
+
   public isPortalLocked(): boolean {
     if (!isRestaurantCloudSaasMode()) return false;
     const c = this.getSaasCache();
