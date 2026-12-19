@@ -624,7 +624,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
                     key={p.id}
                     type="button"
                     onClick={() => updateReceiptSetting('paperWidth', p.id as any)}
-                    className={`p-2 rounded-xl border text-xs font-bold text-start transition-all cursor-pointer ${
+                    className={`min-h-[52px] p-2 rounded-xl border text-xs font-bold text-start transition-all cursor-pointer ${
                       receipt.paperWidth === p.id
                         ? 'bg-amber-500 text-black border-amber-400 shadow-md'
                         : 'bg-stone-900 border-stone-800 text-stone-300 hover:border-amber-500/40'
@@ -661,7 +661,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
                       key={item.key}
                       type="button"
                       onClick={() => updateReceiptSetting(item.key as any, !val)}
-                      className={`p-2 rounded-xl border flex items-center justify-between text-start transition-all cursor-pointer ${
+                      className={`min-h-[44px] p-2 rounded-xl border flex items-center justify-between gap-2 text-start transition-all cursor-pointer ${
                         val
                           ? 'bg-amber-500/15 border-amber-500/50 text-white'
                           : 'bg-stone-900 border-stone-800 text-stone-400'
@@ -678,7 +678,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
             </div>
 
             {/* Custom Header & Wi-Fi Fields */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-stone-300 mb-1">
                   {t('Custom Header Line 1', 'ہیڈر لائن 1')}
@@ -713,7 +713,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
                   <Wifi className="h-3.5 w-3.5" />
                   {t('Guest Wi-Fi Details Printed on Bill', 'رسید پر پرنٹ ہونے والا کسٹمر وائی فائی')}
                 </span>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-2">
                   <input
                     type="text"
                     value={receipt.wifiSsid || ''}
@@ -739,7 +739,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
             )}
 
             {/* Custom Footers */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-stone-300 mb-1">
                   {t('Custom Footer (English)', 'رسید کے اختتام کا پیغام (انگریزی)')}

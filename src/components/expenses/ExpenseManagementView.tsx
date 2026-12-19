@@ -185,7 +185,7 @@ export const ExpenseManagementView: React.FC = () => {
 
         <button
           onClick={handleOpenAdd}
-          className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-400 hover:to-rose-500 text-white font-black text-xs sm:text-sm shadow-lg shadow-rose-500/20 transition-all active:scale-95 flex items-center gap-2 cursor-pointer self-start sm:self-auto"
+          className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-400 hover:to-rose-500 text-white font-black text-xs sm:text-sm shadow-lg shadow-rose-500/20 transition-all active:scale-95 flex items-center gap-2 cursor-pointer self-start sm:self-auto"
         >
           <Plus className="h-4 w-4 stroke-[3]" />
           <span>{t('+ Record New Expense', '+ نیا خرچہ درج کریں')}</span>
@@ -195,14 +195,14 @@ export const ExpenseManagementView: React.FC = () => {
       {/* Neon KPI Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {/* Today Expenses */}
-        <div className="p-5 rounded-3xl glass-card neon-card border border-rose-500/40 shadow-lg shadow-rose-500/10">
+        <div className="p-4 sm:p-5 rounded-3xl glass-card neon-card min-w-0 overflow-hidden border border-rose-500/40 shadow-lg shadow-rose-500/10">
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="text-xs font-bold text-stone-400">{t("Today's Expenses", 'آج کے کل اخراجات')}</span>
             <div className="p-2 rounded-xl bg-rose-500/15 text-rose-400">
               <TrendingDown className="h-4 w-4" />
             </div>
           </div>
-          <span className="text-2xl sm:text-3xl font-black text-rose-400 money-num block">
+          <span className="text-[22px] leading-tight sm:text-3xl font-black text-rose-400 money-num block break-words">
             {formatMoney(stats.todayExpenses, settings)}
           </span>
           <span className="text-[10px] text-stone-400 mt-1 block">
@@ -211,14 +211,14 @@ export const ExpenseManagementView: React.FC = () => {
         </div>
 
         {/* This Month Expenses */}
-        <div className="p-5 rounded-3xl glass-card neon-card border border-amber-500/40 shadow-lg shadow-amber-500/10">
+        <div className="p-4 sm:p-5 rounded-3xl glass-card neon-card min-w-0 overflow-hidden border border-amber-500/40 shadow-lg shadow-amber-500/10">
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="text-xs font-bold text-stone-400">{t('This Month Expenses', 'رواں ماہ کے اخراجات')}</span>
             <div className="p-2 rounded-xl bg-amber-500/15 text-amber-400">
               <Calendar className="h-4 w-4" />
             </div>
           </div>
-          <span className="text-2xl sm:text-3xl font-black text-amber-400 money-num block">
+          <span className="text-[22px] leading-tight sm:text-3xl font-black text-amber-400 money-num block break-words">
             {formatMoney(stats.thisMonthExpenses, settings)}
           </span>
           <span className="text-[10px] text-stone-400 mt-1 block">
@@ -227,14 +227,14 @@ export const ExpenseManagementView: React.FC = () => {
         </div>
 
         {/* Today's Sales */}
-        <div className="p-5 rounded-3xl glass-card neon-card border border-emerald-500/40 shadow-lg shadow-emerald-500/10">
+        <div className="p-4 sm:p-5 rounded-3xl glass-card neon-card min-w-0 overflow-hidden border border-emerald-500/40 shadow-lg shadow-emerald-500/10">
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="text-xs font-bold text-stone-400">{t("Today's Sales Revenue", 'آج کی کل سیلز')}</span>
             <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-400">
               <TrendingUp className="h-4 w-4" />
             </div>
           </div>
-          <span className="text-2xl sm:text-3xl font-black text-emerald-400 money-num block">
+          <span className="text-[22px] leading-tight sm:text-3xl font-black text-emerald-400 money-num block break-words">
             {formatMoney(stats.todaySales, settings)}
           </span>
           <span className="text-[10px] text-stone-400 mt-1 block">
@@ -254,7 +254,7 @@ export const ExpenseManagementView: React.FC = () => {
               <Sparkles className="h-4 w-4" />
             </div>
           </div>
-          <span className={`text-2xl sm:text-3xl font-black money-num block ${stats.netProfitToday >= 0 ? 'text-cyan-400' : 'text-rose-400'}`}>
+          <span className={`text-[22px] leading-tight sm:text-3xl font-black money-num block break-words ${stats.netProfitToday >= 0 ? 'text-cyan-400' : 'text-rose-400'}`}>
             {formatMoney(stats.netProfitToday, settings)}
           </span>
           <span className="text-[10px] text-stone-400 mt-1 block">
@@ -267,22 +267,22 @@ export const ExpenseManagementView: React.FC = () => {
       <div className="p-4 rounded-3xl glass-card border border-stone-800 shadow-xl space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           {/* Search Box */}
-          <div className="relative flex-1 max-w-md">
+          <div className="relative flex-1 min-w-0 w-full sm:max-w-md">
             <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-stone-400" />
             <input
               type="text"
               placeholder={t('Search by title, vendor, or voucher #...', 'عنوان، سپلائر یا رسید نمبر سے تلاش کریں...')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-stone-900 border border-stone-700 rounded-xl ps-9 pe-3 py-2 text-xs text-white placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-rose-500"
+              className="w-full min-h-[44px] bg-stone-900 border border-stone-700 rounded-xl ps-9 pe-3 py-2 text-xs text-white placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-rose-500"
             />
           </div>
 
           {/* Date Filter Pills */}
-          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-stone-900 border border-stone-800 self-start sm:self-auto">
+          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-stone-900 border border-stone-800 self-start sm:self-auto max-w-full overflow-x-auto custom-scrollbar">
             <button
               onClick={() => setSelectedDateFilter('today')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
                 selectedDateFilter === 'today'
                   ? 'bg-rose-500 text-white shadow-xs'
                   : 'text-stone-400 hover:text-white'
@@ -292,7 +292,7 @@ export const ExpenseManagementView: React.FC = () => {
             </button>
             <button
               onClick={() => setSelectedDateFilter('month')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
                 selectedDateFilter === 'month'
                   ? 'bg-rose-500 text-white shadow-xs'
                   : 'text-stone-400 hover:text-white'
@@ -302,7 +302,7 @@ export const ExpenseManagementView: React.FC = () => {
             </button>
             <button
               onClick={() => setSelectedDateFilter('all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
                 selectedDateFilter === 'all'
                   ? 'bg-rose-500 text-white shadow-xs'
                   : 'text-stone-400 hover:text-white'
@@ -343,8 +343,8 @@ export const ExpenseManagementView: React.FC = () => {
       </div>
 
       {/* Expenses Table */}
-      <div className="p-4 sm:p-5 rounded-3xl glass-card border border-stone-800 shadow-xl overflow-x-auto">
-        <div className="pb-3 mb-3 border-b border-stone-800 flex items-center justify-between">
+      <div className="p-4 sm:p-5 rounded-3xl glass-card border border-stone-800 shadow-xl overflow-hidden">
+        <div className="pb-3 mb-3 border-b border-stone-800 flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-black text-sm text-white flex items-center gap-2">
             <Receipt className="h-4 w-4 text-rose-400" />
             {t('Itemized Expense Roster', 'اخراجات کی تفصیل')} ({filteredExpenses.length})
@@ -360,10 +360,11 @@ export const ExpenseManagementView: React.FC = () => {
             <p>{t('No expenses found for this filter.', 'اس فلٹر کے تحت کوئی خرچہ نہیں ملا۔')}</p>
           </div>
         ) : (
-          <table className="w-full text-start text-xs">
+          <div className="overflow-x-auto max-w-full">
+          <table className="w-full min-w-[680px] text-start text-xs">
             <thead>
               <tr className="border-b border-stone-800 text-stone-400 font-bold">
-                <th className="pb-2.5 text-start">{t('Date & Time', 'تاریخ و وقت')}</th>
+                <th className="pb-2.5 pe-3 text-start sticky-col bg-stone-900 whitespace-nowrap">{t('Date & Time', 'تاریخ و وقت')}</th>
                 <th className="pb-2.5 text-start">{t('Expense Title / Item', 'خرچے کا عنوان')}</th>
                 <th className="pb-2.5 text-start">{t('Category', 'کیٹگری')}</th>
                 <th className="pb-2.5 text-start">{t('Paid To / Vendor', 'ادائیگی برائے')}</th>
@@ -378,7 +379,7 @@ export const ExpenseManagementView: React.FC = () => {
 
                 return (
                   <tr key={exp.id} className="hover:bg-stone-900/60 transition-colors">
-                    <td className="py-3 text-stone-400 font-mono text-[11px]">
+                    <td className="py-3 pe-3 text-stone-400 font-mono text-[11px] sticky-col bg-stone-900 whitespace-nowrap">
                       <div>{exp.date}</div>
                       <div className="text-[10px] text-stone-500">{exp.time}</div>
                     </td>
@@ -421,14 +422,14 @@ export const ExpenseManagementView: React.FC = () => {
                       <div className="flex items-center justify-end gap-1">
                         <button
                           onClick={() => handleOpenEdit(exp)}
-                          className="p-1.5 rounded-lg text-stone-400 hover:text-amber-400 hover:bg-stone-800 transition-colors cursor-pointer"
+                          className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-stone-400 hover:text-amber-400 hover:bg-stone-800 transition-colors cursor-pointer"
                           title={t('Edit Expense', 'ترمیم کریں')}
                         >
                           <Edit className="h-3.5 w-3.5" />
                         </button>
                         <button
                           onClick={() => setDeleteConfirm(exp)}
-                          className="p-1.5 rounded-lg text-stone-400 hover:text-rose-400 hover:bg-stone-800 transition-colors cursor-pointer"
+                          className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-stone-400 hover:text-rose-400 hover:bg-stone-800 transition-colors cursor-pointer"
                           title={t('Delete Expense', 'حذف کریں')}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -440,17 +441,18 @@ export const ExpenseManagementView: React.FC = () => {
               })}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 
       {/* Add / Edit Expense Modal */}
       {modalOpen && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setModalOpen(false)}
         >
           <div 
-            className="w-full max-w-lg bg-stone-900 rounded-3xl border border-rose-500/40 p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-lg bg-stone-900 rounded-3xl border border-rose-500/40 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
@@ -610,11 +612,11 @@ export const ExpenseManagementView: React.FC = () => {
       {/* Delete Confirm Modal */}
       {deleteConfirm && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setDeleteConfirm(null)}
         >
           <div 
-            className="w-full max-w-sm bg-stone-900 rounded-3xl border border-rose-500/50 p-6 shadow-2xl space-y-4 text-center"
+            className="w-full max-w-sm bg-stone-900 rounded-3xl border border-rose-500/50 p-4 sm:p-6 shadow-2xl space-y-4 text-center max-h-[92dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 border border-rose-500/40 flex items-center justify-center mx-auto">

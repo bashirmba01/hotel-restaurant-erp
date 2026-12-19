@@ -603,15 +603,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 key={k.label}
                 type="button"
                 onClick={() => onNavigateTab && onNavigateTab(k.tab)}
-                className="kpi-card rounded-3xl p-4 sm:p-5 text-start cursor-pointer flex items-start justify-between gap-3"
+                className="kpi-card rounded-3xl p-3.5 sm:p-5 text-start cursor-pointer flex items-start justify-between gap-2 sm:gap-3 min-w-0 overflow-hidden"
               >
                 <span className="min-w-0">
                   <span className="block text-[11px] font-black uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{k.label}</span>
-                  <span dir="ltr" className="block text-2xl sm:text-3xl font-black text-stone-900 dark:text-white money-num tabular-nums tracking-normal my-1">{k.value}</span>
+                  <span dir="ltr" className="block text-[22px] leading-tight sm:text-3xl font-black text-stone-900 dark:text-white money-num tabular-nums tracking-normal my-1 break-words">{k.value}</span>
                   <span className="block text-[11px] text-stone-500 dark:text-stone-400 font-medium">{k.sub}</span>
                   <Sparkline values={k.spark} stroke={k.stroke} fill={`color-mix(in srgb, ${k.stroke} 18%, transparent)`} />
                 </span>
-                <span className="p-2.5 rounded-2xl bg-stone-900/90 border border-emerald-500/25 shrink-0">{k.icon}</span>
+                <span className="p-2 sm:p-2.5 rounded-2xl bg-stone-900/90 border border-emerald-500/25 shrink-0">{k.icon}</span>
               </button>
             ))}
           </div>
@@ -620,7 +620,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
 
       {/* ─── ANALYTICS ROW: occupancy donut + top items + hourly bars (all real data) ─── */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <section className="kpi-card rounded-3xl p-4 sm:p-5" aria-label={t('Table Occupancy', 'ٹیبل مصروفیت', 'إشغال الطاولات')}>
+        <section className="kpi-card rounded-3xl p-4 sm:p-5 overflow-hidden min-w-0" aria-label={t('Table Occupancy', 'ٹیبل مصروفیت', 'إشغال الطاولات')}>
           <h3 className="text-sm font-black text-stone-900 dark:text-white mb-3 flex items-center gap-2">
             <LayoutGrid className="h-4 w-4 text-amber-500" />
             {t('Table Occupancy', 'ٹیبل مصروفیت', 'إشغال الطاولات')}
@@ -637,7 +637,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
           />
         </section>
 
-        <section className="kpi-card rounded-3xl p-4 sm:p-5" aria-label={t('Top Selling Items', 'سب سے زیادہ بکنے والے آئٹمز', 'الأصناف الأكثر مبيعا')}>
+        <section className="kpi-card rounded-3xl p-4 sm:p-5 overflow-hidden min-w-0" aria-label={t('Top Selling Items', 'سب سے زیادہ بکنے والے آئٹمز', 'الأصناف الأكثر مبيعا')}>
           <h3 className="text-sm font-black text-stone-900 dark:text-white mb-3 flex items-center gap-2">
             <Flame className="h-4 w-4 text-rose-500" />
             {t('Top Selling Items', 'سب سے زیادہ بکنے والے آئٹمز', 'الأصناف الأكثر مبيعا')}
@@ -645,7 +645,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
           <TopItemsBars items={topDishesData} formatMoney={(n) => formatMoney(n, settings)} />
         </section>
 
-        <section className="kpi-card rounded-3xl p-4 sm:p-5" aria-label={t('Peak Hours — Orders by Hour', 'پیک اوقات — فی گھنٹہ آرڈرز', 'ساعات الذروة')}>
+        <section className="kpi-card rounded-3xl p-4 sm:p-5 overflow-hidden min-w-0" aria-label={t('Peak Hours — Orders by Hour', 'پیک اوقات — فی گھنٹہ آرڈرز', 'ساعات الذروة')}>
           <h3 className="text-sm font-black text-stone-900 dark:text-white mb-3 flex items-center gap-2">
             <BarChart3 className="h-4 w-4 text-emerald-500" />
             {t('Peak Hours — Orders by Hour', 'پیک اوقات — فی گھنٹہ آرڈرز', 'ساعات الذروة — الطلبات بالساعة')}
@@ -658,7 +658,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
       <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs custom-scrollbar">
         <button
           onClick={() => onNavigateTab && onNavigateTab('kitchen')}
-          className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 font-bold border border-amber-500/30 transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+          className="min-h-[44px] flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 font-bold border border-amber-500/30 transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer shrink-0"
         >
           <ChefHat className="h-4 w-4" />
           <span>{isUrdu ? '🍳 کچن KDS اسکرین' : 'Kitchen KDS Screen'}</span>
@@ -666,7 +666,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
         </button>
         <button
           onClick={() => onNavigateTab && onNavigateTab('tables')}
-          className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 font-bold border border-blue-500/30 transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+          className="min-h-[44px] flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 font-bold border border-blue-500/30 transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer shrink-0"
         >
           <LayoutGrid className="h-4 w-4" />
           <span>{isUrdu ? '🍽️ ٹیبل فلور پلان' : 'Table Floor Plan'}</span>
@@ -674,7 +674,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
         </button>
         <button
           onClick={() => onNavigateTab && onNavigateTab('hotel')}
-          className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-purple-500/10 hover:bg-purple-500/20 text-purple-400 font-bold border border-purple-500/30 transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+          className="min-h-[44px] flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-purple-500/10 hover:bg-purple-500/20 text-purple-400 font-bold border border-purple-500/30 transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer shrink-0"
         >
           <Building2 className="h-4 w-4" />
           <span>{isUrdu ? '🏨 ہوٹل رومز و فولیو' : 'Hotel Rooms & Folios'}</span>
@@ -682,7 +682,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
         </button>
         <button
           onClick={() => onNavigateTab && onNavigateTab('pos')}
-          className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30 transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+          className="min-h-[44px] flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30 transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer shrink-0"
         >
           <UtensilsCrossed className="h-4 w-4" />
           <span>{isUrdu ? '⚡ نیا آرڈر بل (POS)' : 'Fast POS Counter'}</span>
@@ -690,7 +690,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
         </button>
         <button
           onClick={() => onNavigateTab && onNavigateTab('expenses')}
-          className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 font-bold border border-rose-500/30 transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+          className="min-h-[44px] flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 font-bold border border-rose-500/30 transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer shrink-0"
         >
           <Receipt className="h-4 w-4" />
           <span>{isUrdu ? '💵 روزانہ اخراجات' : 'Daily Expenses'}</span>
@@ -720,7 +720,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
+        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-3.5">
           {/* 1. Receivables: Banquet / Corporate / Regular Customers */}
           <div
             onClick={() => onNavigateTab && onNavigateTab('khata')}
@@ -736,7 +736,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {isUrdu ? 'پارٹی ادھار' : 'Credit'}
               </span>
             </div>
-            <div dir="ltr" className="text-2xl font-black money-num tabular-nums tracking-normal text-emerald-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-xl sm:text-2xl font-black money-num tabular-nums tracking-normal break-words text-emerald-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {formatMoney(totalReceivables, settings)}
             </div>
             <div className="flex items-center justify-between text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -760,7 +760,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {isUrdu ? 'منڈی سپلائر' : 'Vendors'}
               </span>
             </div>
-            <div dir="ltr" className="text-2xl font-black money-num tabular-nums tracking-normal text-rose-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-xl sm:text-2xl font-black money-num tabular-nums tracking-normal break-words text-rose-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {formatMoney(totalPayables, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -784,7 +784,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {rawMaterials.length} {isUrdu ? 'آئٹمز' : 'Items'}
               </span>
             </div>
-            <div dir="ltr" className="text-2xl font-black money-num tabular-nums tracking-normal text-amber-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-xl sm:text-2xl font-black money-num tabular-nums tracking-normal break-words text-amber-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {formatMoney(rawStockValuation, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -808,7 +808,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {isNetProfitPositive ? '+Surplus' : '-Deficit'}
               </span>
             </div>
-            <div dir="ltr" className="text-2xl font-black money-num tabular-nums tracking-normal text-cyan-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-xl sm:text-2xl font-black money-num tabular-nums tracking-normal break-words text-cyan-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {netProfit < 0 ? '-' : ''}{formatMoney(Math.abs(netProfit), settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -832,7 +832,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {expenseStats.totalCount} {isUrdu ? 'واؤچرز' : 'Vouchers'}
               </span>
             </div>
-            <div dir="ltr" className="text-2xl font-black money-num tabular-nums tracking-normal text-orange-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-xl sm:text-2xl font-black money-num tabular-nums tracking-normal break-words text-orange-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {formatMoney(expenseStats.todayExpenses, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -856,7 +856,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {isUrdu ? 'موجود کیش' : 'Liquid'}
               </span>
             </div>
-            <div dir="ltr" className="text-2xl font-black money-num tabular-nums tracking-normal text-teal-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-xl sm:text-2xl font-black money-num tabular-nums tracking-normal break-words text-teal-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {formatMoney(counterCash, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -873,7 +873,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* LEFT COLUMN: Compact Peak Rush Chart + Live KDS Station & Category Analytics */}
         <div className="lg:col-span-8 flex flex-col gap-5">
-        <div className="p-5 rounded-3xl glass-card neon-card border border-amber-500/35 shadow-xl space-y-3 flex flex-col">
+        <div className="p-4 sm:p-5 rounded-3xl glass-card neon-card border border-amber-500/35 shadow-xl space-y-3 flex flex-col overflow-hidden min-w-0">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-800 pb-3">
             <div>
               <h3 className="text-sm font-bold text-white flex items-center gap-2 font-serif">
@@ -897,7 +897,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 <button
                   type="button"
                   onClick={() => setChartVisual('capsules')}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                  className={`min-h-[40px] px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
                     chartVisual === 'capsules'
                       ? 'bg-lime-400 text-stone-950 shadow-xs'
                       : 'text-stone-400 hover:text-white'
@@ -908,7 +908,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 <button
                   type="button"
                   onClick={() => setChartVisual('spline')}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                  className={`min-h-[40px] px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
                     chartVisual === 'spline'
                       ? 'bg-lime-400 text-stone-950 shadow-xs'
                       : 'text-stone-400 hover:text-white'
@@ -923,7 +923,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 <button
                   type="button"
                   onClick={() => setChartTab('rush')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  className={`min-h-[40px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     chartTab === 'rush'
                       ? 'bg-amber-500 text-stone-950 shadow-sm'
                       : 'text-stone-400 hover:text-white'
@@ -934,7 +934,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 <button
                   type="button"
                   onClick={() => setChartTab('trend')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  className={`min-h-[40px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     chartTab === 'trend'
                       ? 'bg-cyan-500 text-stone-950 shadow-sm'
                       : 'text-stone-400 hover:text-white'
@@ -990,7 +990,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 return (
                   <g key={`${val}-${idx}`}>
                     <line x1={padL} y1={y} x2={chartW - padR} y2={y} className="chart-grid-line" strokeDasharray="4 4" />
-                    <text x={padL - 8} y={y + 3} className="chart-axis-text" fontSize="10" fontFamily="monospace" textAnchor="end">
+                    <text x={padL - 8} y={y + 3} className="chart-axis-text" fontSize="11" fontFamily="monospace" textAnchor="end">
                       {chartTab === 'rush' ? val : val >= 1000 ? `${Number((val / 1000).toFixed(1))}k` : val}
                     </text>
                   </g>
@@ -1087,18 +1087,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                       strokeWidth={isHovered ? 3 : 2}
                     />
 
-                    {/* Label at bottom */}
+                    {/* Label at bottom (rush: every other hour so labels
+                        never overlap/clip at phone widths) */}
+                    {(chartTab !== 'rush' || idx % 2 === 0 || isHovered || isPeak) && (
                     <text
                       x={pt.x}
                       y={chartH - 8}
                       className={isHovered ? 'chart-axis-strong' : 'chart-axis-text'}
-                      fontSize={isHovered ? '11' : '9.5'}
+                      fontSize={isHovered ? '13' : '11'}
                       fontWeight={isHovered ? 'bold' : 'normal'}
                       fontFamily="monospace"
                       textAnchor="middle"
                     >
                       {chartTab === 'rush' ? (pt as any).hour : (pt as any).label}
                     </text>
+                    )}
                   </g>
                 );
               })}
@@ -1109,7 +1112,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               <div
                 className="absolute z-20 pointer-events-none p-2.5 rounded-xl bg-stone-950/95 border border-amber-500/60 shadow-2xl backdrop-blur-md text-xs font-mono -translate-x-1/2 -translate-y-full"
                 style={{
-                  left: `${((chartTab === 'rush' ? points[hoveredHourIndex].x : trendPoints[hoveredHourIndex].x) / chartW) * 100}%`,
+                  left: `clamp(3.75rem, ${((chartTab === 'rush' ? points[hoveredHourIndex].x : trendPoints[hoveredHourIndex].x) / chartW) * 100}%, calc(100% - 3.75rem))`,
                   top: `${((chartTab === 'rush' ? points[hoveredHourIndex].y : trendPoints[hoveredHourIndex].y) / chartH) * 100}%`,
                 }}
               >
@@ -1404,7 +1407,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-center font-mono pointer-events-none px-4">
                     <span className="text-[10px] text-stone-400 font-bold uppercase tracking-wider">{isUrdu ? 'کل آرڈرز' : 'Orders'}</span>
                     <span className="text-xl font-black text-white tabular-nums">{totalCh}</span>
-                    <span className="text-[9px] text-amber-400 font-bold">
+                    <span className="text-[11px] text-amber-400 font-bold">
                       {totalCh > 0 ? '100% Volume' : (isUrdu ? '0 آرڈرز — آج کوئی آرڈر نہیں' : isRoman ? '0 orders — aaj koi order nahi' : '0 orders — none today')}
                     </span>
                   </div>
@@ -1448,7 +1451,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
          ════════════════════════════════════════════════════════════════════════════════════ */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         {/* GRAPH 3: Top Selling Dishes Leaderboard (Horizontal Bar Chart) */}
-        <div className="xl:col-span-6 p-5 rounded-3xl glass-card neon-card border border-stone-800 shadow-xl space-y-4">
+        <div className="xl:col-span-6 p-4 sm:p-5 rounded-3xl glass-card neon-card border border-stone-800 shadow-xl space-y-4 overflow-hidden min-w-0">
           <div className="flex items-center justify-between border-b border-stone-800 pb-3">
             <div className="flex items-center gap-2">
               <span className="p-1 rounded-lg bg-emerald-500/20 text-emerald-400">⭐</span>
@@ -1511,7 +1514,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
         </div>
 
         {/* Left: Waiter Performance & Shift Sales Leaderboard */}
-        <div className="xl:col-span-6 p-5 rounded-3xl glass-card neon-card border border-amber-500/30 shadow-xl space-y-4">
+        <div className="xl:col-span-6 p-4 sm:p-5 rounded-3xl glass-card neon-card border border-amber-500/30 shadow-xl space-y-4 overflow-hidden min-w-0">
           <div className="flex items-center justify-between pb-3 border-b border-stone-800">
             <div className="flex items-center gap-2">
               <Award className="h-5 w-5 text-amber-400" />
@@ -1542,7 +1545,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                       alt={item.employee.name}
                       className="h-10 w-10 rounded-xl object-cover border border-amber-500/40"
                     />
-                    <span className={`absolute -top-1 -start-1 h-4 w-4 rounded-full text-[9px] font-black flex items-center justify-center ${
+                    <span className={`absolute -top-1 -start-1 h-4 w-4 rounded-full text-[11px] font-black flex items-center justify-center ${
                       idx === 0 ? 'bg-amber-500 text-black' : idx === 1 ? 'bg-stone-300 text-black' : 'bg-stone-800 text-stone-300'
                     }`}>
                       {idx + 1}
@@ -1554,7 +1557,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                       <span className="text-xs font-bold text-white truncate">
                         {item.employee.name}
                       </span>
-                      <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-stone-950 text-stone-400 border border-stone-800">
+                      <span className="text-[11px] font-mono px-1.5 py-0.2 rounded bg-stone-950 text-stone-400 border border-stone-800">
                         {item.employee.employeeId}
                       </span>
                     </div>
@@ -1586,7 +1589,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
       {/* Two Column Layout: Recent Orders Feed + Active Tables Matrix */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Live Recent Orders Table */}
-        <div className="lg:col-span-6 p-5 rounded-3xl glass-card neon-card border border-stone-800 shadow-xl space-y-4">
+        <div className="lg:col-span-6 p-4 sm:p-5 rounded-3xl glass-card neon-card border border-stone-800 shadow-xl space-y-4 overflow-hidden min-w-0">
           <div className="flex items-center justify-between pb-3 border-b border-stone-800">
             <div className="flex items-center gap-2">
               <Clock className="h-5 w-5 text-amber-400" />
@@ -1632,8 +1635,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full border font-black ${statusColor(order.status)}`}>
+                  <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                    <span className={`text-[11px] px-2 py-0.5 rounded-full border font-black whitespace-nowrap ${statusColor(order.status)}`}>
                       {statusLabel(order.status)}
                     </span>
                     <span dir="ltr" className="text-xs font-black text-white money-num tabular-nums tracking-normal inline-block">
@@ -1647,7 +1650,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
         </div>
 
         {/* Right: Active Tables Quick Matrix */}
-        <div className="lg:col-span-6 p-5 rounded-3xl glass-card border border-stone-800 shadow-xl space-y-3">
+        <div className="lg:col-span-6 p-4 sm:p-5 rounded-3xl glass-card border border-stone-800 shadow-xl space-y-3 overflow-hidden min-w-0">
           <div className="flex items-center justify-between pb-2 border-b border-stone-800">
             <div className="flex items-center gap-2">
               <BarChart3 className="h-4 w-4 text-cyan-400" />
@@ -1677,7 +1680,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                   className={`p-2.5 rounded-2xl border text-center transition-all cursor-pointer ${colors[table.status] || ''}`}
                 >
                   <p className="text-xs font-black font-mono">{table.tableNumber}</p>
-                  <p className="text-[9px] mt-0.5 opacity-80 truncate">
+                  <p className="text-[11px] mt-0.5 opacity-80 truncate">
                     {table.status === 'occupied' && table.waiterName ? table.waiterName.split(' ')[0] : table.status.toUpperCase()}
                   </p>
                 </div>

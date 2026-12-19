@@ -19,6 +19,7 @@ import {
   Bike,
   LogOut,
   MoreHorizontal,
+  Menu,
   X,
   ChevronsLeft,
   ChevronsRight,
@@ -78,6 +79,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { isDark, toggleTheme } = useTheme();
   const { language, setLanguage, t } = useLanguage();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Mobile drawer / More sheet: Escape closes, body scroll locks while open.
+  useEffect(() => {
+    if (!drawerOpen && !moreOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setDrawerOpen(false); setMoreOpen(false); }
+    };
+    document.addEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [drawerOpen, moreOpen]);
+
+  // Close mobile navigation whenever the route (tab) changes.
+  useEffect(() => { setDrawerOpen(false); setMoreOpen(false); }, [activeTab]);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try { return localStorage.getItem('mba_sidebar_collapsed') === '1'; } catch { return false; }
   });
@@ -117,7 +137,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const brandLogoPx = Math.min(64, Math.max(24, logoHeightPx(40, settings.logoScale)));
   const brand = (
-    <div className="flex items-center gap-2.5 min-w-0">
+    <div className="flex items-center gap-2.5 min-w-0 flex-1">
       <div
         className="rounded-2xl bg-gradient-to-tr from-emerald-600 via-emerald-500 to-amber-400 p-[2px] shadow-md shadow-emerald-500/25 overflow-hidden shrink-0"
         style={{ height: `${brandLogoPx}px`, width: `${brandLogoPx}px` }}
@@ -131,12 +151,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
       <div className="min-w-0">
-        <h1 className="text-[13px] leading-snug font-black tracking-tight text-stone-900 dark:text-white line-clamp-2 break-words max-w-[160px]">
+        <h1 className="text-[13px] leading-snug font-black tracking-tight text-stone-900 dark:text-white line-clamp-2 break-words max-w-[118px] min-[420px]:max-w-[160px] lg:max-w-[160px]">
           {(language === 'ur' || language === 'ar')
             ? (settings.businessNameUrdu || settings.businessName || 'ریسٹورنٹ ای آر پی')
             : (settings.businessName || 'Hospitality Cloud ERP')}
         </h1>
-        <p className="text-[10px] leading-snug font-semibold text-emerald-700 dark:text-emerald-400/90 line-clamp-2 break-words">
+        <p className="hidden min-[420px]:block lg:block text-[10px] leading-snug font-semibold text-emerald-700 dark:text-emerald-400/90 line-clamp-2 break-words">
           {t('Hotel & Restaurant Management', 'ہوٹل و ریسٹورنٹ مینجمنٹ', 'إدارة الفنادق والمطاعم')}
         </p>
       </div>
@@ -153,10 +173,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         aria-current={isActive ? 'page' : undefined}
         aria-label={rail ? tab.label : undefined}
         title={rail ? tab.label : undefined}
-        onClick={() => { onTabChange(tab.id); setMoreOpen(false); }}
+        onClick={() => { onTabChange(tab.id); setMoreOpen(false); setDrawerOpen(false); }}
         className={mobile
-          ? `flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-bold cursor-pointer min-w-[56px] ${isActive ? 'text-emerald-600 dark:text-emerald-300 bg-emerald-500/15' : 'text-stone-500 dark:text-stone-400'}`
-          : `sidebar-item group relative w-full flex items-center ${rail ? 'justify-center px-0 py-2.5' : 'gap-2.5 px-3 py-2.5'} rounded-xl text-[13px] font-bold cursor-pointer border border-transparent ${isActive ? 'sidebar-item-active' : 'text-stone-600 dark:text-stone-300 hover:bg-emerald-500/10 hover:text-stone-900 dark:hover:text-white'}`
+          ? `flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer min-h-[52px] ${isActive ? 'text-emerald-600 dark:text-emerald-300 bg-emerald-500/15' : 'text-stone-500 dark:text-stone-400'}`
+          : `sidebar-item group relative w-full flex items-center min-h-[44px] ${rail ? 'justify-center px-0 py-2.5' : 'gap-2.5 px-3 py-2.5'} rounded-xl text-[13px] font-bold cursor-pointer border border-transparent ${isActive ? 'sidebar-item-active' : 'text-stone-600 dark:text-stone-300 hover:bg-emerald-500/10 hover:text-stone-900 dark:hover:text-white'}`
         }
       >
         <span className={isActive ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-400'}>{tab.icon}</span>
@@ -257,37 +277,114 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </aside>
 
-      {/* Mobile top bar */}
-      <header className="glass-sidebar no-print lg:hidden sticky top-0 z-40 border-b border-emerald-500/20 px-3 py-2 flex items-center justify-between gap-2">
+      {/* Mobile top bar: hamburger drawer + brand + compact controls */}
+      <header className="glass-sidebar no-print lg:hidden sticky top-0 z-40 border-b border-emerald-500/20 px-2.5 py-2 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          aria-label={t('Open menu', 'مینیو کھولیں', 'فتح القائمة')}
+          aria-expanded={drawerOpen}
+          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 cursor-pointer shrink-0"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
         {brand}
         <div className="flex items-center gap-1.5 shrink-0">
-          <button type="button" onClick={toggleTheme} aria-label={isDark ? 'Light Mode' : 'Dark Mode'} className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 cursor-pointer">
+          <button type="button" onClick={toggleTheme} aria-label={isDark ? 'Light Mode' : 'Dark Mode'} className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-emerald-500/10 border border-emerald-500/25 cursor-pointer">
             {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
           </button>
           <select
             value={language}
             onChange={(e) => setLanguage(e.target.value as Language)}
             aria-label={t('Select Language', 'زبان منتخب کریں', 'اختر اللغة')}
-            className="px-1.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-bold cursor-pointer outline-none max-w-[104px]"
+            className="px-1.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-bold cursor-pointer outline-none max-w-[86px] min-[420px]:max-w-[104px] min-h-[44px]"
           >
             {LANGS.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
           </select>
           {currentUser && (
-            <button type="button" onClick={onLogout} aria-label={t('Switch', 'اسٹاف بدلیں', 'تبديل')} className="p-2 rounded-xl text-rose-500 hover:bg-rose-500/15 cursor-pointer">
+            <button type="button" onClick={onLogout} aria-label={t('Switch', 'اسٹاف بدلیں', 'تبديل')} className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-rose-500 hover:bg-rose-500/15 cursor-pointer">
               <LogOut className="h-4 w-4" />
             </button>
           )}
         </div>
       </header>
 
+      {/* Mobile drawer (hamburger): full navigation, backdrop + Escape close */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-[60] lg:hidden" role="dialog" aria-modal="true" aria-label={t('Menu', 'مینیو', 'القائمة')}>
+          <button
+            type="button"
+            aria-label={t('Close menu', 'مینیو بند کریں', 'إغلاق القائمة')}
+            onClick={() => setDrawerOpen(false)}
+            className="absolute inset-0 bg-black/70 cursor-pointer"
+          />
+          <div className="absolute start-0 top-0 h-full w-[86vw] max-w-xs glass-sidebar shadow-2xl flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between gap-2 p-3 border-b border-emerald-500/20">
+              {brand}
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label={t('Close', 'بند کریں', 'إغلاق')}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl hover:bg-emerald-500/15 cursor-pointer shrink-0"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <nav className="flex-1 overflow-y-auto p-3 space-y-1" aria-label="Main">
+              {tabs.map(tab => tabButton(tab))}
+            </nav>
+            <div className="p-3 border-t border-emerald-500/20 space-y-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <div className="flex items-center justify-between gap-2">
+                <LiveClock />
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  aria-label={isDark ? 'Light Mode' : 'Dark Mode'}
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-emerald-500/10 border border-emerald-500/25 cursor-pointer"
+                >
+                  {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+                </button>
+              </div>
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value as Language)}
+                aria-label={t('Select Language', 'زبان منتخب کریں', 'اختر اللغة')}
+                className="w-full px-2.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs font-bold cursor-pointer outline-none min-h-[44px]"
+              >
+                {LANGS.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
+              </select>
+              {currentUser && (
+                <div className="flex items-center gap-2 px-2 py-2 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
+                  <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-amber-500 flex items-center justify-center text-white font-black text-sm shrink-0" aria-hidden="true">
+                    {currentUser.name?.trim()?.charAt(0)?.toUpperCase() || '?'}
+                  </div>
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <div className="text-xs font-black text-stone-900 dark:text-white line-clamp-2 break-words">{currentUser.name}</div>
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400 line-clamp-2 break-words">{currentUser.role} · {currentUser.employeeId}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onLogout}
+                    aria-label={t('Switch', 'اسٹاف بدلیں', 'تبديل')}
+                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-rose-500 hover:bg-rose-500/15 cursor-pointer shrink-0"
+                  >
+                    <LogOut className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Mobile bottom nav */}
-      <nav className="glass-sidebar no-print lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-emerald-500/25 px-2 py-1.5 flex items-stretch justify-around" aria-label="Main">
+      <nav className="glass-sidebar no-print lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-emerald-500/25 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex items-stretch gap-1" aria-label="Main">
         {mobilePrimary.map(tab => tabButton(tab, true))}
         {mobileRest.length > 0 && (
           <button
             type="button"
             onClick={() => setMoreOpen(true)}
-            className="flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-bold cursor-pointer min-w-[56px] text-stone-500 dark:text-stone-400"
+            className="flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer min-h-[52px] text-stone-500 dark:text-stone-400"
           >
             <MoreHorizontal className="h-4 w-4 text-amber-600 dark:text-amber-400" />
             <span>{t('More', 'مزید', 'المزيد')}</span>
@@ -296,12 +393,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </nav>
 
       {moreOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 lg:hidden" role="dialog" aria-modal="true">
-          <div className="absolute bottom-0 inset-x-0 glass-sidebar rounded-t-3xl p-4 max-h-[75vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/70 lg:hidden" role="dialog" aria-modal="true" onClick={() => setMoreOpen(false)}>
+          <div
+            className="absolute bottom-0 inset-x-0 glass-sidebar rounded-t-3xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-h-[85dvh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between mb-3">
               <span className="font-black text-sm">{t('More', 'مزید', 'المزيد')}</span>
-              <button type="button" onClick={() => setMoreOpen(false)} aria-label={t('Close', 'بند کریں', 'إغلاق')} className="p-2 rounded-xl hover:bg-emerald-500/15 cursor-pointer">
-                <X className="h-4 w-4" />
+              <button type="button" onClick={() => setMoreOpen(false)} aria-label={t('Close', 'بند کریں', 'إغلاق')} className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl hover:bg-emerald-500/15 cursor-pointer">
+                <X className="h-5 w-5" />
               </button>
             </div>
             <div className="space-y-1">{mobileRest.map(tab => tabButton(tab))}</div>

@@ -202,7 +202,7 @@ export const StaffManagementView: React.FC = () => {
 
         <button
           onClick={handleOpenAdd}
-          className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 shrink-0"
+          className="min-h-[48px] px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 shrink-0"
         >
           <UserPlus className="h-4 w-4" />
           {t('Add New Staff / Waiter', 'نیا ویٹر / ملازم شامل کریں')}
@@ -210,34 +210,34 @@ export const StaffManagementView: React.FC = () => {
       </div>
 
       {/* KPI Overview Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-3.5">
         <div className="p-4 rounded-2xl glass-card border border-stone-800 shadow-lg">
           <p className="text-xs text-stone-400 font-bold mb-1">{t('Total Staff', 'کل ملازمین')}</p>
-          <p className="text-2xl font-mono font-black text-white">{employees.length}</p>
+          <p className="text-xl sm:text-2xl font-mono font-black text-white">{employees.length}</p>
           <span className="text-[10px] text-emerald-400 font-bold">{employees.filter(e => e.isActive).length} {t('Active on Duty', 'ڈیوٹی پر')}</span>
         </div>
 
         <div className="p-4 rounded-2xl glass-card border border-amber-500/30 shadow-lg">
           <p className="text-xs text-amber-700 dark:text-amber-300 font-bold mb-1">{t('Orders Booked', 'بک شدہ آرڈرز')}</p>
-          <p className="text-2xl font-mono font-black text-white">{overallTotalOrders}</p>
+          <p className="text-xl sm:text-2xl font-mono font-black text-white">{overallTotalOrders}</p>
           <span className="text-[10px] text-stone-400">{t('By registered staff', 'اسٹاف کے ذریعے')}</span>
         </div>
 
         <div className="p-4 rounded-2xl glass-card border border-emerald-500/30 shadow-lg">
           <p className="text-xs text-emerald-700 dark:text-emerald-300 font-bold mb-1">{t('Staff Sales Volume', 'اسٹاف کی کل سیل')}</p>
-          <p className="text-2xl money-num font-black text-emerald-400">{formatMoney(overallTotalSales, settings)}</p>
+          <p className="text-xl sm:text-2xl money-num font-black break-words text-emerald-400">{formatMoney(overallTotalSales, settings)}</p>
           <span className="text-[10px] text-stone-400">{t('Total sales generated', 'کل جنریٹ شدہ آمدنی')}</span>
         </div>
 
         <div className="p-4 rounded-2xl glass-card border border-cyan-500/30 shadow-lg">
           <p className="text-xs text-cyan-700 dark:text-cyan-300 font-bold mb-1">{t('Commissions Earned', 'کل کمیشن')}</p>
-          <p className="text-2xl money-num font-black text-cyan-400">{formatMoney(overallTotalCommission, settings)}</p>
+          <p className="text-xl sm:text-2xl money-num font-black break-words text-cyan-400">{formatMoney(overallTotalCommission, settings)}</p>
           <span className="text-[10px] text-stone-400">{t('Sales % incentives', 'سیل پر مراعات')}</span>
         </div>
 
         <div className="p-4 rounded-2xl glass-card border border-purple-500/30 shadow-lg col-span-2 lg:col-span-1">
           <p className="text-xs text-purple-700 dark:text-purple-300 font-bold mb-1">{t('Total Payroll Due', 'تنخواہ + کمیشن')}</p>
-          <p className="text-2xl money-num font-black text-purple-400">{formatMoney(overallPayroll, settings)}</p>
+          <p className="text-xl sm:text-2xl money-num font-black break-words text-purple-400">{formatMoney(overallPayroll, settings)}</p>
           <span className="text-[10px] text-stone-400">{t('Base + Commission', 'تنخواہ اور کمیشن')}</span>
         </div>
       </div>
@@ -254,11 +254,11 @@ export const StaffManagementView: React.FC = () => {
           </span>
         </div>
 
-        <div className="overflow-x-auto w-full">
+        <div className="overflow-x-auto w-full max-w-full">
         <table className="w-full min-w-[760px] text-start text-xs">
           <thead>
             <tr className="border-b border-stone-800 text-stone-400 font-bold">
-              <th className="pb-2.5 text-start">{t('ID & Staff Member', 'آئی ڈی و ملازم کا نام')}</th>
+              <th className="pb-2.5 pe-3 text-start sticky-col bg-stone-900 whitespace-nowrap">{t('ID & Staff Member', 'آئی ڈی و ملازم کا نام')}</th>
               <th className="pb-2.5 text-start">{t('Role', 'عہدہ')}</th>
               <th className="pb-2.5 text-start">{t('Phone / Contact', 'رابطہ فون')}</th>
               <th className="pb-2.5 text-center">{t('Base Salary', 'بنیادی تنخواہ')}</th>
@@ -273,8 +273,8 @@ export const StaffManagementView: React.FC = () => {
           <tbody className="divide-y divide-stone-800/60">
             {staffStats.map(({ emp, totalOrders, totalSales, totalCommission, netPayout }) => (
               <tr key={emp.id} className="hover:bg-stone-900/60 transition-colors">
-                <td className="py-3">
-                  <div className="flex items-center gap-2.5">
+                <td className="py-3 pe-3 sticky-col bg-stone-900">
+                  <div className="flex items-center gap-2.5 min-w-[180px]">
                     <img
                       src={emp.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
                       alt={emp.name}
@@ -287,7 +287,7 @@ export const StaffManagementView: React.FC = () => {
                           {emp.employeeId}
                         </span>
                         {(emp.pinHash || emp.passwordHash) && (
-                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:bg-cyan-950/80 dark:text-cyan-300 font-bold border border-cyan-500/40 whitespace-nowrap" title="Masked for security">
+                          <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:bg-cyan-950/80 dark:text-cyan-300 font-bold border border-cyan-500/40 whitespace-nowrap" title="Masked for security">
                             PIN: ••••
                           </span>
                         )}
@@ -339,7 +339,7 @@ export const StaffManagementView: React.FC = () => {
                   <div className="flex items-center justify-end gap-1.5">
                     <button
                       onClick={() => setSelectedStaffForOrders(emp)}
-                      className="p-1.5 rounded-lg bg-stone-800 hover:bg-amber-500 hover:text-black text-stone-300 transition-colors cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg bg-stone-800 hover:bg-amber-500 hover:text-black text-stone-300 transition-colors cursor-pointer"
                       title={t('View Staff Orders & Bills', 'آرڈرز کی تفصیل')}
                     >
                       <Receipt className="h-3.5 w-3.5" />
@@ -347,7 +347,7 @@ export const StaffManagementView: React.FC = () => {
 
                     <button
                       onClick={() => setSalarySlipEmployee(emp)}
-                      className="p-1.5 rounded-lg bg-stone-800 hover:bg-cyan-500 hover:text-black text-stone-300 transition-colors cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg bg-stone-800 hover:bg-cyan-500 hover:text-black text-stone-300 transition-colors cursor-pointer"
                       title={t('Print Salary & Commission Slip', 'تنخواہ پرچی پرنٹ کریں')}
                     >
                       <Printer className="h-3.5 w-3.5" />
@@ -355,7 +355,7 @@ export const StaffManagementView: React.FC = () => {
 
                     <button
                       onClick={() => handleOpenEdit(emp)}
-                      className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 transition-colors cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 transition-colors cursor-pointer"
                       title={t('Edit Employee', 'ترمیم')}
                     >
                       <Edit className="h-3.5 w-3.5" />
@@ -363,7 +363,7 @@ export const StaffManagementView: React.FC = () => {
 
                     <button
                       onClick={() => handleDelete(emp.id)}
-                      className="p-1.5 rounded-lg bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 transition-colors cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 transition-colors cursor-pointer"
                       title={t('Delete Employee', 'ڈیلیٹ')}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -379,8 +379,8 @@ export const StaffManagementView: React.FC = () => {
 
       {/* Modal: Add / Edit Staff */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-          <div className="w-full max-w-lg bg-stone-900 rounded-3xl border border-amber-500/30 p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+          <div className="w-full max-w-lg bg-stone-900 rounded-3xl border border-amber-500/30 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div className="flex items-center gap-2">
                 <UserPlus className="h-5 w-5 text-amber-400" />
@@ -637,8 +637,8 @@ export const StaffManagementView: React.FC = () => {
 
       {/* Drawer: Detailed Orders Taken by Staff Member */}
       {selectedStaffForOrders && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-          <div className="w-full max-w-2xl bg-stone-900 rounded-3xl border border-amber-500/30 p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+          <div className="w-full max-w-2xl bg-stone-900 rounded-3xl border border-amber-500/30 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div>
                 <h3 className="font-bold text-sm text-white flex items-center gap-2">
@@ -706,8 +706,8 @@ export const StaffManagementView: React.FC = () => {
 
       {/* Modal: Printable Salary & Commission Slip */}
       {salarySlipEmployee && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-          <div className="w-full max-w-sm bg-stone-900 rounded-3xl border border-amber-500/30 p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+          <div className="w-full max-w-sm bg-stone-900 rounded-3xl border border-amber-500/30 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center justify-between pb-2 border-b border-stone-800 no-print">
               <h3 className="font-bold text-xs text-white flex items-center gap-1.5">
                 <Printer className="h-4 w-4 text-cyan-400" />

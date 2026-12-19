@@ -1174,7 +1174,7 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
           <div
             className={`preserve-dark fixed z-40 bg-stone-900/98 border border-amber-500/35 text-white flex flex-col shadow-2xl transition-all duration-300 pointer-events-auto ${
               displayMode === 'popup'
-                ? 'bottom-[calc(10.5rem+env(safe-area-inset-bottom))] end-4 sm:end-5 lg:bottom-24 w-[430px] max-w-[calc(100vw-2rem)] h-[620px] max-h-[calc(100vh-13rem)] lg:max-h-[calc(100vh-8rem)] rounded-3xl shadow-amber-500/10 backdrop-blur-md animate-in zoom-in-95 duration-200 overflow-hidden'
+                ? 'bottom-[calc(10.5rem+env(safe-area-inset-bottom))] end-4 sm:end-5 lg:bottom-24 w-[430px] max-w-[calc(100vw-2rem)] h-[620px] max-h-[calc(100dvh-13rem)] lg:max-h-[calc(100dvh-8rem)] rounded-3xl shadow-amber-500/10 backdrop-blur-md animate-in zoom-in-95 duration-200 overflow-hidden'
                 : 'inset-y-0 end-0 w-full max-w-lg sm:max-w-xl border-s border-stone-800 animate-in slide-in-from-right duration-200'
             }`}
           >
@@ -1189,7 +1189,7 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
                     <h3 className="text-sm font-black tracking-tight text-white truncate">
                       {isUrdu ? 'ہوٹل و ریسٹورنٹ AI کوپائلٹ' : 'Hospitality AI Business Copilot'}
                     </h3>
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0">
+                    <span className="px-1.5 py-0.5 rounded text-[11px] font-black uppercase font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0">
                       Cloud AI · {aiMood}
                     </span>
                   </div>
@@ -1200,7 +1200,7 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
               </div>
 
               {/* Controls */}
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -1449,7 +1449,7 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
                         <div className="grid grid-cols-3 gap-1.5 pt-1.5 border-t border-white/10 font-mono">
                           {m.metrics.map((met, idx) => (
                             <div key={idx} className="p-1.5 rounded-lg bg-stone-900 border border-stone-700 text-center">
-                              <span className="text-[9px] text-stone-400 block">{met.label}</span>
+                              <span className="text-[11px] text-stone-400 block">{met.label}</span>
                               <span className={`text-[11px] font-bold ${met.color || 'text-white'}`}>{met.value}</span>
                             </div>
                           ))}

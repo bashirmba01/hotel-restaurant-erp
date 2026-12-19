@@ -26,7 +26,7 @@ const QrGuestMenuView = lazy(() => import('./components/restaurant/QrGuestMenuVi
 
 const ViewLoading: React.FC = () => (
   <div className="space-y-4 py-2" role="status" aria-label="Loading">
-    <div className="skeleton h-8 w-56 rounded-2xl" />
+    <div className="skeleton h-8 w-40 sm:w-56 max-w-full rounded-2xl" />
     <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
       {[0, 1, 2, 3].map(i => <div key={i} className="skeleton h-28 rounded-3xl" />)}
     </div>
@@ -258,8 +258,8 @@ const AppContent: React.FC = () => {
 
       <div className="flex-1 min-w-0 flex flex-col">
       {/* Topbar: global search (Ctrl+K) */}
-      <div className="no-print sticky top-0 z-30 px-3 sm:px-6 2xl:px-10 pt-3">
-        <div className="glass-topbar rounded-3xl px-3 py-2 flex items-center gap-3">
+      <div className="no-print sticky top-0 z-30 px-2 sm:px-6 2xl:px-10 pt-2 sm:pt-3">
+        <div className="glass-topbar rounded-3xl px-2 sm:px-3 py-2 flex items-center gap-2 sm:gap-3 min-w-0">
           <GlobalSearch
             canOpen={(tab) => isTabAllowedForRole(tab as ActiveTab, currentUser.role)}
             onNavigateTab={handleTabChange}
@@ -343,11 +343,11 @@ const AppContent: React.FC = () => {
       </Suspense>
 
       {/* Footer - Full Width Desktop */}
-      <footer className="no-print py-3 border-t border-stone-900 text-center text-xs text-stone-600 flex flex-col sm:flex-row items-center justify-between px-4 sm:px-6 2xl:px-10 w-full max-w-[1920px] 2xl:max-w-none mx-auto">
-        <div className="flex items-center gap-2">
-          <span>{dataService.getSettings().businessName || 'Hospitality ERP Suite'} • All Systems Operational</span>
-          <span className="text-stone-700">•</span>
-          <span className="text-amber-500/80 font-bold capitalize">
+      <footer className="no-print py-3 border-t border-stone-900 text-center text-xs text-stone-600 flex flex-col sm:flex-row items-center justify-between gap-1 px-4 sm:px-6 2xl:px-10 w-full max-w-[1920px] 2xl:max-w-none mx-auto pb-20 lg:pb-3">
+        <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 min-w-0">
+          <span className="break-words">{dataService.getSettings().businessName || 'Hospitality ERP Suite'} • All Systems Operational</span>
+          <span className="text-stone-700 hidden sm:inline">•</span>
+          <span className="text-amber-500/80 font-bold capitalize break-words">
             {currentUser.name} ({currentUser.role})
           </span>
         </div>

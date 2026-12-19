@@ -765,3 +765,77 @@ html:not(.dark) .tokari-wallet-card .border-white\/15 { border-color: rgba(28, 2
 html:not(.dark) .preserve-dark :is(.text-stone-500, .text-stone-600) { color: #a8a29e !important; }
 html:not(.dark) .preserve-dark .text-stone-700 { color: #d6d3d1 !important; }
 html:not(.dark) .preserve-dark :is(.text-amber-500\/80) { color: #fbbf24 !important; }
+
+/* ==================================================== */
+/* MOBILE RESPONSIVE (390x844) — safety net layer       */
+/* Code-level responsive fixes live in components; this */
+/* layer guarantees no page-level horizontal overflow,  */
+/* modal containment, >=40px touch targets and readable */
+/* input text on small screens even if a component      */
+/* misses a utility class.                              */
+/* ==================================================== */
+html, body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+img, svg, video, canvas {
+  max-width: 100%;
+}
+/* Sticky first column helper for wide data tables */
+.sticky-col {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 10;
+}
+
+@media (max-width: 767.98px) {
+  /* Modals: every fixed overlay panel fits the viewport and scrolls.
+     Bottom sheets (rounded-t) and absolutely-positioned drawers keep
+     their full-width anchoring. */
+  .fixed.inset-0 > div:not(.absolute),
+  .fixed.inset-0 > form {
+    max-width: min(95vw, 100%);
+    max-height: 92dvh;
+  }
+  .fixed.inset-0 > div[class*="rounded-t-"]:not(.absolute) {
+    max-width: 100%;
+  }
+  .fixed.inset-0 > div:not(.flex-col):not(.absolute),
+  .fixed.inset-0 > form {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  /* Touch targets: primary actions at least 40px tall */
+  button,
+  [role="button"],
+  select {
+    min-height: 40px;
+  }
+  .fixed.inset-0 button {
+    min-width: 40px;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  textarea {
+    min-height: 40px;
+    /* 16px prevents iOS Safari focus auto-zoom */
+    font-size: 16px !important;
+  }
+  /* Micro-label floor: 9/10px labels render at 11px on phones
+     (thermal receipt print areas keep their print sizes) */
+  [class*="text-[9px]"]:not(.print-area *),
+  [class*="text-[10px]"]:not(.print-area *) {
+    font-size: 11px;
+  }
+  /* Long unbroken strings (phones, URLs, order numbers) wrap */
+  td, th {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media print {
+  .fixed.inset-0 > div,
+  .fixed.inset-0 > form {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+}
