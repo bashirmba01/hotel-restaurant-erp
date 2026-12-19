@@ -60,6 +60,29 @@ export function stripCredentials<T>(value: T): T {
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12h — a shared counter terminal must not stay logged in forever
 
+/**
+ * Round 15 (D1): merge local + cloud order lists without losing work.
+ * Per order id: the copy with MORE items wins (incremental KOTs only ever
+ * append items); a settled/completed copy beats an open one; ties keep
+ * local. Orders present on only one side are kept.
+ */
+export function mergeOrdersForPull(local: RestaurantOrder[], remote: RestaurantOrder[]): RestaurantOrder[] {
+  const byId = new Map<string, RestaurantOrder>();
+  for (const o of remote || []) if (o && o.id) byId.set(o.id, o);
+  for (const o of local || []) {
+    if (!o || !o.id) continue;
+    const r = byId.get(o.id);
+    if (!r) { byId.set(o.id, o); continue; }
+    const localSettled = !!(o.settledAt || o.status === 'completed');
+    const remoteSettled = !!(r.settledAt || r.status === 'completed');
+    if (localSettled !== remoteSettled) { byId.set(o.id, localSettled ? o : r); continue; }
+    const localItems = (o.items || []).reduce((s, it) => s + (it.qty || 0), 0);
+    const remoteItems = (r.items || []).reduce((s, it) => s + (it.qty || 0), 0);
+    byId.set(o.id, localItems >= remoteItems ? o : r);
+  }
+  return [...byId.values()].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+}
+
 function cloudAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   try {
@@ -545,7 +568,11 @@ class HotelRestaurantDataService {
       }
       const fresh = this.getEmployeeById(session.employeeId);
       if (!fresh || !fresh.isActive) {
-        localStorage.removeItem(this.sessionKey());
+        // Round 15 (D6): employees hydrate async from IndexedDB. Before
+        // hydration the list is empty and deleting the session here nuked
+        // a valid login on every reload. Only kill the session once the
+        // cache is ready and the employee is genuinely gone/inactive.
+        if (this.cacheReady) localStorage.removeItem(this.sessionKey());
         return null;
       }
       return fresh;
@@ -1942,6 +1969,24 @@ class HotelRestaurantDataService {
             for (const [k, v] of entries) {
               if (IDB_KEYS.has(k) && v !== undefined && v !== null) {
                 let value = v;
+                if (k === 'orders' && Array.isArray(v)) {
+                  // Round 15 (D1): never let a cloud snapshot overwrite a
+                  // newer local order (own incremental KOTs vanished from
+                  // POS when a pull landed mid-session). Merge per order:
+                  // union of items wins, settled state wins.
+                  value = mergeOrdersForPull((this.dataCache.get('orders') || []) as RestaurantOrder[], v as RestaurantOrder[]);
+                }
+                if (k === 'tables' && Array.isArray(v)) {
+                  const localTables = (this.dataCache.get('tables') || []) as RestaurantTable[];
+                  const openOrderIds = new Set(((this.dataCache.get('orders') || []) as RestaurantOrder[])
+                    .filter(o => !o.settledAt && o.status !== 'cancelled' && o.status !== 'completed')
+                    .map(o => o.id));
+                  value = (v as RestaurantTable[]).map((remote) => {
+                    const mine = localTables.find(t => t.id === remote.id);
+                    if (mine && mine.currentOrderId && openOrderIds.has(mine.currentOrderId) && !remote.currentOrderId) return mine;
+                    return remote;
+                  });
+                }
                 if (k === 'employees' && Array.isArray(v)) {
                   // Cloud copies carry no credentials by design — keep this
                   // device's verifiers instead of wiping them on pull.
@@ -1997,9 +2042,11 @@ class HotelRestaurantDataService {
         }));
       } else {
         this.isCloudConnected = false;
+        window.dispatchEvent(new CustomEvent('restaurant_cloud_synced', { detail: { connected: false, time: this.lastCloudSyncTime } }));
       }
     } catch {
       this.isCloudConnected = false;
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('restaurant_cloud_synced', { detail: { connected: false, time: this.lastCloudSyncTime } }));
     }
   }
 
@@ -2023,7 +2070,19 @@ class HotelRestaurantDataService {
   }
 
   async syncAllToCloud(): Promise<{ success: boolean; count: number; error?: string }> {
-    try {
+    // Round 15 (D2): report the REAL outcome everywhere — footer/settings
+    // listen to restaurant_cloud_synced, and a failed sync must flip the
+    // status to offline instead of leaving "All Systems Operational".
+    const report = (connected: boolean, error?: string) => {
+      this.isCloudConnected = connected;
+      if (connected) this.lastCloudSyncTime = new Date().toLocaleTimeString();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('restaurant_cloud_synced', {
+          detail: { connected, time: this.lastCloudSyncTime, error },
+        }));
+      }
+    };
+    const attempt = async (): Promise<{ ok: boolean; status: number }> => {
       const tenant = this.getTenantDomain();
       const orders = this.getOrders();
       const tablesSnapshot: Record<string, any> = {};
@@ -2032,26 +2091,37 @@ class HotelRestaurantDataService {
           tablesSnapshot[k] = this.dataCache.get(k);
         }
       }
+      const headers = { ...cloudAuthHeaders(), 'x-tenant-domain': tenant };
       const [batchRes, storeRes] = await Promise.all([
         fetch(`${this.cloudBaseUrl}/api/restaurant/sync-batch?tenant_id=${encodeURIComponent(tenant)}`, {
           method: 'POST',
-          headers: { ...cloudAuthHeaders(), 'x-tenant-domain': tenant },
+          headers,
           body: JSON.stringify({ orders: stripCredentials(orders) })
         }),
         fetch(`${this.cloudBaseUrl}/api/restaurant/update?tenant=${encodeURIComponent(tenant)}`, {
           method: 'POST',
-          headers: { ...cloudAuthHeaders(), 'x-tenant-domain': tenant },
+          headers,
           body: JSON.stringify({ tables: stripCredentials(tablesSnapshot) })
         }),
       ]);
-      if (batchRes.ok || storeRes.ok) {
-        this.isCloudConnected = true;
-        this.lastCloudSyncTime = new Date().toLocaleTimeString();
-        return { success: true, count: orders.length };
+      return { ok: batchRes.ok && storeRes.ok, status: batchRes.ok ? storeRes.status : batchRes.status };
+    };
+    try {
+      let res = await attempt();
+      if (!res.ok) {
+        // One retry with fresh tenant auth headers (token may have rotated).
+        await new Promise(r => setTimeout(r, 800));
+        res = await attempt();
       }
-      return { success: false, count: 0, error: 'Server returned error' };
+      if (res.ok) {
+        report(true);
+        return { success: true, count: this.getOrders().length };
+      }
+      const error = `Server returned error (HTTP ${res.status})`;
+      report(false, error);
+      return { success: false, count: 0, error };
     } catch (err: any) {
-      this.isCloudConnected = false;
+      report(false, err.message);
       return { success: false, count: 0, error: err.message };
     }
   }
