@@ -147,7 +147,9 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const t = useCallback((en: string, ur: string, ar?: string) => {
-    if (language === 'ar') return ar || ur || en;
+    // Round 15 (D8): Arabic falls back to English (not Urdu) so headings
+    // stay consistent when no Arabic string exists.
+    if (language === 'ar') return ar || en;
     if (language === 'ur') return ur;
     if (language === 'ru') return ROMAN_URDU[en] || en;
     return en;
