@@ -93,7 +93,7 @@ export const ReportsView: React.FC = () => {
     isRoman ? roman : language === 'ur' ? ur : language === 'ar' ? ar : en;
 
   const Money: React.FC<{ v: number; className?: string }> = ({ v, className = '' }) => (
-    <span dir="ltr" className={`font-mono tabular-nums tracking-normal inline-block ${className}`}>
+    <span dir="ltr" className={`money-num tabular-nums tracking-normal inline-block ${className}`}>
       {formatMoney(v, settings)}
     </span>
   );
