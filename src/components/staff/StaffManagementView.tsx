@@ -122,8 +122,10 @@ export const StaffManagementView: React.FC = () => {
       phone: formData.phone || '',
       email: formData.email || '',
       cnic: formData.cnic || '',
-      loginPin: formData.loginPin || formData.employeeId?.replace('EMP-', '') || '1001',
-      loginPassword: formData.loginPassword || formData.loginPin || '1001',
+      // No default PIN is ever invented: blank means "not set yet" and the
+      // employee cannot log in until a PIN is explicitly entered here.
+      loginPin: formData.loginPin || undefined,
+      loginPassword: formData.loginPassword || formData.loginPin || undefined,
       baseSalary: Number(formData.baseSalary) || 0,
       commissionRate: Number(formData.commissionRate) || 0,
       isActive: formData.isActive ?? true,
@@ -279,7 +281,7 @@ export const StaffManagementView: React.FC = () => {
                         <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-stone-800 text-amber-400 font-bold border border-stone-700">
                           {emp.employeeId}
                         </span>
-                        {emp.loginPin && (
+                        {(emp.pinHash || emp.passwordHash) && (
                           <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:bg-cyan-950/80 dark:text-cyan-300 font-bold border border-cyan-500/40 whitespace-nowrap" title="Masked for security">
                             PIN: ••••
                           </span>
