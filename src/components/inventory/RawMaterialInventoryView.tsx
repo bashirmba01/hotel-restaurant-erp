@@ -780,7 +780,7 @@ export const RawMaterialInventoryView: React.FC = () => {
 
       {/* Restock Modal */}
       {restockModalOpen && selectedMaterial && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-xs">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-xs">
           <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-md overflow-y-auto shadow-2xl max-h-[92dvh]">
             <div className="p-5 border-b border-stone-800 bg-stone-950/60 flex items-center justify-between">
               <div>
@@ -869,7 +869,7 @@ export const RawMaterialInventoryView: React.FC = () => {
 
       {/* New Material Modal */}
       {newModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-xs">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-xs">
           <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-lg overflow-y-auto shadow-2xl max-h-[92dvh]">
             <div className="p-5 border-b border-stone-800 bg-stone-950/60 flex items-center justify-between">
               <h3 className="font-bold text-stone-100 text-sm">
