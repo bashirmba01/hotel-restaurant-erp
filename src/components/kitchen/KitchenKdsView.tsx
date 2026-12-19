@@ -392,7 +392,7 @@ export const KitchenKdsView: React.FC = () => {
               </span>
               <button
                 onClick={() => handleUpdateStatus(order.id, 'preparing')}
-                className="text-[10px] text-stone-500 hover:text-stone-300 flex items-center gap-1 cursor-pointer"
+                className="text-[10px] text-stone-500 dark:text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="h-3 w-3" /> {t('Reopen', 'دوبارہ کھولیں')}
               </button>
@@ -423,7 +423,7 @@ export const KitchenKdsView: React.FC = () => {
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
               soundEnabled
                 ? 'bg-amber-500/15 border-amber-500/30 text-amber-400'
-                : 'bg-stone-900 border-stone-800 text-stone-500'
+                : 'bg-stone-900 border-stone-800 text-stone-400'
             }`}
           >
             {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
@@ -568,8 +568,8 @@ export const KitchenKdsView: React.FC = () => {
 
           <div className="space-y-3">
             {newOrders.length === 0 ? (
-              <div className="text-center py-16 text-stone-600 text-xs">
-                <ChefHat className="h-8 w-8 mx-auto mb-2 opacity-20" />
+              <div className="text-center py-16 text-stone-500 dark:text-stone-300 text-xs font-semibold">
+                <ChefHat className="h-8 w-8 mx-auto mb-2 opacity-40" />
                 {t('No new orders waiting', 'کوئی نیا آرڈر نہیں')}
               </div>
             ) : (
@@ -594,8 +594,8 @@ export const KitchenKdsView: React.FC = () => {
 
           <div className="space-y-3">
             {preparingOrders.length === 0 ? (
-              <div className="text-center py-16 text-stone-600 text-xs">
-                <Flame className="h-8 w-8 mx-auto mb-2 opacity-20" />
+              <div className="text-center py-16 text-stone-500 dark:text-stone-300 text-xs font-semibold">
+                <Flame className="h-8 w-8 mx-auto mb-2 opacity-40" />
                 {t('No food currently cooking', 'کوئی کھانا زیرِ تیاری نہیں')}
               </div>
             ) : (
@@ -620,8 +620,8 @@ export const KitchenKdsView: React.FC = () => {
 
           <div className="space-y-3">
             {readyOrders.length === 0 ? (
-              <div className="text-center py-16 text-stone-600 text-xs">
-                <Bell className="h-8 w-8 mx-auto mb-2 opacity-20" />
+              <div className="text-center py-16 text-stone-500 dark:text-stone-300 text-xs font-semibold">
+                <Bell className="h-8 w-8 mx-auto mb-2 opacity-40" />
                 {t('No plated dishes waiting', 'کوئی تیار کھانا منتظر نہیں')}
               </div>
             ) : (
@@ -646,8 +646,8 @@ export const KitchenKdsView: React.FC = () => {
 
           <div className="space-y-3">
             {servedOrders.length === 0 ? (
-              <div className="text-center py-16 text-stone-600 text-xs">
-                <UtensilsCrossed className="h-8 w-8 mx-auto mb-2 opacity-20" />
+              <div className="text-center py-16 text-stone-500 dark:text-stone-300 text-xs font-semibold">
+                <UtensilsCrossed className="h-8 w-8 mx-auto mb-2 opacity-40" />
                 {t('No served orders yet', 'ابھی تک کوئی آرڈر پیش نہیں ہوا')}
               </div>
             ) : (
