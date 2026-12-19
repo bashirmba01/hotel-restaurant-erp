@@ -180,7 +180,7 @@ export const BanquetBookingView: React.FC = () => {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="glass-card p-4 rounded-2xl border border-stone-800 bg-stone-900/60 flex items-center justify-between">
           <div>
             <span className="text-xs text-stone-400">{isEn ? 'Confirmed Events' : 'کل تقریبات'}</span>
@@ -385,7 +385,7 @@ export const BanquetBookingView: React.FC = () => {
 
       {/* Add / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-xs">
           <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-xl overflow-hidden shadow-2xl max-h-[92vh] flex flex-col">
             <div className="p-5 border-b border-stone-800 bg-stone-950/60 flex items-center justify-between">
               <h3 className="font-bold text-stone-100 text-sm">
@@ -429,7 +429,7 @@ export const BanquetBookingView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-stone-300 font-bold mb-1">
                     {isEn ? 'Event Type' : 'تقریب کی قسم'}
@@ -493,7 +493,7 @@ export const BanquetBookingView: React.FC = () => {
               </div>
 
               {/* Guest & Finance calculation */}
-              <div className="grid grid-cols-3 gap-3 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20">
+              <div className="grid grid-cols-1 min-[480px]:grid-cols-3 gap-3 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20">
                 <div>
                   <label className="block text-stone-300 font-bold mb-1">
                     {isEn ? 'Guests Count' : 'تعداد مہمان'}
@@ -571,7 +571,7 @@ export const BanquetBookingView: React.FC = () => {
 
       {/* Printable Banquet Agreement & Voucher Modal */}
       {printBooking && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs print-reset">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-xs print-reset">
           <div className="bg-white text-stone-900 rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl max-h-[95vh] flex flex-col print-reset">
             <div className="p-4 bg-stone-100 border-b border-stone-200 flex items-center justify-between print:hidden">
               <span className="font-bold text-stone-700 text-xs">
@@ -594,7 +594,7 @@ export const BanquetBookingView: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-8 overflow-y-auto space-y-6 text-xs leading-relaxed font-sans print-area width-a4">
+            <div className="p-4 sm:p-8 print:p-8 overflow-y-auto space-y-6 text-xs leading-relaxed font-sans print-area width-a4">
               {/* Banquet Top Header */}
               <div className="text-center border-b pb-4">
                 <h2 className="text-xl font-black uppercase tracking-wider text-stone-900">
@@ -609,7 +609,7 @@ export const BanquetBookingView: React.FC = () => {
               </div>
 
               {/* Event & Booking Meta */}
-              <div className="grid grid-cols-2 gap-4 border p-3 rounded-xl bg-stone-50 text-[11px]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 border p-3 rounded-xl bg-stone-50 text-[11px]">
                 <div>
                   <p><span className="text-stone-500 font-bold">Booking No:</span> <strong className="font-mono text-stone-900">{printBooking.bookingNumber}</strong></p>
                   <p><span className="text-stone-500 font-bold">Date of Booking:</span> {printBooking.createdAt}</p>
@@ -625,7 +625,7 @@ export const BanquetBookingView: React.FC = () => {
               {/* Client Info */}
               <div className="border p-3 rounded-xl text-[11px]">
                 <h4 className="font-bold text-stone-800 uppercase tracking-wider mb-1.5 border-b pb-1 text-[10px]">Client / Host Information</h4>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-2">
                   <div>
                     <span className="text-stone-500 block text-[10px]">Client Name:</span>
                     <strong className="text-stone-900">{printBooking.customerName}</strong>
@@ -644,7 +644,8 @@ export const BanquetBookingView: React.FC = () => {
               {/* Financial Calculation */}
               <div>
                 <h4 className="font-bold text-stone-800 uppercase tracking-wider mb-1.5 text-[10px]">Financial Terms & Deposit Status</h4>
-                <table className="w-full border-collapse border border-stone-300 text-center text-[11px]">
+                <div className="overflow-x-auto max-w-full print:overflow-visible">
+                <table className="w-full min-w-[480px] print:min-w-0 border-collapse border border-stone-300 text-center text-[11px]">
                   <thead>
                     <tr className="bg-stone-100 text-stone-700">
                       <th className="border border-stone-300 p-2">Guaranteed Guests</th>
@@ -664,6 +665,7 @@ export const BanquetBookingView: React.FC = () => {
                     </tr>
                   </tbody>
                 </table>
+                </div>
               </div>
 
               {/* Menu Package & Special Arrangements */}
