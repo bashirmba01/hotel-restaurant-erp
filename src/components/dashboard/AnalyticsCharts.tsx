@@ -70,7 +70,7 @@ export const OccupancyDonut: React.FC<{ slices: OccupancySlice[]; centerLabel: s
           })}
       </svg>
       <div className="min-w-0">
-        <div className="text-2xl font-black font-mono tabular-nums text-stone-900 dark:text-white">{total > 0 ? centerValue : '—'}</div>
+        <div dir="ltr" className="text-2xl font-black font-mono tabular-nums tracking-normal text-stone-900 dark:text-white inline-block">{total > 0 ? centerValue : '—'}</div>
         <div className="text-[11px] font-bold text-stone-500 dark:text-stone-400 mb-2">{centerLabel}</div>
         {total === 0 ? (
           <p className="text-xs text-stone-400">{t('No tables yet — add tables from the Tables screen.', 'ابھی کوئی ٹیبل نہیں — ٹیبلز اسکرین سے شامل کریں۔', 'لا توجد طاولات بعد.')}</p>
@@ -94,12 +94,14 @@ interface TopItem { name: string; nameUrdu?: string; qty: number; revenue: numbe
 
 /** Top-selling items as animated horizontal bars (revenue-scaled). */
 export const TopItemsBars: React.FC<{ items: TopItem[]; formatMoney: (n: number) => string }> = ({ items, formatMoney }) => {
-  const { t, language } = useLanguage();
+  const { t, language, isRoman } = useLanguage();
   const max = Math.max(...items.map(i => i.revenue), 1);
   if (items.length === 0) {
     return (
       <p className="text-xs text-stone-400 py-6 text-center">
-        {t('No sales yet today — top items will appear after the first orders.', 'آج ابھی کوئی سیل نہیں — پہلے آرڈرز کے بعد ٹاپ آئٹمز نظر آئیں گے۔', 'لا مبيعات بعد اليوم.')}
+        {isRoman
+          ? 'Aaj abhi koi sale nahi — pehle orders ke baad top items yahan nazar aayenge.'
+          : t('No sales yet today — top items will appear after the first orders.', 'آج ابھی کوئی سیل نہیں — پہلے آرڈرز کے بعد ٹاپ آئٹمز نظر آئیں گے۔', 'لا مبيعات بعد اليوم.')}
       </p>
     );
   }
@@ -112,7 +114,7 @@ export const TopItemsBars: React.FC<{ items: TopItem[]; formatMoney: (n: number)
               <span className="font-mono text-amber-700 dark:text-amber-400 me-1.5">{idx + 1}.</span>
               {language === 'ur' || language === 'ar' ? it.nameUrdu || it.name : it.name}
             </span>
-            <span className="font-mono tabular-nums text-stone-500 dark:text-stone-400 shrink-0">
+            <span dir="ltr" className="font-mono tabular-nums tracking-normal text-stone-500 dark:text-stone-400 shrink-0 inline-block">
               {it.qty} × · {formatMoney(it.revenue)}
             </span>
           </div>
@@ -132,14 +134,16 @@ export const TopItemsBars: React.FC<{ items: TopItem[]; formatMoney: (n: number)
   );
 };
 
-/** Hourly orders mini bar chart (peak hour highlighted). */
+/** Hourly orders mini bar chart (peak hour highlighted). Zero orders = empty state, no bars, no peak label. */
 export const HourlyBars: React.FC<{ buckets: { hour: string; orders: number; peak?: string }[] }> = ({ buckets }) => {
-  const { t } = useLanguage();
+  const { t, isRoman } = useLanguage();
   const max = Math.max(...buckets.map(b => b.orders), 0);
   if (max === 0) {
     return (
       <p className="text-xs text-stone-400 py-6 text-center">
-        {t('No orders yet today — peak hours will chart here.', 'آج ابھی آرڈرز نہیں — پیک اوقات یہاں نظر آئیں گے۔', 'لا طلبات بعد اليوم.')}
+        {isRoman
+          ? 'Aaj abhi koi order nahi — pehla order aate hi peak hours yahan nazar aayenge.'
+          : t('No orders yet today — peak hours will chart here.', 'آج ابھی آرڈرز نہیں — پیک اوقات یہاں نظر آئیں گے۔', 'لا طلبات بعد اليوم.')}
       </p>
     );
   }
@@ -151,7 +155,8 @@ export const HourlyBars: React.FC<{ buckets: { hour: string; orders: number; pea
           <div
             className="chart-bar-grow w-full rounded-t-lg"
             style={{
-              height: `${Math.max(6, (b.orders / max) * 72)}px`,
+              // Zero-order hours get zero height — no stub bar implying an order.
+              height: `${b.orders > 0 ? Math.max(8, (b.orders / max) * 72) : 0}px`,
               background: b.peak ? 'linear-gradient(180deg,var(--chart-gold),var(--chart-gold-soft))' : 'linear-gradient(180deg,var(--chart-emerald-soft),var(--chart-emerald))',
               animationDelay: `${i * 40}ms`,
             }}
