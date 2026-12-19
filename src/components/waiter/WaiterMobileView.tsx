@@ -742,7 +742,7 @@ export const WaiterMobileView: React.FC = () => {
 
   // LOGGED IN WAITER MAIN VIEW
   return (
-    <div className="w-full max-w-[1920px] 2xl:max-w-none mx-auto space-y-4 pb-24 px-1 sm:px-2">
+    <div className="w-full max-w-[1920px] 2xl:max-w-none mx-auto space-y-4 pb-44 lg:pb-24 px-1 sm:px-2">
       {/* Toast Notification */}
       {orderSentToast && (
         <div role="status" className="fixed top-20 end-4 z-[200] w-[calc(100%-2rem)] max-w-md p-3.5 rounded-2xl bg-emerald-950 border border-emerald-500/50 text-emerald-300 text-xs font-bold flex items-center justify-between gap-2 shadow-2xl animate-in fade-in">
@@ -783,8 +783,8 @@ export const WaiterMobileView: React.FC = () => {
               </p>
               <div className="flex items-center gap-3 text-[11px] text-stone-400 mt-1 flex-wrap">
                 {loggedWaiter.email && (
-                  <span className="flex items-center gap-1">
-                    <Mail className="h-3 w-3 text-stone-500" />
+                  <span className="flex items-center gap-1 break-all">
+                    <Mail className="h-3 w-3 text-stone-500 shrink-0" />
                     {loggedWaiter.email}
                   </span>
                 )}
@@ -802,7 +802,7 @@ export const WaiterMobileView: React.FC = () => {
           {/* Switch Waiter / Logout Button */}
           <button
             onClick={handleLogout}
-            className="px-3 py-2 rounded-2xl bg-stone-900 hover:bg-stone-800 border border-stone-700 hover:border-rose-500/50 text-stone-300 hover:text-rose-400 text-xs font-bold transition-all flex items-center gap-1.5 self-start sm:self-center cursor-pointer"
+            className="min-h-[44px] px-3 py-2 rounded-2xl bg-stone-900 hover:bg-stone-800 border border-stone-700 hover:border-rose-500/50 text-stone-300 hover:text-rose-400 text-xs font-bold transition-all flex items-center gap-1.5 self-start sm:self-center cursor-pointer"
             title={t('Switch Waiter / Logout', 'لاگ آؤٹ یا ویٹر تبدیل کریں')}
           >
             <LogOut className="h-3.5 w-3.5" />
@@ -846,7 +846,7 @@ export const WaiterMobileView: React.FC = () => {
       <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-stone-900/90 border border-stone-800 shadow-inner overflow-x-auto custom-scrollbar">
         <button
           onClick={() => setActiveTab('menu')}
-          className={`flex-1 min-w-[120px] py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`flex-1 min-w-[104px] sm:min-w-[120px] min-h-[48px] py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             activeTab === 'menu'
               ? 'bg-amber-500 text-black shadow-md shadow-amber-500/20'
               : 'text-stone-400 hover:text-white'
@@ -858,7 +858,7 @@ export const WaiterMobileView: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('orders')}
-          className={`flex-1 min-w-[120px] py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer relative ${
+          className={`flex-1 min-w-[104px] sm:min-w-[120px] min-h-[48px] py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer relative ${
             activeTab === 'orders'
               ? 'bg-amber-500 text-black shadow-md shadow-amber-500/20'
               : 'text-stone-400 hover:text-white'
@@ -867,7 +867,7 @@ export const WaiterMobileView: React.FC = () => {
           <ChefHat className="h-3.5 w-3.5" />
           <span>{t('My Orders', 'میرے آرڈرز')}</span>
           {myOrders.length > 0 && (
-            <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-black/40 text-amber-200 font-mono font-bold">
+            <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-black/40 text-amber-200 font-mono font-bold">
               {myOrders.length}
             </span>
           )}
@@ -875,7 +875,7 @@ export const WaiterMobileView: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('commission')}
-          className={`flex-1 min-w-[120px] py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`flex-1 min-w-[104px] sm:min-w-[120px] min-h-[48px] py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             activeTab === 'commission'
               ? 'bg-amber-500 text-black shadow-md shadow-amber-500/20'
               : 'text-stone-400 hover:text-white'
@@ -904,7 +904,7 @@ export const WaiterMobileView: React.FC = () => {
         <div className="space-y-4">
           {/* Table / Room Selector Bar */}
           <div className="p-3.5 rounded-2xl glass-card border border-amber-500/20 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+            <div className="flex items-center gap-2 flex-1 min-w-0 w-full sm:w-auto sm:min-w-[200px]">
               <label className="text-xs font-bold text-stone-300 shrink-0">
                 {isRoomService ? t('Room #:', 'کمرہ:') : t('Dining Table:', 'ٹیبل:')}
               </label>
@@ -913,7 +913,7 @@ export const WaiterMobileView: React.FC = () => {
                 <select
                   value={selectedTableId}
                   onChange={(e) => setSelectedTableId(e.target.value)}
-                  className="flex-1 bg-stone-900 border border-stone-700 rounded-xl px-3 py-1.5 text-xs font-bold text-amber-400 focus:ring-2 focus:ring-amber-500"
+                  className="flex-1 min-w-0 min-h-[44px] bg-stone-900 border border-stone-700 rounded-xl px-3 py-1.5 text-xs font-bold text-amber-400 focus:ring-2 focus:ring-amber-500"
                 >
                   {tables.map(tbl => (
                     <option key={tbl.id} value={tbl.id}>
@@ -925,7 +925,7 @@ export const WaiterMobileView: React.FC = () => {
                 <select
                   value={roomNumberInput}
                   onChange={(e) => setRoomNumberInput(e.target.value)}
-                  className="flex-1 bg-stone-900 border border-stone-700 rounded-xl px-3 py-1.5 text-xs font-bold text-amber-400 focus:ring-2 focus:ring-amber-500"
+                  className="flex-1 min-w-0 min-h-[44px] bg-stone-900 border border-stone-700 rounded-xl px-3 py-1.5 text-xs font-bold text-amber-400 focus:ring-2 focus:ring-amber-500"
                 >
                   {hotelRooms.length > 0 ? (
                     hotelRooms.map(r => (
@@ -966,7 +966,7 @@ export const WaiterMobileView: React.FC = () => {
                 placeholder={t('Search dishes by name or barcode...', 'کھانا یا بارکوڈ تلاش کریں...')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full bg-stone-900/90 border border-stone-700 rounded-2xl ps-9 pe-4 py-2 text-xs text-white placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full min-h-[44px] bg-stone-900/90 border border-stone-700 rounded-2xl ps-9 pe-4 py-2 text-xs text-white placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
 
@@ -979,7 +979,7 @@ export const WaiterMobileView: React.FC = () => {
                   <button
                     key={cat.id}
                     onClick={() => setActiveCategory(cat.id)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer border ${
+                    className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer border ${
                       isActive
                         ? 'bg-amber-500 text-black border-amber-400 shadow-md'
                         : 'bg-stone-900 border-stone-800 text-stone-300 hover:text-white hover:border-amber-500/40'
@@ -1017,7 +1017,7 @@ export const WaiterMobileView: React.FC = () => {
                       </div>
                     )}
                     {item.variants && item.variants.length > 0 && (
-                      <span className="absolute bottom-1 start-1 px-1.5 py-0.5 rounded bg-black/80 text-amber-400 text-[9px] font-bold">
+                      <span className="absolute bottom-1 start-1 px-1.5 py-0.5 rounded bg-black/80 text-amber-400 text-[11px] font-bold">
                         {item.variants.length} {isEn ? 'types' : 'اقسام'}
                       </span>
                     )}
@@ -1054,14 +1054,14 @@ export const WaiterMobileView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleAddPortionToCart(item, 'half')}
-                        className="flex-1 py-1 rounded-lg bg-stone-800 hover:bg-amber-500 hover:text-black text-[9px] font-bold text-stone-300 text-center"
+                        className="flex-1 py-1 rounded-lg bg-stone-800 hover:bg-amber-500 hover:text-black text-[11px] font-bold text-stone-300 text-center"
                       >
                         {t('Half', 'نصف')}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleAddPortionToCart(item, 'full')}
-                        className="flex-1 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500 hover:text-black text-[9px] font-bold text-amber-300 text-center"
+                        className="flex-1 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500 hover:text-black text-[11px] font-bold text-amber-300 text-center"
                       >
                         {t('Full', 'فل')}
                       </button>
@@ -1079,7 +1079,7 @@ export const WaiterMobileView: React.FC = () => {
                       addToCartDirect(item);
                     }
                   }}
-                  className="w-full mt-2 py-1.5 rounded-xl bg-stone-800 hover:bg-amber-500 hover:text-black text-stone-200 text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer"
+                  className="w-full min-h-[44px] mt-2 py-2 rounded-xl bg-stone-800 hover:bg-amber-500 hover:text-black text-stone-200 text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>{t('Add', 'شامل کریں')}</span>
@@ -1090,11 +1090,11 @@ export const WaiterMobileView: React.FC = () => {
 
           {/* Sticky Bottom Cart Floating Bar (Always Visible when Cart > 0) */}
           {cart.length > 0 && (
-            <div className="fixed bottom-0 start-0 end-0 z-40 bg-stone-900/95 backdrop-blur-md border-t border-amber-500/40 p-3 shadow-2xl">
-              <div className="w-full max-w-[1920px] 2xl:max-w-none mx-auto flex items-center justify-between gap-3 px-4">
+            <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-0 start-0 end-0 z-30 bg-stone-900/95 backdrop-blur-md border-t border-amber-500/40 p-3 shadow-2xl">
+              <div className="w-full max-w-[1920px] 2xl:max-w-none mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3 px-1 sm:px-4">
                 <div 
                   onClick={() => setCartOpen(true)}
-                  className="flex items-center gap-3 cursor-pointer"
+                  className="flex items-center gap-3 cursor-pointer min-w-0 flex-1"
                 >
                   <div className="h-10 w-10 rounded-xl bg-amber-500 text-black flex items-center justify-center font-black text-sm relative">
                     <ShoppingBag className="h-5 w-5" />
@@ -1463,7 +1463,7 @@ export const WaiterMobileView: React.FC = () => {
                         </span>
                       )}
                       {item.specialNotes && (
-                        <span className="text-[9px] text-stone-400 italic block">
+                        <span className="text-[11px] text-stone-400 italic block">
                           Note: {item.specialNotes}
                         </span>
                       )}
@@ -1558,7 +1558,7 @@ export const WaiterMobileView: React.FC = () => {
 
       {/* VARIANT / MODIFIER SELECTION MODAL */}
       {selectedItemForModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
           <div className="w-full max-w-md bg-stone-900 rounded-3xl border border-amber-500/40 p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div className="flex items-center gap-2">
