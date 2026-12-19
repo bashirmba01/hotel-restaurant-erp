@@ -38,5 +38,16 @@ check('QR approval gate counter_review', ds.includes('counter_review'));
 check('POS uses computeBill', pos.includes('computeBill'));
 check('login lockout present', login.includes('df_login_lock_'));
 
+// Round-13 first-setup loop fix
+check('authoritative isOwnerConfigured check', ds.includes('isOwnerConfigured()') && ds.includes('owner_configured'));
+check('configured flag self-heals from verifiers', /isOwnerConfigured\(\)[\s\S]{0,600}markOwnerConfigured/.test(ds));
+check('saveEmployee persists configured flag', /pinHash \|\| sanitized\.passwordHash\) this\.markOwnerConfigured/.test(ds));
+check('already-configured is success transition', ds.includes('alreadyConfigured: true') && /alreadyConfigured[\s\S]{0,80}success: true/.test(ds) || ds.includes('success: true, alreadyConfigured: true'));
+check('setup min-6 enforced in service', /setupOwnerCredential[\s\S]{0,400}length < 6/.test(ds));
+check('login rechecks configured on db_ready', login.includes('restaurant_db_ready') && login.includes('computeConfigured'));
+check('cloud tenant counts as configured', login.includes('getSaasCache() != null'));
+check('setup submit blocked client-side under 6', login.includes('setupPassword.trim().length < 6') && login.includes('disabled={setupPassword'));
+check('already-configured lands on owner tab', login.includes('res.alreadyConfigured') && login.includes("setMode('owner')"));
+
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);
