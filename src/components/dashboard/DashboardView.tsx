@@ -35,6 +35,29 @@ interface DashboardViewProps {
   onNavigateTab?: (tab: string, subTab?: string) => void;
 }
 
+/**
+ * Local calendar-day key (YYYY-MM-DD) for a Date or ISO timestamp.
+ * Round-11 unified "today": every today-scoped number on this screen
+ * (KPI strip, peak hours, channels, weekly trend) derives from this
+ * local-day key — never from a UTC `toISOString()` prefix, which put
+ * late-night orders on the wrong day.
+ */
+const localDayKey = (value?: string | Date): string => {
+  if (!value) return '';
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** Nice axis ceiling (1/2/5/10 × magnitude) of the ACTUAL max — no fixed floor. */
+const niceCeil = (v: number): number => {
+  if (!Number.isFinite(v) || v <= 0) return 0;
+  const mag = 10 ** Math.floor(Math.log10(v));
+  const norm = v / mag;
+  const step = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
+  return step * mag;
+};
+
 const NeonCard: React.FC<{
   label: string;
   labelUrdu?: string;
@@ -55,7 +78,7 @@ const NeonCard: React.FC<{
         <p className="text-xs font-bold text-stone-300 mb-0.5">
           {t(label, labelUrdu || label, labelArabic || labelUrdu || label)}
         </p>
-        <p className="text-2xl sm:text-3xl font-black text-white tracking-tight font-mono my-1">
+        <p dir="ltr" className="text-2xl sm:text-3xl font-black text-white tracking-normal tabular-nums font-mono my-1">
           {value}
         </p>
         {sub && <p className="text-[11px] text-stone-400 font-medium">{sub}</p>}
@@ -74,7 +97,7 @@ const NeonCard: React.FC<{
 };
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) => {
-  const { t, isEn, language } = useLanguage();
+  const { t, isEn, isRoman, language } = useLanguage();
   const isUrdu = language === 'ur';
   const [refreshTick, setRefreshTick] = useState(0);
 
@@ -97,23 +120,59 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
   const employees = dataService.getEmployees().filter(e => e.isActive);
   const expenseStats = useMemo(() => dataService.getExpenseStats(), [refreshTick]);
 
-  const today = new Date().toISOString().split('T')[0];
-
-  const todayOrders = useMemo(() =>
-    orders.filter(o => o.timestamp?.startsWith(today)), [orders, today]);
+  // Round-11 unified "today": orders CREATED on the local calendar day,
+  // regardless of settled status (cancelled excluded). The Today Orders KPI,
+  // peak-hours buckets, channels and top items ALL derive from this one array.
+  const todayLocalKey = localDayKey(new Date());
+  const todayOrders = useMemo(
+    () => orders.filter(o => o.status !== 'cancelled' && localDayKey(o.timestamp) === todayLocalKey),
+    [orders, todayLocalKey]
+  );
 
   const completedToday = useMemo(
     () =>
       todayOrders.filter(
-        o => o.status !== 'cancelled' && (o.status === 'completed' || o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room')
+        o => o.status === 'completed' || o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room'
       ),
     [todayOrders]
   );
   const todayRevenue = completedToday.reduce((s, o) => s + (o.totalAmount || 0), 0);
   const pendingOrders = orders.filter(o => ['counter_review', 'booked', 'kot_printed', 'preparing', 'ready'].includes(o.status));
 
-  const occupiedTables = tables.filter(t => t.status === 'occupied').length;
-  const availableTables = tables.filter(t => t.status === 'vacant').length;
+  // Round-11 unified table occupancy — ONE counts object feeds the KPI card,
+  // the donut center, the donut legend, the wallet card and (via App props)
+  // the sidebar/topbar badge. Busy = table has an active UNSETTLED order
+  // (not cancelled, not counter-review, no settledAt, payment pending) OR its
+  // status is occupied/billed. Reserved counts separately (only when not
+  // busy). Every table lands in exactly one bucket, so the legend sums to
+  // the total: dining + billed + reserved + available === total, and
+  // busy === dining + billed.
+  const tableCounts = useMemo(() => {
+    const activeOrderTableIds = new Set<string>();
+    const activeOrderIds = new Set<string>();
+    orders.forEach(o => {
+      const unsettled = !o.settledAt && o.paymentStatus === 'pending';
+      if (o.status !== 'cancelled' && o.status !== 'counter_review' && unsettled) {
+        if (o.tableId) activeOrderTableIds.add(o.tableId);
+        activeOrderIds.add(o.id);
+      }
+    });
+    let dining = 0;
+    let billed = 0;
+    let reserved = 0;
+    let available = 0;
+    tables.forEach(tb => {
+      const hasActiveOrder =
+        activeOrderTableIds.has(tb.id) || (!!tb.currentOrderId && activeOrderIds.has(tb.currentOrderId));
+      const busy = hasActiveOrder || tb.status === 'occupied' || tb.status === 'billed';
+      if (tb.status === 'billed') billed += 1;
+      else if (busy) dining += 1;
+      else if (tb.status === 'reserved') reserved += 1;
+      else available += 1;
+    });
+    return { dining, billed, reserved, available, busy: dining + billed, total: tables.length };
+  }, [tables, orders]);
+
   const occupiedRooms = rooms.filter(r => r.status === 'occupied').length;
   const availableRooms = rooms.filter(r => r.status === 'available').length;
   const activeGuests = guests.filter(g => g.status === 'checked_in').length;
@@ -174,11 +233,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
     for (let offset = 6; offset >= 0; offset--) {
       const d = new Date();
       d.setDate(d.getDate() - offset);
-      const dayKey = d.toISOString().split('T')[0];
-      const dayLabel = offset === 0 ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'short' });
+      // Same local-day key as todayOrders (was UTC toISOString prefix).
+      const dayKey = localDayKey(d);
+      const dayLabel = offset === 0 ? (isUrdu ? 'آج' : isRoman ? 'Aaj' : 'Today') : d.toLocaleDateString('en-US', { weekday: 'short' });
       const dayOrders = orders.filter(
         o =>
-          o.timestamp?.startsWith(dayKey) &&
+          localDayKey(o.timestamp) === dayKey &&
           o.status !== 'cancelled' &&
           (o.status === 'completed' || o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room')
       );
@@ -196,18 +256,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
       });
     }
     return result;
-  }, [orders, expenses]);
+  }, [orders, expenses, isUrdu, isRoman]);
 
-  // Hourly Peak Rush Data from Today's Real Orders
+  // Hourly Peak Rush Data — buckets derive from the SAME todayOrders array
+  // as the Today Orders KPI, so bucket counts always sum to the KPI number.
+  // Base window 11:00–23:00, extended to include any hour that actually has
+  // an order (early/late orders are never silently dropped).
   const [hoveredHourIndex, setHoveredHourIndex] = useState<number | null>(null);
   const hourlyData = useMemo(() => {
-    const hours = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+    const hourSet = new Set<number>([11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]);
+    todayOrders.forEach(o => {
+      if (!o.timestamp) return;
+      const h = new Date(o.timestamp).getHours();
+      if (!Number.isNaN(h)) hourSet.add(h);
+    });
+    const hours = Array.from(hourSet).sort((a, b) => a - b);
     const buckets = hours.map(hr => {
-      const label = hr === 12 ? '12 PM' : hr > 12 ? `${hr - 12} PM` : `${hr} AM`;
+      const label = hr === 0 ? '12 AM' : hr === 12 ? '12 PM' : hr > 12 ? `${hr - 12} PM` : `${hr} AM`;
       const matching = todayOrders.filter(o => {
-        if (o.status === 'cancelled' || !o.timestamp) return false;
-        const h = new Date(o.timestamp).getHours();
-        return h === hr;
+        if (!o.timestamp) return false;
+        return new Date(o.timestamp).getHours() === hr;
       });
       return {
         hour: label,
@@ -253,8 +321,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
   const categoryRevenueShare = useMemo(() => {
     const cats = dataService.getCategories();
     const catNames = new Map(cats.map(c => [c.id, isUrdu ? (c.nameUrdu || c.name) : c.name]));
-    const source = todayOrders.filter(o => o.status !== 'cancelled');
-    const pool = source.length > 0 ? source : orders.filter(o => o.status !== 'cancelled');
+    // Today only — no all-time fallback: an empty today must show the honest
+    // empty state, not historical bars under a "today" heading.
+    const pool = todayOrders;
     const totals = new Map<string, { name: string; revenue: number; qty: number }>();
     let grand = 0;
     pool.forEach(o => {
@@ -274,13 +343,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
       .sort((a, b) => b.revenue - a.revenue)
       .slice(0, 4)
       .map(c => ({ ...c, pct: grand > 0 ? Math.round((c.revenue / grand) * 100) : 0 }));
-  }, [todayOrders, orders, isUrdu]);
+  }, [todayOrders, isUrdu]);
 
   // Top Selling Dishes Leaderboard from Real Orders
   const topDishesData = useMemo(() => {
     const map = new Map<string, { name: string; nameUrdu: string; qty: number; revenue: number }>();
-    const source = todayOrders.filter(o => o.status !== 'cancelled');
-    const pool = source.length > 0 ? source : orders.filter(o => o.status !== 'cancelled');
+    // Today only (same todayOrders array) — empty today shows the empty state.
+    const pool = todayOrders;
     pool.forEach(o => {
       o.items.forEach(item => {
         const key = item.menuItem.id || item.menuItem.name;
@@ -303,7 +372,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
       .sort((a, b) => b.revenue - a.revenue || b.qty - a.qty)
       .slice(0, 5)
       .map((d, idx) => ({ ...d, medal: medals[idx] || '⭐' }));
-  }, [todayOrders, orders]);
+  }, [todayOrders]);
 
   // Dining Channels Share & Breakdown (100% live from real orders)
   const channelData = useMemo(() => {
@@ -399,7 +468,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
   const padB = 30;
   const plotW = chartW - padL - padR;
   const plotH = chartH - padT - padB;
-  const maxOrders = Math.max(10, ...hourlyData.map(d => d.orders));
+  // Axis scales to the ACTUAL data max via a nice ceiling — no fixed
+  // 10-order / Rs 1,000 floor, so small days don't render as tall capsules
+  // against a fake axis. All-zero data renders an empty state instead.
+  const maxOrdersRaw = Math.max(0, ...hourlyData.map(d => d.orders));
+  const maxOrders = Math.max(1, niceCeil(maxOrdersRaw));
+  const rushEmpty = todayOrders.length === 0;
   const points = hourlyData.map((d, i) => {
     const x = padL + (i / (hourlyData.length - 1)) * plotW;
     const y = padT + plotH - (d.orders / maxOrders) * plotH;
@@ -416,7 +490,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
 
   const areaD = `${pathD} L ${points[points.length - 1].x},${padT + plotH} L ${points[0].x},${padT + plotH} Z`;
 
-  const maxTrendSales = Math.max(...weeklyTrendData.map(d => d.sales), 1000) * 1.15;
+  const trendMaxRaw = Math.max(0, ...weeklyTrendData.map(d => d.sales));
+  const maxTrendSales = Math.max(1, niceCeil(trendMaxRaw));
+  const trendEmpty = trendMaxRaw === 0;
   const trendPoints = weeklyTrendData.map((d, i) => {
     const x = padL + (i / (weeklyTrendData.length - 1)) * plotW;
     const y = padT + plotH - (d.sales / maxTrendSales) * plotH;
@@ -452,10 +528,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
             </div>
             <p className="text-xs text-stone-400">
               {language === 'ar'
-                ? `نظرة مباشرة شاملة مع الرسوم البيانية — ${settings.businessName}`
-                : isEn
-                ? `Real-time management overview with peak rush graphs — ${settings.businessName}`
-                : `لائیو جائزہ مع رش کے اوقات اور مقبول ترین ڈشز کے گراف — ${settings.businessNameUrdu}`}
+                ? `نظرة مباشرة شاملة مع الرسوم البيانية — ${settings.businessNameUrdu || settings.businessName}`
+                : language === 'ur'
+                ? `لائیو جائزہ مع رش کے اوقات اور مقبول ترین ڈشز کے گراف — ${settings.businessNameUrdu || settings.businessName}`
+                : isRoman
+                ? `Live jaiza — rush ke auqat aur mashhoor dishes ke graph ke sath — ${settings.businessName}`
+                : `Real-time management overview with peak rush graphs — ${settings.businessName}`}
             </p>
           </div>
         </div>
@@ -499,25 +577,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
 
       {/* ─── AWAIS KPI STRIP — every number reconciles to its detail list ─── */}
       {(() => {
-        const localDay = (iso?: string) => {
-          if (!iso) return '';
-          const d = new Date(iso);
-          return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        };
-        const todayLocal = localDay(new Date().toISOString());
-        const settledToday = orders.filter(o => o.status !== 'cancelled' && o.paymentStatus === 'paid' && localDay(o.settledAt || o.timestamp) === todayLocal);
+        // Sale recognition day = settled day (settledAt, falling back to the
+        // order timestamp for legacy settled orders) on the SAME local-day
+        // key used everywhere else on this screen.
+        const settledToday = orders.filter(o => o.status !== 'cancelled' && (o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room') && localDayKey(o.settledAt || o.timestamp) === todayLocalKey);
         const aajKiSale = settledToday.reduce((s, o) => s + (o.totalAmount || 0), 0);
         const dailyCash = weeklyTrendData.map((_, i) => {
           const d = new Date();
           d.setDate(d.getDate() - (6 - i));
-          const key = localDay(d.toISOString());
+          const key = localDayKey(d);
           return orders
-            .filter(o => o.status !== 'cancelled' && o.paymentStatus === 'paid' && localDay(o.settledAt || o.timestamp) === key)
+            .filter(o => o.status !== 'cancelled' && (o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room') && localDayKey(o.settledAt || o.timestamp) === key)
             .reduce((s, o) => s + (o.paymentMethod === 'cash' ? (o.totalAmount || 0) : o.paymentMethod === 'split' ? Number(o.splitPayments?.cash || 0) : 0), 0);
         });
         const kpis = [
-          { label: t('Aaj ki Sale', 'آج کی سیل', 'مبيعات اليوم'), value: formatMoney(aajKiSale, settings), sub: `${settledToday.length} ${t('settled bills', 'مکمل بل', 'فواتير')}`, icon: <TrendingUp className="h-5 w-5 text-emerald-400" />, tab: 'pos', spark: weeklyTrendData.map(d => d.sales), stroke: 'var(--chart-emerald)' },
-          { label: t('Occupied Tables', 'بھرے ٹیبلز', 'الطاولات المشغولة'), value: `${occupiedTables}/${tables.length}`, sub: `${availableTables} ${t('Available', 'خالی', 'متاح')}`, icon: <LayoutGrid className="h-5 w-5 text-amber-400" />, tab: 'tables', spark: hourlyData.map(h => h.orders), stroke: 'var(--chart-gold)' },
+          { label: t('Aaj ki Sale', 'آج کی سیل', 'مبيعات اليوم'), value: formatMoney(aajKiSale, settings), sub: `${settledToday.length} ${t('settled bills', 'مکمل بل', 'فواتير')}`, icon: <TrendingUp className="h-5 w-5 text-emerald-400" />, tab: 'reports', spark: weeklyTrendData.map(d => d.sales), stroke: 'var(--chart-emerald)' },
+          { label: t('Occupied Tables', 'بھرے ٹیبلز', 'الطاولات المشغولة'), value: `${tableCounts.busy}/${tableCounts.total}`, sub: `${tableCounts.available} ${t('Available', 'خالی', 'متاح')}`, icon: <LayoutGrid className="h-5 w-5 text-amber-400" />, tab: 'tables', spark: hourlyData.map(h => h.orders), stroke: 'var(--chart-gold)' },
           { label: t('Pending Orders', 'زیرِ تکمیل آرڈرز', 'طلبات معلقة'), value: pendingOrders.length, sub: t('Kitchen Queue', 'کچن قطار', 'قائمة المطبخ'), icon: <ChefHat className="h-5 w-5 text-rose-400" />, tab: 'kitchen', spark: weeklyTrendData.map(d => d.orders), stroke: 'var(--chart-rose)' },
           { label: t('Cash Rokar', 'کیش روکر', 'النقدية'), value: formatMoney(counterCash, settings), sub: t('Cash received today', 'آج کی نقد وصولی', 'نقد اليوم'), icon: <Wallet className="h-5 w-5 text-emerald-400" />, tab: 'khata', spark: dailyCash, stroke: 'var(--chart-gold)' },
         ];
@@ -532,7 +607,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               >
                 <span className="min-w-0">
                   <span className="block text-[11px] font-black uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{k.label}</span>
-                  <span className="block text-2xl sm:text-3xl font-black text-stone-900 dark:text-white font-mono tabular-nums my-1">{k.value}</span>
+                  <span dir="ltr" className="block text-2xl sm:text-3xl font-black text-stone-900 dark:text-white font-mono tabular-nums tracking-normal my-1">{k.value}</span>
                   <span className="block text-[11px] text-stone-500 dark:text-stone-400 font-medium">{k.sub}</span>
                   <Sparkline values={k.spark} stroke={k.stroke} fill={`color-mix(in srgb, ${k.stroke} 18%, transparent)`} />
                 </span>
@@ -552,12 +627,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
           </h3>
           <OccupancyDonut
             slices={[
-              { label: t('Dining', 'کھانا جاری', 'مشغولة'), count: tables.filter(x => x.status === 'occupied').length, color: 'var(--chart-rose)' },
-              { label: t('Billed', 'بل تیار', 'تمت فوترتها'), count: tables.filter(x => x.status === 'billed').length, color: 'var(--chart-blue)' },
-              { label: t('Reserved', 'بک', 'محجوزة'), count: tables.filter(x => x.status === 'reserved').length, color: 'var(--chart-gold)' },
-              { label: t('Available', 'خالی', 'متاحة'), count: tables.filter(x => x.status === 'vacant').length, color: 'var(--chart-emerald)' },
+              { label: t('Dining', 'کھانا جاری', 'مشغولة'), count: tableCounts.dining, color: 'var(--chart-rose)' },
+              { label: t('Billed', 'بل تیار', 'تمت فوترتها'), count: tableCounts.billed, color: 'var(--chart-blue)' },
+              { label: t('Reserved', 'بک', 'محجوزة'), count: tableCounts.reserved, color: 'var(--chart-gold)' },
+              { label: t('Available', 'خالی', 'متاحة'), count: tableCounts.available, color: 'var(--chart-emerald)' },
             ]}
-            centerValue={`${occupiedTables}/${tables.length}`}
+            centerValue={`${tableCounts.busy}/${tableCounts.total}`}
             centerLabel={t('tables busy now', 'ٹیبل اس وقت مصروف', 'طاولات مشغولة الآن')}
           />
         </section>
@@ -661,7 +736,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {isUrdu ? 'پارٹی ادھار' : 'Credit'}
               </span>
             </div>
-            <div className="text-2xl font-black font-mono text-emerald-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-2xl font-black font-mono tabular-nums tracking-normal text-emerald-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {formatMoney(totalReceivables, settings)}
             </div>
             <div className="flex items-center justify-between text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -685,7 +760,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {isUrdu ? 'منڈی سپلائر' : 'Vendors'}
               </span>
             </div>
-            <div className="text-2xl font-black font-mono text-rose-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-2xl font-black font-mono tabular-nums tracking-normal text-rose-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {formatMoney(totalPayables, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -709,7 +784,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {rawMaterials.length} {isUrdu ? 'آئٹمز' : 'Items'}
               </span>
             </div>
-            <div className="text-2xl font-black font-mono text-amber-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-2xl font-black font-mono tabular-nums tracking-normal text-amber-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {formatMoney(rawStockValuation, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -733,7 +808,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {isNetProfitPositive ? '+Surplus' : '-Deficit'}
               </span>
             </div>
-            <div className="text-2xl font-black font-mono text-cyan-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-2xl font-black font-mono tabular-nums tracking-normal text-cyan-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {netProfit < 0 ? '-' : ''}{formatMoney(Math.abs(netProfit), settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -757,7 +832,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {expenseStats.totalCount} {isUrdu ? 'واؤچرز' : 'Vouchers'}
               </span>
             </div>
-            <div className="text-2xl font-black font-mono text-orange-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-2xl font-black font-mono tabular-nums tracking-normal text-orange-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {formatMoney(expenseStats.todayExpenses, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -781,7 +856,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 {isUrdu ? 'موجود کیش' : 'Liquid'}
               </span>
             </div>
-            <div className="text-2xl font-black font-mono text-teal-400 group-hover:scale-[1.02] transition-transform relative z-10">
+            <div dir="ltr" className="text-2xl font-black font-mono tabular-nums tracking-normal text-teal-400 group-hover:scale-[1.02] transition-transform relative z-10">
               {formatMoney(counterCash, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
@@ -871,8 +946,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
             </div>
           </div>
 
-          {/* Interactive SVG Area Chart (Compact Height — Zero Dead Space) */}
+          {/* Interactive SVG Area Chart (Compact Height — Zero Dead Space).
+              Zero-data tabs render an honest empty state: no bars, no fake
+              axis, no invented peak hour. */}
           <div className="relative w-full overflow-hidden select-none">
+            {(chartTab === 'rush' && rushEmpty) || (chartTab === 'trend' && trendEmpty) ? (
+              <div className="h-44 sm:h-48 flex flex-col items-center justify-center gap-2 text-center px-4">
+                <BarChart3 className="h-8 w-8 text-stone-600" />
+                <p className="text-sm font-bold text-stone-300">
+                  {chartTab === 'rush'
+                    ? (isUrdu ? 'آج ابھی کوئی آرڈر نہیں' : isRoman ? 'Aaj abhi koi order nahi' : language === 'ar' ? 'لا طلبات بعد اليوم' : 'No orders yet today')
+                    : (isUrdu ? 'پچھلے 7 دن میں کوئی سیل نہیں ہوئی' : isRoman ? 'Pichhle 7 din me koi sale nahi hui' : language === 'ar' ? 'لا مبيعات في آخر 7 أيام' : 'No sales in the last 7 days')}
+                </p>
+                <p className="text-[11px] text-stone-500">
+                  {chartTab === 'rush'
+                    ? (isUrdu ? 'پہلا آرڈر آتے ہی رش گراف یہاں نظر آئے گا۔' : isRoman ? 'Pehla order aate hi rush graph yahan nazar aayega.' : language === 'ar' ? 'سيظهر الرسم بعد أول طلب.' : 'The rush chart will appear after the first order.')
+                    : (isUrdu ? 'سیل ہوتے ہی 7 روزہ ٹرینڈ یہاں نظر آئے گا۔' : isRoman ? 'Sale hote hi 7 din ka trend yahan nazar aayega.' : language === 'ar' ? 'سيظهر الاتجاه بعد أول عملية بيع.' : 'The 7-day trend will appear after the first sale.')}
+                </p>
+              </div>
+            ) : (
+            <>
             <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full h-44 sm:h-48 block overflow-visible">
               <defs>
                 <linearGradient id="rushGradient" x1="0" y1="0" x2="0" y2="1">
@@ -887,18 +980,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 </linearGradient>
               </defs>
 
-              {/* Grid Horizontal Guidelines */}
-              {(chartTab === 'rush'
+              {/* Grid Horizontal Guidelines — unique positive ticks scaled to data */}
+              {Array.from(new Set((chartTab === 'rush'
                 ? [Math.round(maxOrders * 0.33), Math.round(maxOrders * 0.66), maxOrders]
                 : [Math.round(maxTrendSales * 0.33), Math.round(maxTrendSales * 0.66), Math.round(maxTrendSales * 0.95)]
-              ).map((val, idx) => {
+              ).filter(v => v > 0))).map((val, idx) => {
                 const maxVal = chartTab === 'rush' ? maxOrders : maxTrendSales;
                 const y = padT + plotH - (val / maxVal) * plotH;
                 return (
                   <g key={`${val}-${idx}`}>
                     <line x1={padL} y1={y} x2={chartW - padR} y2={y} className="chart-grid-line" strokeDasharray="4 4" />
                     <text x={padL - 8} y={y + 3} className="chart-axis-text" fontSize="10" fontFamily="monospace" textAnchor="end">
-                      {chartTab === 'rush' ? val : val >= 1000 ? `${Math.round(val / 1000)}k` : val}
+                      {chartTab === 'rush' ? val : val >= 1000 ? `${Number((val / 1000).toFixed(1))}k` : val}
                     </text>
                   </g>
                 );
@@ -934,7 +1027,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                     const capW = Math.max(12, Math.min(24, (plotW / Math.max(1, arr.length)) * 0.52));
                     const rx = pt.x - capW / 2;
                     const rawH = padT + plotH - pt.y;
-                    const fillH = rawH > 4 ? Math.max(12, rawH) : 10;
+                    // Zero value = zero fill. No minimum-height stub bars.
+                    const value = chartTab === 'rush' ? (pt as any).orders : (pt as any).sales;
+                    const fillH = value > 0 ? Math.max(8, rawH) : 0;
                     return (
                       <g
                         key={`rcap-${idx}`}
@@ -950,15 +1045,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                           rx={capW / 2}
                           style={{ fill: 'var(--chart-grid)' }}
                         />
-                        <rect
-                          x={rx}
-                          y={padT + plotH - fillH}
-                          width={capW}
-                          height={fillH}
-                          rx={capW / 2}
-                          fill={chartTab === 'rush' ? 'url(#restCapAmber)' : 'url(#restCapCyan)'}
-                          className="bento-capsule-bar"
-                        />
+                        {fillH > 0 && (
+                          <rect
+                            x={rx}
+                            y={padT + plotH - fillH}
+                            width={capW}
+                            height={fillH}
+                            rx={capW / 2}
+                            fill={chartTab === 'rush' ? 'url(#restCapAmber)' : 'url(#restCapCyan)'}
+                            className="bento-capsule-bar"
+                          />
+                        )}
                       </g>
                     );
                   })}
@@ -1036,6 +1133,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 </div>
               </div>
             )}
+            </>
+            )}
           </div>
 
           {/* Chart Summary Strip */}
@@ -1043,22 +1142,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
             <div className="p-2.5 rounded-xl bg-stone-900/70 border border-stone-800">
               <span className="text-[10px] text-stone-400 block">{isUrdu ? 'مصروف ترین وقت' : 'Peak Hour'}</span>
               <strong className="font-mono text-amber-400">
-                {hourlyData.find(h => h.peak)?.hour || '8 PM (Dinner)'}
+                {hourlyData.find(h => h.peak)?.hour || '—'}
               </strong>
             </div>
             <div className="p-2.5 rounded-xl bg-stone-900/70 border border-stone-800">
               <span className="text-[10px] text-stone-400 block">{isUrdu ? 'آج کے آرڈرز' : 'Today Orders'}</span>
-              <strong className="font-mono text-white">{completedToday.length}</strong>
+              {/* Same todayOrders array the peak-hours buckets derive from. */}
+              <strong className="font-mono tabular-nums tracking-normal text-white">{todayOrders.length}</strong>
             </div>
             <div className="p-2.5 rounded-xl bg-stone-900/70 border border-stone-800">
               <span className="text-[10px] text-stone-400 block">{isUrdu ? 'اوسط بل' : 'Avg Ticket Size'}</span>
-              <strong className="font-mono text-emerald-400">
+              <strong dir="ltr" className="font-mono tabular-nums tracking-normal text-emerald-400 inline-block">
                 {formatMoney(completedToday.length > 0 ? Math.round(todayRevenue / completedToday.length) : 0, settings)}
               </strong>
             </div>
             <div className="p-2.5 rounded-xl bg-stone-900/70 border border-stone-800">
               <span className="text-[10px] text-stone-400 block">{isUrdu ? '7 روزہ سیلز' : '7-Day Total Sales'}</span>
-              <strong className="font-mono text-cyan-400">
+              <strong dir="ltr" className="font-mono tabular-nums tracking-normal text-cyan-400 inline-block">
                 {formatMoney(weeklyTrendData.reduce((s, d) => s + d.sales, 0), settings)}
               </strong>
             </div>
@@ -1137,7 +1237,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
 
             {categoryRevenueShare.length === 0 ? (
               <div className="py-10 text-center text-xs text-stone-500">
-                {isUrdu ? 'آرڈرز درج ہونے پر کیٹیگری سیلز گراف یہاں ظاہر ہوگا۔' : 'Category revenue bars will appear automatically once POS orders are placed.'}
+                {isUrdu ? 'آرڈرز درج ہونے پر کیٹیگری سیلز گراف یہاں ظاہر ہوگا۔' : isRoman ? 'Aaj abhi koi order nahi — pehle order ke baad category sale yahan nazar aayegi.' : 'Category revenue bars will appear automatically once POS orders are placed.'}
               </div>
             ) : (
               <div className="space-y-3 pt-1">
@@ -1147,7 +1247,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                     <div key={cat.name} className="space-y-1 text-xs">
                       <div className="flex items-center justify-between font-bold">
                         <span className="text-stone-200 truncate">{cat.name}</span>
-                        <span className="font-mono text-stone-300 shrink-0">
+                        <span dir="ltr" className="font-mono tabular-nums tracking-normal text-stone-300 shrink-0 inline-block">
                           {formatMoney(cat.revenue, settings)} <span className="text-[10px] text-stone-500">({cat.pct}%)</span>
                         </span>
                       </div>
@@ -1185,18 +1285,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
             </div>
 
             <div>
-              <div className="text-3xl font-black tracking-tight tabular-nums font-mono">
+              <div dir="ltr" className="text-3xl font-black tracking-normal tabular-nums font-mono">
                 {formatMoney(counterCash, settings)}
               </div>
               <p className="text-[11px] opacity-85 mt-0.5 font-mono">
-                {`${occupiedTables}/${tables.length} Tables · ${occupiedRooms}/${rooms.length} Rooms`}
+                {`${tableCounts.busy}/${tableCounts.total} Tables · ${occupiedRooms}/${rooms.length} Rooms`}
               </p>
             </div>
 
-            {/* 24-Bar Segmented Occupancy Tick Meter */}
+            {/* 24-Bar Segmented Occupancy Tick Meter — lit ticks = real busy share, no forced minimum */}
             <div className="grid gap-1 h-5 items-end" style={{ gridTemplateColumns: 'repeat(24, minmax(0, 1fr))' }}>
               {Array.from({ length: 24 }).map((_, i) => {
-                const occPct = Math.max(12, Math.min(100, Math.round(((occupiedTables + occupiedRooms) / Math.max(1, tables.length + rooms.length)) * 100)));
+                const occTotal = tableCounts.total + rooms.length;
+                const occPct = occTotal > 0 ? Math.round(((tableCounts.busy + occupiedRooms) / occTotal) * 100) : 0;
                 const lit = i < Math.round((occPct / 100) * 24);
                 return (
                   <div
@@ -1275,7 +1376,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               return (
                 <div className="relative w-40 h-40 shrink-0 flex items-center justify-center">
                   <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
-                    <circle cx="50" cy="50" r="38" fill="none" className="chart-track" strokeWidth="14" />
+                    {/* Zero orders: dashed muted outline only — never a solid ring implying data. */}
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="38"
+                      fill="none"
+                      className="chart-track"
+                      strokeWidth="14"
+                      strokeDasharray={totalCh === 0 ? '4 6' : undefined}
+                      opacity={totalCh === 0 ? 0.55 : 1}
+                    />
                     {segs.map((seg, i) => (
                       <circle
                         key={i}
@@ -1290,16 +1401,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                       />
                     ))}
                   </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center font-mono pointer-events-none">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center font-mono pointer-events-none px-4">
                     <span className="text-[10px] text-stone-400 font-bold uppercase tracking-wider">{isUrdu ? 'کل آرڈرز' : 'Orders'}</span>
-                    <span className="text-xl font-black text-white">{totalCh}</span>
-                    <span className="text-[9px] text-amber-400 font-bold">{totalCh > 0 ? '100% Volume' : (isUrdu ? 'کوئی آرڈر نہیں' : 'No Orders Yet')}</span>
+                    <span className="text-xl font-black text-white tabular-nums">{totalCh}</span>
+                    <span className="text-[9px] text-amber-400 font-bold">
+                      {totalCh > 0 ? '100% Volume' : (isUrdu ? '0 آرڈرز — آج کوئی آرڈر نہیں' : isRoman ? '0 orders — aaj koi order nahi' : '0 orders — none today')}
+                    </span>
                   </div>
                 </div>
               );
             })()}
 
-            {/* Channels Legend Grid */}
+            {/* Channels Legend Grid — zero orders shows the empty state, not zero rows */}
+            {ordersByType.dineIn + ordersByType.takeaway + ordersByType.delivery + ordersByType.roomService === 0 ? (
+              <div className="flex-1 w-full p-4 rounded-2xl bg-stone-900/60 border border-stone-800 text-center">
+                <p className="text-xs font-bold text-stone-300">
+                  {isUrdu ? 'آج ابھی کوئی آرڈر نہیں' : isRoman ? 'Aaj abhi koi order nahi' : language === 'ar' ? 'لا طلبات بعد اليوم' : 'No orders yet today'}
+                </p>
+                <p className="text-[11px] text-stone-500 mt-1">
+                  {isUrdu ? 'پہلا آرڈر آتے ہی چینل شیئر یہاں نظر آئے گا۔' : isRoman ? 'Pehla order aate hi channel share yahan nazar aayega.' : language === 'ar' ? 'ستظهر حصة القنوات بعد أول طلب.' : 'Channel share will appear after the first order.'}
+                </p>
+              </div>
+            ) : (
             <div className="flex-1 w-full space-y-2 text-xs">
               {channelData.map(ch => (
                 <div key={ch.key} className="flex items-center justify-between p-2 rounded-2xl bg-stone-900/90 border border-stone-800 hover:border-stone-700 transition">
@@ -1308,12 +1431,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                     <span className="font-bold text-stone-200 truncate">{ch.icon} {ch.label}</span>
                   </div>
                   <div className="text-end shrink-0 ps-2 font-mono">
-                    <span className="font-bold text-white block">{ch.count} ({ch.percent}%)</span>
-                    <span className="text-[10px] text-stone-400">{formatMoney(ch.revenue, settings)}</span>
+                    <span className="font-bold text-white block tabular-nums">{ch.count} ({ch.percent}%)</span>
+                    <span dir="ltr" className="text-[10px] text-stone-400 tabular-nums tracking-normal inline-block">{formatMoney(ch.revenue, settings)}</span>
                   </div>
                 </div>
               ))}
             </div>
+            )}
           </div>
         </div>
         </div>
@@ -1347,6 +1471,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               <div className="p-6 text-center rounded-2xl bg-stone-900/60 border border-stone-800 text-xs text-stone-400">
                 {isUrdu
                   ? 'ابھی تک کوئی ڈش فروخت نہیں ہوئی — پہلا آرڈر POS مینیو سے بک کریں۔'
+                  : isRoman
+                  ? 'Aaj abhi koi dish nahi biki — pehla order POS menu se book karein.'
                   : 'No dishes sold yet — place orders in POS Menu to populate live top dishes.'}
               </div>
             ) : (
@@ -1362,7 +1488,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                     </span>
                     <div className="text-end font-mono shrink-0 ps-2">
                       <span className="font-bold text-amber-400">{dish.qty} {isUrdu ? 'پلیٹ' : 'sold'}</span>
-                      <span className="text-stone-400 text-[11px] ps-2">{formatMoney(dish.revenue, settings)}</span>
+                      <span dir="ltr" className="text-stone-400 text-[11px] ps-2 tabular-nums tracking-normal inline-block">{formatMoney(dish.revenue, settings)}</span>
                     </div>
                   </div>
 
@@ -1432,9 +1558,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                         {item.employee.employeeId}
                       </span>
                     </div>
-                    <span className="text-[10px] text-amber-400 font-serif block truncate">
-                      {item.employee.nameUrdu}
-                    </span>
+                    {isUrdu && (
+                      <span className="text-[10px] text-amber-400 font-serif block truncate">
+                        {item.employee.nameUrdu}
+                      </span>
+                    )}
                     <span className="text-[10px] text-stone-400">
                       {item.ordersCount} {t('orders booked', 'آرڈرز بک کیے', 'طلبات')}
                     </span>
@@ -1442,10 +1570,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 </div>
 
                 <div className="text-end shrink-0">
-                  <span className="text-xs font-black text-amber-400 font-mono block">
+                  <span dir="ltr" className="text-xs font-black text-amber-400 font-mono tabular-nums tracking-normal block">
                     {formatMoney(item.salesTotal, settings)}
                   </span>
-                  <span className="text-[10px] font-bold text-emerald-400 font-mono">
+                  <span dir="ltr" className="text-[10px] font-bold text-emerald-400 font-mono tabular-nums tracking-normal inline-block">
                     +{formatMoney(item.commissionTotal, settings)} {t('comm.', 'کمیشن', 'عمولة')}
                   </span>
                 </div>
@@ -1508,7 +1636,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                     <span className={`text-[10px] px-2 py-0.5 rounded-full border font-black ${statusColor(order.status)}`}>
                       {statusLabel(order.status)}
                     </span>
-                    <span className="text-xs font-black text-white font-mono">
+                    <span dir="ltr" className="text-xs font-black text-white font-mono tabular-nums tracking-normal inline-block">
                       {formatMoney(order.totalAmount, settings)}
                     </span>
                   </div>
