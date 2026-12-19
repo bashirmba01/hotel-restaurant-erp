@@ -18,6 +18,7 @@ import {
 } from '../../types';
 import { dataService } from '../../services/dataService';
 import { formatMoney } from '../../utils/money';
+import { computeBill, clampDiscount } from '../../utils/billing';
 import { createWhatsAppLink } from '../../utils/whatsapp';
 import { KotModal } from './KotModal';
 import { ReceiptModal } from './ReceiptModal';
@@ -219,7 +220,17 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
   const handleSettleActiveTable = (method: 'cash' | 'card' | 'online' = 'cash') => {
     if (!activeTableOrder) return;
-    dataService.settleOrder(activeTableOrder.id, method);
+    const settled = dataService.settleOrder(activeTableOrder.id, method);
+    if (!settled) {
+      setScanToast({
+        message: isEn ? 'Settlement rejected — order already settled or cancelled.' : 'ادائیگی مسترد — آرڈر پہلے ہی مکمل/منسوخ ہے۔',
+        sub: `#${activeTableOrder.orderNumber}`
+      });
+      setTimeout(() => setScanToast(null), 4000);
+      setOrders(dataService.getOrders());
+      setTableSettleModalOpen(false);
+      return;
+    }
     const updated = dataService.getOrders();
     setOrders(updated);
     setTableSettleModalOpen(false);
@@ -233,18 +244,27 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
     const handleAddIncrementalKotToTable = () => {
     if (!activeTableOrder || cart.length === 0) return;
-    const incrementalSubtotal = cartSubtotal;
-    const incrementalTax = taxAmount;
-    const incrementalService = serviceCharges;
-    const incrementalTotal = grandTotal;
+    // Recompute the WHOLE bill from all items with the accumulated discount,
+    // so subtotal - discount + tax + service = total always holds and the
+    // incremental discount is never lost (and rounding matches one-shot entry).
+    const mergedItems = [...activeTableOrder.items, ...cart];
+    const mergedBill = computeBill({
+      subtotal: (activeTableOrder.subtotal || 0) + cartSubtotal,
+      discount: (activeTableOrder.discount || 0) + effectiveDiscount,
+      gstRate: activeTableOrder.gstRateSnapshot ?? settings.gstRate,
+      serviceChargeRate: activeTableOrder.serviceRateSnapshot ?? settings.serviceChargeRate,
+      serviceApplies: activeTableOrder.orderType === 'dine_in',
+      deliveryFee: activeTableOrder.deliveryFee || 0,
+    });
 
     const updatedOrder: RestaurantOrder = {
       ...activeTableOrder,
-      items: [...activeTableOrder.items, ...cart],
-      subtotal: (activeTableOrder.subtotal || 0) + incrementalSubtotal,
-      taxAmount: (activeTableOrder.taxAmount || 0) + incrementalTax,
-      serviceCharges: (activeTableOrder.serviceCharges || 0) + incrementalService,
-      totalAmount: (activeTableOrder.totalAmount || 0) + incrementalTotal,
+      items: mergedItems,
+      subtotal: mergedBill.subtotal,
+      discount: mergedBill.discount,
+      taxAmount: mergedBill.taxAmount,
+      serviceCharges: mergedBill.serviceCharges,
+      totalAmount: mergedBill.total,
     };
 
     const nextKotNumber = dataService.getNextKotNumber();
@@ -653,10 +673,21 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     }, 0);
   }, [cart]);
 
-  const taxAmount = Math.round((cartSubtotal * settings.gstRate) / 100);
-  const serviceCharges = orderType === 'dine_in' ? Math.round((cartSubtotal * settings.serviceChargeRate) / 100) : 0;
-  const deliveryFee = orderType === 'delivery' ? settings.deliveryFeeDefault : 0;
-  const grandTotal = Math.max(0, cartSubtotal - discountAmount + taxAmount + serviceCharges + deliveryFee);
+  // Single billing engine: discount clamped to [0, subtotal], GST/service on
+  // the discounted base. 100% discount => Rs 0. Negative discount impossible.
+  const bill = computeBill({
+    subtotal: cartSubtotal,
+    discount: discountAmount,
+    gstRate: settings.gstRate,
+    serviceChargeRate: settings.serviceChargeRate,
+    serviceApplies: orderType === 'dine_in',
+    deliveryFee: orderType === 'delivery' ? settings.deliveryFeeDefault : 0,
+  });
+  const effectiveDiscount = bill.discount;
+  const taxAmount = bill.taxAmount;
+  const serviceCharges = bill.serviceCharges;
+  const deliveryFee = bill.deliveryFee;
+  const grandTotal = bill.total;
 
   // Staff Commission on Cart
   const estimatedCommission = currentWaiter ? Math.round((cartSubtotal * (currentWaiter.commissionRate || 0)) / 100) : 0;
@@ -745,7 +776,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       tableId: orderType === 'dine_in' ? currentTableId : undefined,
       customerName: customerName || undefined,
       customerPhone: customerPhone || undefined,
-      discount: discountAmount,
+      discount: effectiveDiscount,
       items: cart,
     });
     setHeldOrders(dataService.getHeldOrders());
@@ -956,7 +987,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       waiterCommission: estimatedCommission,
       items: cart,
       subtotal: cartSubtotal,
-      discount: discountAmount,
+      discount: effectiveDiscount,
       taxAmount,
       serviceCharges,
       deliveryFee,
@@ -1009,18 +1040,29 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       waiterCommission: estimatedCommission,
       items: cart,
       subtotal: cartSubtotal,
-      discount: discountAmount,
+      discount: effectiveDiscount,
       taxAmount,
       serviceCharges,
       deliveryFee,
       totalAmount: grandTotal,
       paymentMethod: method,
-      paymentStatus: isRoomCharged ? 'charged_to_room' : 'paid',
+      // Created as pending: settleOrder is the single place that marks paid,
+      // posts folios and awards loyalty — its guards reject double-settles.
+      paymentStatus: 'pending',
       splitPayments,
-      status: orderType === 'dine_in' ? 'completed' : 'kot_printed'
+      status: 'kot_printed'
     });
 
-    const settled = dataService.settleOrder(order.id, method, splitPayments, orderType !== 'dine_in') || order;
+    const settled = dataService.settleOrder(order.id, method, splitPayments, orderType !== 'dine_in');
+    if (!settled) {
+      setScanToast({
+        message: isEn ? 'Settlement rejected — check split amounts / room guest.' : 'ادائیگی مسترد — رقم یا مہمان چیک کریں۔',
+        sub: `Order #${order.orderNumber}`
+      });
+      setTimeout(() => setScanToast(null), 4000);
+      setOrders(dataService.getOrders());
+      return;
+    }
 
     setActiveReceipt(settled);
     setOrders(dataService.getOrders());
@@ -1920,7 +1962,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   type="number"
                   min={0}
                   value={discountAmount}
-                  onChange={(e) => setDiscountAmount(Number(e.target.value) || 0)}
+                  onChange={(e) => setDiscountAmount(clampDiscount(cartSubtotal, Number(e.target.value) || 0))}
                   className="w-20 text-center bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 rounded-lg py-0.5 text-xs font-mono text-stone-900 dark:text-amber-400"
                 />
               </div>
@@ -3304,7 +3346,8 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   </div>
                   <button
                     type="button"
-                    disabled={splitSum < grandTotal}
+                    disabled={splitSum !== grandTotal}
+                    title={splitSum > grandTotal ? 'Excess tender is change to return — it cannot be recorded as revenue. Enter exact amounts.' : undefined}
                     onClick={() => handleSettleBill('split', { cash: splitCashAmt, card: splitCardAmt, online: splitOnlineAmt })}
                     className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 disabled:opacity-40 text-white font-black text-xs cursor-pointer"
                   >
