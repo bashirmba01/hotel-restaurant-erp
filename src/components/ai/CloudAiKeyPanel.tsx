@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { KeyRound, CheckCircle2, X, Loader2 } from 'lucide-react';
+import { KeyRound, CheckCircle2, X, Loader2, Eye, EyeOff } from 'lucide-react';
 import {
   SaasProductType,
   SaasLanguageMode,
@@ -42,6 +42,8 @@ export const CloudAiKeyPanel: React.FC<CloudAiKeyPanelProps> = ({ product, isUrd
   const [provider, setProvider] = useState('gemini');
   const [model, setModel] = useState('gemini-2.5-flash');
   const [apiKey, setApiKey] = useState('');
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [showTavilyKey, setShowTavilyKey] = useState(false);
   const [tavilyKey, setTavilyKey] = useState('');
   const [gnewsKey, setGnewsKey] = useState('');
   const [newsRegion, setNewsRegion] = useState('PK');
@@ -295,13 +297,20 @@ export const CloudAiKeyPanel: React.FC<CloudAiKeyPanelProps> = ({ product, isUrd
                 Get Free Key ↗
               </a>
             </div>
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder={savedProvInfo?.configured ? `Leave blank to keep (${savedProvInfo.masked})` : `Paste ${provider.toUpperCase()} API Key...`}
-              className="w-full p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-[11px]"
-            />
+            <div className="relative">
+              <input
+                type={showApiKey ? 'text' : 'password'}
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                placeholder={savedProvInfo?.configured ? `Leave blank to keep (${savedProvInfo.masked})` : `Paste ${provider.toUpperCase()} API Key...`}
+                className="w-full p-1.5 pe-9 rounded-lg bg-slate-800 border border-slate-700 text-white text-[11px]"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <button type="button" onClick={() => setShowApiKey(!showApiKey)} aria-label={showApiKey ? 'Hide API key' : 'Show API key'} className="absolute inset-y-0 end-0 pe-2.5 flex items-center text-slate-400 hover:text-white transition-colors cursor-pointer">
+                {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -309,13 +318,20 @@ export const CloudAiKeyPanel: React.FC<CloudAiKeyPanelProps> = ({ product, isUrd
               <label className="block text-[10px] text-slate-400 font-bold mb-1">
                 Tavily Search Key {serverData?.integrations?.tavily_api_key?.configured ? <span className="text-emerald-400">✓</span> : '(Optional)'}
               </label>
-              <input
-                type="password"
-                value={tavilyKey}
-                onChange={(e) => setTavilyKey(e.target.value)}
-                placeholder={serverData?.integrations?.tavily_api_key?.masked || 'tvly-...'}
-                className="w-full p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-[11px]"
-              />
+              <div className="relative">
+                <input
+                  type={showTavilyKey ? 'text' : 'password'}
+                  value={tavilyKey}
+                  onChange={(e) => setTavilyKey(e.target.value)}
+                  placeholder={serverData?.integrations?.tavily_api_key?.masked || 'tvly-...'}
+                  className="w-full p-1.5 pe-9 rounded-lg bg-slate-800 border border-slate-700 text-white text-[11px]"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <button type="button" onClick={() => setShowTavilyKey(!showTavilyKey)} aria-label={showTavilyKey ? 'Hide Tavily key' : 'Show Tavily key'} className="absolute inset-y-0 end-0 pe-2.5 flex items-center text-slate-400 hover:text-white transition-colors cursor-pointer">
+                  {showTavilyKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
             <div>
               <label className="block text-[10px] text-slate-400 font-bold mb-1">News Region & Tone</label>
