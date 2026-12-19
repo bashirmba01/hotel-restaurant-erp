@@ -193,7 +193,7 @@ export const HotelRoomsView: React.FC = () => {
             <button
               key={f.id}
               onClick={() => setSelectedStatus(f.id)}
-              className={`px-3.5 py-2 rounded-2xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
+              className={`min-h-[44px] px-3.5 py-2 rounded-2xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
                 selectedStatus === f.id
                   ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20'
                   : 'bg-stone-900 border border-stone-800 text-stone-400 hover:text-white'
@@ -217,7 +217,7 @@ export const HotelRoomsView: React.FC = () => {
           <button
             type="button"
             onClick={() => setAddRoomOpen(true)}
-            className="px-3.5 py-2 rounded-2xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-black flex items-center gap-1.5 cursor-pointer shadow-md"
+            className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-black flex items-center gap-1.5 cursor-pointer shadow-md"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{t('Add Room', 'نیا کمرہ شامل کریں')}</span>
@@ -226,7 +226,7 @@ export const HotelRoomsView: React.FC = () => {
       </div>
 
       {/* Hotel Rooms Grid - Large Desktop Proportions */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 sm:gap-5">
         {filteredRooms.map(room => {
           const status = getStatusDetails(room.status);
           const currentGuest = guests.find(g => g.roomNumber === room.roomNumber && g.status === 'checked_in');
@@ -234,7 +234,7 @@ export const HotelRoomsView: React.FC = () => {
           return (
             <div
               key={room.id}
-              className={`p-6 rounded-3xl glass-card neon-card border transition-all flex flex-col justify-between min-h-[260px] shadow-lg ${
+              className={`p-4 sm:p-6 rounded-3xl glass-card neon-card border transition-all flex flex-col justify-between min-h-[260px] shadow-lg min-w-0 ${
                 room.status === 'occupied'
                   ? 'border-rose-500/50 bg-rose-950/15 shadow-[0_0_25px_rgba(244,63,94,0.2)]'
                   : room.status === 'available'
@@ -348,11 +348,11 @@ export const HotelRoomsView: React.FC = () => {
       {/* Guest Check-In Modal */}
       {checkInModalOpen && targetRoom && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setCheckInModalOpen(false)}
         >
           <div 
-            className="w-full max-w-lg bg-stone-900 rounded-3xl border border-amber-500/30 p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar"
+            className="w-full max-w-lg bg-stone-900 rounded-3xl border border-amber-500/30 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
@@ -437,8 +437,8 @@ export const HotelRoomsView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div>
+              <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                <div className="min-w-0">
                   <label className="block text-xs font-semibold text-stone-300 mb-1">
                     {t('Total Guests', 'کل افراد')}
                   </label>
@@ -495,11 +495,11 @@ export const HotelRoomsView: React.FC = () => {
       {/* Room Folio & Checkout Modal */}
       {folioModalOpen && activeGuestForFolio && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setFolioModalOpen(false)}
         >
           <div 
-            className="w-full max-w-lg bg-stone-900 rounded-3xl border border-blue-500/30 p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-lg bg-stone-900 rounded-3xl border border-blue-500/30 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
@@ -621,8 +621,8 @@ export const HotelRoomsView: React.FC = () => {
 
       {/* Add Room Modal */}
       {addRoomOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-stone-900 border border-amber-500/30 rounded-3xl p-6 space-y-4 text-xs">
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-md bg-stone-900 border border-amber-500/30 rounded-3xl p-4 sm:p-6 space-y-4 text-xs max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center justify-between pb-2 border-b border-stone-800">
               <h3 className="font-black text-white text-sm">{t('Add New Hotel Room', 'نیا ہوٹل کمرہ شامل کریں')}</h3>
               <button type="button" onClick={() => setAddRoomOpen(false)} className="text-stone-400 hover:text-white"><X className="h-4 w-4" /></button>
