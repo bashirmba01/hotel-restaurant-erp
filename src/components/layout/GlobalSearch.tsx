@@ -165,7 +165,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ canOpen, onNavigateT
   let lastGroup = '';
 
   return (
-    <div ref={boxRef} className="relative flex-1 max-w-xl">
+    <div ref={boxRef} className="relative flex-1 min-w-0 max-w-xl">
       <Search className="h-4 w-4 absolute start-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
       <input
         ref={inputRef}
@@ -175,14 +175,14 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ canOpen, onNavigateT
         onKeyDown={onInputKey}
         placeholder={t('Search tables, orders, menu, khata…', 'ٹیبل، آرڈر، مینیو، کھاتہ تلاش کریں…', 'ابحث عن طاولات، طلبات، قائمة…')}
         aria-label={t('Global search', 'عمومی تلاش', 'بحث عام')}
-        className="w-full ps-9 pe-16 py-2 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-sm font-semibold text-stone-800 dark:text-stone-100 placeholder:text-stone-400 outline-none focus:border-emerald-500/60"
+        className="w-full min-h-[44px] ps-9 pe-11 sm:pe-16 py-2 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-sm font-semibold text-stone-800 dark:text-stone-100 placeholder:text-stone-400 outline-none focus:border-emerald-500/60"
       />
       {query ? (
-        <button type="button" aria-label={t('Clear', 'صاف کریں', 'مسح')} onClick={() => setQuery('')} className="absolute end-2 top-1/2 -translate-y-1/2 p-1 rounded-lg text-stone-400 hover:text-rose-500 cursor-pointer">
+        <button type="button" aria-label={t('Clear', 'صاف کریں', 'مسح')} onClick={() => setQuery('')} className="absolute end-1 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-stone-400 hover:text-rose-500 cursor-pointer">
           <X className="h-4 w-4" />
         </button>
       ) : (
-        <kbd className="absolute end-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-stone-900/80 text-emerald-300 border border-emerald-500/30 pointer-events-none">Ctrl K</kbd>
+        <kbd className="hidden sm:inline-flex absolute end-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-stone-900/80 text-emerald-300 border border-emerald-500/30 pointer-events-none">Ctrl K</kbd>
       )}
 
       {open && query.trim() && (
@@ -204,7 +204,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ canOpen, onNavigateT
                     aria-selected={idx === activeIdx}
                     onMouseEnter={() => setActiveIdx(idx)}
                     onClick={() => runHit(hit)}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-start cursor-pointer transition-colors ${idx === activeIdx ? 'bg-emerald-100 dark:bg-emerald-500/20' : 'hover:bg-stone-100 dark:hover:bg-stone-800'}`}
+                    className={`w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-start cursor-pointer transition-colors ${idx === activeIdx ? 'bg-emerald-100 dark:bg-emerald-500/20' : 'hover:bg-stone-100 dark:hover:bg-stone-800'}`}
                   >
                     {hit.icon}
                     <span className="min-w-0">
