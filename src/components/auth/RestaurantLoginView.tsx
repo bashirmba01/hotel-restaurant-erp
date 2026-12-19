@@ -658,7 +658,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
 
       {/* Password & User ID Recovery Modal */}
       {showRecovery && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
           <div className="w-full max-w-md rounded-2xl bg-stone-900 border border-emerald-500/35 p-5 shadow-2xl space-y-3.5 text-xs text-stone-200 max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-stone-800 pb-2.5">
               <h3 className="font-black text-sm text-white flex items-center gap-2">
