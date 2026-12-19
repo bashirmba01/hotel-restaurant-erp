@@ -444,7 +444,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                 </span>
                 <div className="flex items-center gap-2.5" aria-label={`${pin.length} of 4`}>
                   {[0, 1, 2, 3].map(i => (
-                    <span key={i} className={`h-3.5 w-3.5 rounded-full border ${pin.length > i ? 'bg-emerald-400 border-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.8)]' : 'border-stone-600 bg-stone-900'}`} />
+                    <span key={i} className={`h-3.5 w-3.5 rounded-full border ${pin.length > i ? 'bg-emerald-400 border-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.8)]' : 'border-stone-500 bg-stone-900'}`} />
                   ))}
                 </div>
                 {isLoading && <span className="w-4 h-4 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" role="status" aria-label="Loading" />}
