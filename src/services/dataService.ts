@@ -39,7 +39,37 @@ import {
   INITIAL_BANQUET_BOOKINGS,
 } from './mockData';
 import { idb } from './indexedDbService';
-import { getRestaurantTenantDomain } from './saasSubscriptionService';
+import { getRestaurantTenantDomain, restaurantSaasService } from './saasSubscriptionService';
+import { hashCredential, verifyCredential, isCredentialHash } from '../utils/credentialHash';
+import { computeBill } from '../utils/billing';
+
+// Credential fields must never leave this device: not in cloud sync payloads, not in backups.
+const CREDENTIAL_FIELDS = ['loginPin', 'loginPassword', 'pinHash', 'passwordHash', 'wifiPassword'];
+export function stripCredentials<T>(value: T): T {
+  if (Array.isArray(value)) return value.map((v) => stripCredentials(v)) as T;
+  if (value && typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value as Record<string, any>)) {
+      if (CREDENTIAL_FIELDS.includes(k)) continue;
+      out[k] = stripCredentials(v);
+    }
+    return out as T;
+  }
+  return value;
+}
+
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12h — a shared counter terminal must not stay logged in forever
+
+function cloudAuthHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  try {
+    const token = (restaurantSaasService as any)?.getCloudToken?.()
+      || (restaurantSaasService as any)?.getLicenseKey?.()
+      || '';
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+  } catch {}
+  return headers;
+}
 
 const getTenantStoragePrefix = () => {
   try {
@@ -129,7 +159,12 @@ class HotelRestaurantDataService {
       hotel_rooms: primary ? INITIAL_HOTEL_ROOMS : cleanRooms,
       hotel_guests: primary ? INITIAL_GUESTS : [],
       room_folios: primary ? INITIAL_ROOM_FOLIOS : [],
-      employees: INITIAL_EMPLOYEES,
+      // Real tenants start with a single owner record and NO usable credential:
+      // the owner sets their password on first login (setup flow). Demo staff
+      // accounts with known PINs must never ship to a paying tenant.
+      employees: primary
+        ? INITIAL_EMPLOYEES.map((e) => ({ ...e, loginPin: undefined, loginPassword: undefined, mustChangePin: true }))
+        : INITIAL_EMPLOYEES.filter((e) => e.role === 'admin').slice(0, 1).map((e) => ({ ...e, loginPin: undefined, loginPassword: undefined, mustChangePin: true })),
       categories: INITIAL_CATEGORIES,
       expenses: primary ? INITIAL_EXPENSES : [],
       raw_materials: INITIAL_RAW_MATERIALS,
@@ -169,12 +204,60 @@ class HotelRestaurantDataService {
     });
 
     await Promise.all(promises);
+    this.migrateLegacyCredentials();
     this.cacheReady = true;
     // Notify UI that data is ready
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('restaurant_db_ready'));
       this.initCloudSync();
     }
+  }
+
+  /**
+   * One-time migration: any plaintext PIN/password found in stored employee
+   * records (older builds, cloud pulls) is converted to a salted hash and the
+   * plaintext is dropped. The legacy localStorage admin override is migrated
+   * the same way and deleted. After this runs, no plaintext credential exists
+   * in storage, and changing a PIN revokes the old one by construction.
+   */
+  private migrateLegacyCredentials(): void {
+    try {
+      const employees = this.dataCache.get('employees') as Employee[] | undefined;
+      let changed = false;
+      const legacyAdminPwd = typeof window !== 'undefined' ? localStorage.getItem(`${PREFIX}admin_custom_pwd`) : null;
+      if (Array.isArray(employees)) {
+        for (const emp of employees) {
+          if (emp.loginPin && !isCredentialHash(emp.pinHash)) {
+            emp.pinHash = hashCredential(emp.loginPin);
+            changed = true;
+          }
+          if (emp.loginPassword && !isCredentialHash(emp.passwordHash)) {
+            emp.passwordHash = hashCredential(emp.loginPassword);
+            changed = true;
+          }
+          if (emp.loginPin !== undefined || emp.loginPassword !== undefined) {
+            emp.loginPin = undefined;
+            emp.loginPassword = undefined;
+            changed = true;
+          }
+          if (emp.role === 'admin' && legacyAdminPwd) {
+            emp.passwordHash = hashCredential(legacyAdminPwd);
+            emp.mustChangePin = false;
+            changed = true;
+          }
+          if (!emp.pinHash && !emp.passwordHash) emp.mustChangePin = true;
+        }
+      }
+      if (legacyAdminPwd && typeof window !== 'undefined') {
+        localStorage.removeItem(`${PREFIX}admin_custom_pwd`);
+      }
+      // Legacy unscoped session key: drop it; sessions are now tenant-scoped + expiring.
+      if (typeof window !== 'undefined') localStorage.removeItem('dineflow_current_user');
+      if (changed && Array.isArray(employees)) {
+        this.dataCache.set('employees', employees);
+        idb.set('employees', employees).catch(() => {});
+      }
+    } catch {}
   }
 
   /** Synchronous read — from in-memory cache (IDB-backed) */
@@ -223,8 +306,8 @@ class HotelRestaurantDataService {
       const tenant = this.getTenantDomain();
       fetch(`${this.cloudBaseUrl}/api/restaurant/update?tenant=${encodeURIComponent(tenant)}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-tenant-domain': tenant },
-        body: JSON.stringify({ table: key, data }),
+        headers: { ...cloudAuthHeaders(), 'x-tenant-domain': tenant },
+        body: JSON.stringify({ table: key, data: stripCredentials(data) }),
       }).then((r) => {
         if (r.ok) {
           this.isCloudConnected = true;
@@ -436,27 +519,33 @@ class HotelRestaurantDataService {
 
   // Employees & Staff
   getEmployees(): Employee[] {
-    const list = this.getStorage<Employee[]>('employees', INITIAL_EMPLOYEES);
-    // Ensure default admin exists if list is from older cache
-    if (!list.some(e => e.role === 'admin' || e.employeeId === 'EMP-001' || e.email === 'admin@dineflow.com')) {
-      const admin = INITIAL_EMPLOYEES.find(e => e.id === 'emp_admin');
-      if (admin) list.unshift(admin);
-    }
-    // Ensure rider exists if list is from older cache
-    if (!list.some(e => e.role === 'rider' || e.employeeId === 'EMP-106')) {
-      const rider = INITIAL_EMPLOYEES.find(e => e.id === 'emp_rider');
-      if (rider) list.push(rider);
-    }
-    return list;
+    // No force-inserted default accounts: a deleted admin/rider stays deleted,
+    // and real tenants never inherit demo staff with known credentials.
+    return this.getStorage<Employee[]>('employees', []);
+  }
+
+  private sessionKey(): string {
+    return `${getTenantStoragePrefix()}session`;
   }
 
   getCurrentUser(): Employee | null {
-    const raw = typeof window !== 'undefined' ? localStorage.getItem('dineflow_current_user') : null;
-    if (!raw) return null;
+    if (typeof window === 'undefined') return null;
     try {
-      const parsed = JSON.parse(raw);
-      const fresh = this.getEmployeeById(parsed.id || parsed.employeeId);
-      return fresh || parsed;
+      const raw = localStorage.getItem(this.sessionKey());
+      if (!raw) return null;
+      const session = JSON.parse(raw) as { employeeId?: string; tenant?: string; expiresAt?: number };
+      // Tenant-scoped + expiring: a session from another tenant or past its
+      // TTL is dead, and the stored blob is never trusted as the user object.
+      if (!session.employeeId || session.tenant !== this.getTenantDomain() || !session.expiresAt || Date.now() > session.expiresAt) {
+        localStorage.removeItem(this.sessionKey());
+        return null;
+      }
+      const fresh = this.getEmployeeById(session.employeeId);
+      if (!fresh || !fresh.isActive) {
+        localStorage.removeItem(this.sessionKey());
+        return null;
+      }
+      return fresh;
     } catch {
       return null;
     }
@@ -465,12 +554,18 @@ class HotelRestaurantDataService {
   setCurrentUser(user: Employee | null): void {
     if (typeof window !== 'undefined') {
       if (user) {
-        localStorage.setItem('dineflow_current_user', JSON.stringify(user));
+        // Store only an opaque session reference — never the editable Employee object.
+        localStorage.setItem(this.sessionKey(), JSON.stringify({
+          employeeId: user.id,
+          tenant: this.getTenantDomain(),
+          issuedAt: Date.now(),
+          expiresAt: Date.now() + SESSION_TTL_MS,
+        }));
         if (user.role === 'waiter' || user.role === 'captain') {
           this.setLoggedWaiter(user.id);
         }
       } else {
-        localStorage.removeItem('dineflow_current_user');
+        localStorage.removeItem(this.sessionKey());
         this.setLoggedWaiter(null);
       }
       window.dispatchEvent(new CustomEvent('restaurant_user_changed', { detail: user }));
@@ -499,26 +594,10 @@ class HotelRestaurantDataService {
 
       if (!idMatches) return false;
 
-      const customAdminOverride = e.role === 'admin' ? localStorage.getItem(`${PREFIX}admin_custom_pwd`) : null;
-      if (customAdminOverride) {
-        return cleanSecret === customAdminOverride || (!!e.loginPin && e.loginPin === cleanSecret);
-      }
-
-      const pinOk = !!e.loginPin && e.loginPin === cleanSecret;
-      const passOk = !!e.loginPassword && e.loginPassword === cleanSecret;
-      const defaultAdminPass = (e.role === 'admin' || cleanId === 'admin') && cleanSecret === 'admin123';
-      const staffDefaultPins: Record<string, string> = {
-        'EMP-001': 'admin123',
-        'EMP-101': '1001',
-        'EMP-102': '1002',
-        'EMP-103': '1003',
-        'EMP-104': '1004',
-        'EMP-105': '1005',
-        'EMP-106': '1006'
-      };
-      const matchesStaffDefault = staffDefaultPins[e.employeeId] === cleanSecret;
-
-      return pinOk || passOk || defaultAdminPass || matchesStaffDefault;
+      // Hash-only verification. There are NO hardcoded/default credentials:
+      // an employee without a stored verifier cannot log in until the owner
+      // sets their credential, and changing a PIN revokes the old one.
+      return verifyCredential(cleanSecret, e.pinHash) || verifyCredential(cleanSecret, e.passwordHash);
     });
 
     if (match) {
@@ -533,23 +612,45 @@ class HotelRestaurantDataService {
     if (cleanPwd.length < 4) {
       return { success: false, username: 'admin', message: 'Password must be at least 4 characters.' };
     }
-    localStorage.setItem(`${PREFIX}admin_custom_pwd`, cleanPwd);
     const list = this.getEmployees();
     const adminEmp = list.find(e => e.role === 'admin' || e.employeeId === 'EMP-001');
     if (adminEmp) {
       this.saveEmployee({ ...adminEmp, loginPassword: cleanPwd });
       return { success: true, username: adminEmp.employeeId || 'admin' };
     }
-    return { success: true, username: 'admin' };
+    return { success: false, username: 'admin', message: 'No admin account exists on this tenant yet.' };
+  }
+
+  /** True when no employee has any credential verifier — first-run owner setup required. */
+  needsOwnerSetup(): boolean {
+    return !this.getEmployees().some(e => e.pinHash || e.passwordHash);
+  }
+
+  /** First-run: owner sets the admin password. Only valid while no credential exists. */
+  setupOwnerCredential(newPassword: string): { success: boolean; message?: string } {
+    if (!this.needsOwnerSetup()) return { success: false, message: 'Credentials already configured.' };
+    const res = this.resetAdminPassword(newPassword);
+    return { success: res.success, message: res.message };
   }
 
   saveEmployee(emp: Employee): void {
     const list = this.getEmployees();
     const idx = list.findIndex(e => e.id === emp.id || e.employeeId === emp.employeeId);
+    const existing = idx >= 0 ? list[idx] : undefined;
+    // Any plaintext credential arriving from a form is hashed immediately and
+    // never persisted; empty fields keep the existing verifier.
+    const sanitized: Employee = {
+      ...emp,
+      pinHash: emp.loginPin ? hashCredential(emp.loginPin) : (emp.pinHash || existing?.pinHash),
+      passwordHash: emp.loginPassword ? hashCredential(emp.loginPassword) : (emp.passwordHash || existing?.passwordHash),
+      loginPin: undefined,
+      loginPassword: undefined,
+    };
+    sanitized.mustChangePin = !(sanitized.pinHash || sanitized.passwordHash);
     if (idx >= 0) {
-      list[idx] = emp;
+      list[idx] = sanitized;
     } else {
-      list.unshift(emp);
+      list.unshift(sanitized);
     }
     this.setStorage('employees', list);
   }
@@ -767,6 +868,21 @@ class HotelRestaurantDataService {
     from.waiterId = undefined;
 
     this.setStorage('tables', tables);
+
+    // The order itself must move with the guests — settlement frees the table
+    // by order.tableId, and KDS/receipts print order.tableNumber.
+    if (to.currentOrderId) {
+      const orders = this.getOrders();
+      const order = orders.find(o => o.id === to.currentOrderId);
+      if (order && order.status !== 'completed' && order.status !== 'cancelled') {
+        order.tableId = to.id;
+        order.tableNumber = to.tableNumber;
+        this.setStorage('orders', orders);
+        this.pushOrderToCloud(order);
+        const kots = this.getKots().map(k => k.orderId === order.id ? { ...k, tableNumber: to.tableNumber } : k);
+        this.setStorage('kots', kots);
+      }
+    }
     return true;
   }
 
@@ -811,6 +927,8 @@ class HotelRestaurantDataService {
       }
     }
 
+    const settings = this.getSettings();
+    const awaitingApproval = (order.status || 'kot_printed') === 'counter_review';
     const newOrder: RestaurantOrder = {
       ...order,
       id: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -820,20 +938,29 @@ class HotelRestaurantDataService {
       waiterName,
       waiterCommission: order.waiterCommission !== undefined ? order.waiterCommission : waiterCommission,
       status: order.status || 'kot_printed',
+      // Rate snapshot: reprints must show the rates charged, not today's rates.
+      gstRateSnapshot: order.gstRateSnapshot ?? settings.gstRate,
+      serviceRateSnapshot: order.serviceRateSnapshot ?? settings.serviceChargeRate,
+      stockDeducted: false,
     };
 
     this.setStorage('orders', [newOrder, ...orders]);
     this.pushOrderToCloud(newOrder);
 
-    // Auto-deplete raw ingredients from Recipe BOM inventory
-    this.deductRecipeInventoryForOrder(newOrder);
+    // Orders awaiting counter approval (QR guest / waiter review) must not
+    // consume stock, occupy the table, or reach the kitchen until accepted.
+    if (!awaitingApproval) {
+      this.deductRecipeInventoryForOrder(newOrder);
+      newOrder.stockDeducted = true;
+      this.setStorage('orders', this.getOrders().map(o => o.id === newOrder.id ? newOrder : o));
 
-    // If dine-in, update table to occupied
-    if (newOrder.orderType === 'dine_in' && newOrder.tableId) {
-      this.updateTableStatus(newOrder.tableId, 'occupied', newOrder.id, newOrder.waiterName, undefined, newOrder.waiterId);
+      // If dine-in, update table to occupied
+      if (newOrder.orderType === 'dine_in' && newOrder.tableId) {
+        this.updateTableStatus(newOrder.tableId, 'occupied', newOrder.id, newOrder.waiterName, undefined, newOrder.waiterId);
+      }
     }
 
-    // Generate KOT Ticket
+    // Generate KOT Ticket (deferred to approval for counter_review orders)
     const kotTicket: KotTicket = {
       id: `kot_${Date.now()}`,
       kotNumber: nextKotNumber,
@@ -857,7 +984,9 @@ class HotelRestaurantDataService {
       }))
     };
 
-    this.setStorage('kots', [kotTicket, ...this.getKots()]);
+    if (!awaitingApproval) {
+      this.setStorage('kots', [kotTicket, ...this.getKots()]);
+    }
 
     // If room service, auto-post to room folio
     if (newOrder.orderType === 'room_service' && newOrder.roomNumber) {
@@ -894,11 +1023,15 @@ class HotelRestaurantDataService {
     } else if (status === 'served' && !order.servedAt) {
       order.servedAt = now;
     } else if (status === 'completed') {
-      if (order.tableId) {
+      // Completing the kitchen flow must not free an unpaid table.
+      if (order.tableId && (order.paymentStatus === 'paid' || order.paymentStatus === 'charged_to_room')) {
         this.updateTableStatus(order.tableId, 'vacant');
       }
     } else if (status === 'cancelled' && prevStatus !== 'cancelled') {
-      this.restoreRecipeInventoryForOrder(order);
+      if (order.stockDeducted) {
+        this.restoreRecipeInventoryForOrder(order);
+        order.stockDeducted = false;
+      }
       if (order.tableId) {
         const hasOtherOpenOrder = orders.some(
           o => o.id !== order.id && o.tableId === order.tableId && o.status !== 'completed' && o.status !== 'cancelled'
@@ -923,8 +1056,32 @@ class HotelRestaurantDataService {
     const order = orders.find(o => o.id === orderId);
     if (!order) return null;
 
+    // Guards: a cancelled or already-settled order can never settle again
+    // (no double revenue, no double loyalty, no re-freeing tables).
+    if (order.status === 'cancelled' || order.settledAt) return null;
+    // Legacy orders settled before settledAt existed: paid + completed = settled.
+    if (order.paymentStatus !== 'pending' && order.status === 'completed') return null;
+
+    // Split tender must equal the bill exactly. Excess is rejected outright —
+    // it is change to hand back, never revenue to record.
+    if (paymentMethod === 'split') {
+      const sp = splitPayments || {};
+      const parts = [sp.cash || 0, sp.card || 0, sp.online || 0, sp.room_folio || 0];
+      if (parts.some(p => p < 0)) return null;
+      const splitSum = parts.reduce((s, p) => s + p, 0);
+      if (splitSum !== order.totalAmount) return null;
+    }
+
+    // Room-folio settlement must land on a real checked-in guest's folio.
+    let folioGuest: HotelGuest | undefined;
+    if (paymentMethod === 'room_folio') {
+      folioGuest = this.getGuests().find(g => g.roomNumber === order.roomNumber && g.status === 'checked_in');
+      if (!folioGuest) return null;
+    }
+
     order.paymentStatus = paymentMethod === 'room_folio' ? 'charged_to_room' : 'paid';
     order.paymentMethod = paymentMethod;
+    order.settledAt = new Date().toISOString();
     if (splitPayments) {
       order.splitPayments = splitPayments;
     }
@@ -934,8 +1091,25 @@ class HotelRestaurantDataService {
       order.status = 'kot_printed';
     }
 
-    // Record Customer CRM & Loyalty Points (1 pt per 100 units)
-    if (order.customerPhone || (order.customerName && order.customerName !== 'Walk-in Guest')) {
+    // Post the room-folio charge exactly once (room_service orders already
+    // post at creation; the referenceId check prevents a double charge).
+    if (paymentMethod === 'room_folio' && folioGuest) {
+      const alreadyPosted = this.getRoomFolios().some(f => f.referenceId === order.id);
+      if (!alreadyPosted) {
+        this.addFolioItem({
+          guestId: folioGuest.id,
+          roomNumber: folioGuest.roomNumber,
+          description: `Restaurant Bill (Order #${order.orderNumber})`,
+          amount: order.totalAmount,
+          date: order.settledAt.split('T')[0],
+          category: 'restaurant',
+          referenceId: order.id,
+        });
+      }
+    }
+
+    // Record Customer CRM & Loyalty Points (1 pt per 100 units) — once only.
+    if (!order.loyaltyAwarded && (order.customerPhone || (order.customerName && order.customerName !== 'Walk-in Guest'))) {
       const cust = this.recordCustomerVisit({
         name: order.customerName || 'Guest',
         phone: order.customerPhone || '',
@@ -945,6 +1119,7 @@ class HotelRestaurantDataService {
       if (cust) {
         order.customerId = cust.id;
         order.loyaltyPointsEarned = Math.max(1, Math.floor(order.totalAmount / 100));
+        order.loyaltyAwarded = true;
       }
     }
 
@@ -962,15 +1137,41 @@ class HotelRestaurantDataService {
   verifyManagerPin(pin: string): Employee | null {
     const clean = (pin || '').trim();
     if (!clean) return null;
-    const customAdmin = typeof window !== 'undefined' ? localStorage.getItem(`${PREFIX}admin_custom_pwd`) : null;
+    // Hash-only: no default manager PIN exists on any tenant, fresh or old.
     const mgrs = this.getEmployees().filter(e => e.isActive && (e.role === 'admin' || e.role === 'manager' || e.role === 'captain'));
     for (const emp of mgrs) {
-      if (emp.loginPin === clean || emp.loginPassword === clean) return emp;
-      if (emp.role === 'admin' && ((customAdmin && clean === customAdmin) || (!customAdmin && clean === 'admin123'))) {
-        return emp;
-      }
+      if (verifyCredential(clean, emp.pinHash) || verifyCredential(clean, emp.passwordHash)) return emp;
     }
     return null;
+  }
+
+  /**
+   * An occupied table with no live order is a data-integrity error, not a
+   * Rs 0 bill. Only a manager/admin PIN can clear it, and the clearance is
+   * written to the void audit trail.
+   */
+  forceFreeOrphanedTable(tableId: string, managerPin: string): { ok: boolean; error?: string } {
+    const approver = this.verifyManagerPin(managerPin);
+    if (!approver) return { ok: false, error: 'Invalid Manager / Admin PIN' };
+    const table = this.getTables().find(t => t.id === tableId);
+    if (!table) return { ok: false, error: 'Table not found' };
+    const liveOrder = this.getOrders().find(
+      o => o.tableId === tableId && o.status !== 'completed' && o.status !== 'cancelled'
+    );
+    if (liveOrder) return { ok: false, error: 'Table has a live order — settle it instead.' };
+    this.updateTableStatus(tableId, 'vacant');
+    const audits = this.getVoidAudits();
+    audits.unshift({
+      id: `void_${Date.now()}`,
+      orderId: table.currentOrderId || `orphan_${tableId}`,
+      orderNumber: `TBL-${table.tableNumber}`,
+      amount: 0,
+      reason: 'Orphaned occupied table cleared by manager (no live order record)',
+      approvedBy: `${approver.name} (${approver.employeeId})`,
+      timestamp: new Date().toISOString(),
+    });
+    this.setStorage('void_audits', audits.slice(0, 200));
+    return { ok: true };
   }
 
   getVoidAudits(): VoidAuditRecord[] {
@@ -994,8 +1195,12 @@ class HotelRestaurantDataService {
     this.setStorage('orders', orders);
     this.pushOrderToCloud(order);
 
-    // Restore Recipe BOM raw ingredients
-    this.restoreRecipeInventoryForOrder(order);
+    // Restore Recipe BOM raw ingredients (only if they were ever deducted)
+    if (order.stockDeducted) {
+      this.restoreRecipeInventoryForOrder(order);
+      order.stockDeducted = false;
+      this.setStorage('orders', orders);
+    }
 
     // Reverse any linked room folio entries
     const folios = this.getRoomFolios();
@@ -1313,7 +1518,14 @@ class HotelRestaurantDataService {
 
     order.status = 'kot_printed';
     order.prepStartedAt = new Date().toISOString();
+    // Approval is the moment stock is consumed and the table is taken —
+    // exactly once, however many times approval is tapped.
+    if (!order.stockDeducted) {
+      this.deductRecipeInventoryForOrder(order);
+      order.stockDeducted = true;
+    }
     this.setStorage('orders', orders);
+    this.pushOrderToCloud(order);
 
     // Ensure KOT ticket is created
     const kots = this.getKots();
@@ -1550,17 +1762,26 @@ class HotelRestaurantDataService {
     this.setStorage('khata_ledger', next);
   }
 
-  recordKhataPayment(id: string, payAmount: number, method: 'cash' | 'card' | 'online' = 'cash'): void {
+  recordKhataPayment(
+    id: string,
+    payAmount: number,
+    method: 'cash' | 'card' | 'online' = 'cash',
+    proof?: { name: string; dataUrl: string }
+  ): void {
     if (!payAmount || payAmount <= 0) return;
     const list = this.getKhataTransactions();
     const next = list.map((k) => {
       if (k.id !== id) return k;
       const newPaid = Math.min(k.totalAmount, Number(k.paidAmount || 0) + Number(payAmount));
+      const proofs = proof && proof.dataUrl
+        ? [...(k.proofs || []), { id: `prf_${Date.now()}`, name: proof.name || 'proof.jpg', dataUrl: proof.dataUrl, at: new Date().toISOString(), amount: Number(payAmount) }]
+        : k.proofs;
       return {
         ...k,
         paidAmount: newPaid,
         status: (newPaid >= k.totalAmount ? 'settled' : 'open') as 'settled' | 'open',
         paymentMethod: method,
+        proofs,
       };
     });
     this.setStorage('khata_ledger', next);
@@ -1595,10 +1816,23 @@ class HotelRestaurantDataService {
     if (!srcOrder || !tgtOrder) return false;
 
     tgtOrder.items = [...tgtOrder.items, ...srcOrder.items];
-    tgtOrder.subtotal += srcOrder.subtotal;
-    tgtOrder.taxAmount += srcOrder.taxAmount;
-    tgtOrder.serviceCharges += srcOrder.serviceCharges;
-    tgtOrder.totalAmount += srcOrder.totalAmount;
+    // Recompute from the merged items + combined discount so the receipt
+    // invariant (subtotal - discount + tax + service = total) survives the merge.
+    const settings = this.getSettings();
+    const mergedBill = computeBill({
+      subtotal: (tgtOrder.subtotal || 0) + (srcOrder.subtotal || 0),
+      discount: (tgtOrder.discount || 0) + (srcOrder.discount || 0),
+      gstRate: tgtOrder.gstRateSnapshot ?? settings.gstRate,
+      serviceChargeRate: tgtOrder.serviceRateSnapshot ?? settings.serviceChargeRate,
+      serviceApplies: tgtOrder.orderType === 'dine_in',
+      deliveryFee: (tgtOrder.deliveryFee || 0) + (srcOrder.deliveryFee || 0),
+    });
+    tgtOrder.subtotal = mergedBill.subtotal;
+    tgtOrder.discount = mergedBill.discount;
+    tgtOrder.taxAmount = mergedBill.taxAmount;
+    tgtOrder.serviceCharges = mergedBill.serviceCharges;
+    tgtOrder.deliveryFee = mergedBill.deliveryFee;
+    tgtOrder.totalAmount = mergedBill.total;
 
     srcOrder.status = 'cancelled';
     srcTable.status = 'vacant';
@@ -1625,7 +1859,7 @@ class HotelRestaurantDataService {
     try {
       const tenant = this.getTenantDomain();
       const res = await fetch(`${this.cloudBaseUrl}/api/restaurant/sync?tenant_id=${encodeURIComponent(tenant)}`, {
-        headers: { 'x-tenant-domain': tenant }
+        headers: { ...cloudAuthHeaders(), 'x-tenant-domain': tenant }
       });
       if (res.ok) {
         const json = await res.json();
@@ -1640,8 +1874,25 @@ class HotelRestaurantDataService {
             let pulledMenu = false;
             for (const [k, v] of entries) {
               if (IDB_KEYS.has(k) && v !== undefined && v !== null) {
-                this.dataCache.set(k, v);
-                idb.set(k, v).catch(() => {});
+                let value = v;
+                if (k === 'employees' && Array.isArray(v)) {
+                  // Cloud copies carry no credentials by design — keep this
+                  // device's verifiers instead of wiping them on pull.
+                  const local = (this.dataCache.get('employees') || []) as Employee[];
+                  value = (v as Employee[]).map((remote) => {
+                    const mine = local.find((e) => e.id === remote.id || e.employeeId === remote.employeeId);
+                    return {
+                      ...remote,
+                      loginPin: undefined,
+                      loginPassword: undefined,
+                      pinHash: mine?.pinHash,
+                      passwordHash: mine?.passwordHash,
+                      mustChangePin: !(mine?.pinHash || mine?.passwordHash),
+                    };
+                  });
+                }
+                this.dataCache.set(k, value);
+                idb.set(k, value).catch(() => {});
                 if (k === 'menu_items' || k === 'categories') pulledMenu = true;
               }
             }
@@ -1691,8 +1942,8 @@ class HotelRestaurantDataService {
       const tenant = this.getTenantDomain();
       fetch(`${this.cloudBaseUrl}/api/restaurant/orders?tenant_id=${encodeURIComponent(tenant)}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-tenant-domain': tenant },
-        body: JSON.stringify(order)
+        headers: { ...cloudAuthHeaders(), 'x-tenant-domain': tenant },
+        body: JSON.stringify(stripCredentials(order))
       }).then(r => {
         if (r.ok) {
           this.isCloudConnected = true;
@@ -1717,13 +1968,13 @@ class HotelRestaurantDataService {
       const [batchRes, storeRes] = await Promise.all([
         fetch(`${this.cloudBaseUrl}/api/restaurant/sync-batch?tenant_id=${encodeURIComponent(tenant)}`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-tenant-domain': tenant },
-          body: JSON.stringify({ orders })
+          headers: { ...cloudAuthHeaders(), 'x-tenant-domain': tenant },
+          body: JSON.stringify({ orders: stripCredentials(orders) })
         }),
         fetch(`${this.cloudBaseUrl}/api/restaurant/update?tenant=${encodeURIComponent(tenant)}`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-tenant-domain': tenant },
-          body: JSON.stringify({ tables: tablesSnapshot })
+          headers: { ...cloudAuthHeaders(), 'x-tenant-domain': tenant },
+          body: JSON.stringify({ tables: stripCredentials(tablesSnapshot) })
         }),
       ]);
       if (batchRes.ok || storeRes.ok) {
@@ -1748,7 +1999,8 @@ class HotelRestaurantDataService {
   exportFullBackup(): string {
     const backup: Record<string, any> = {};
     for (const key of IDB_KEYS) {
-      backup[key] = this.dataCache.get(key);
+      // Backups are files people copy around — credentials never ride along.
+      backup[key] = stripCredentials(this.dataCache.get(key));
     }
     return JSON.stringify(backup, null, 2);
   }
