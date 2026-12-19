@@ -700,8 +700,11 @@ export const WaiterMobileView: React.FC = () => {
                     maxLength={4}
                     placeholder="••••"
                     value={pinInput}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    pattern="[0-9]*"
                     onChange={(e) => {
-                      setPinInput(e.target.value);
+                      setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4));
                       setPinError('');
                     }}
                     className="w-full bg-stone-950 border border-stone-700 rounded-2xl ps-10 pe-4 py-3 text-center text-lg font-mono tracking-widest text-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500"

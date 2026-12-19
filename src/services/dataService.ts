@@ -1463,7 +1463,11 @@ class HotelRestaurantDataService {
 
   getExpenseStats() {
     const expenses = this.getExpenses();
-    const today = new Date().toISOString().split('T')[0];
+    // Local calendar day (matches DashboardView localDayKey) — UTC
+    // toISOString() shifted "today" near midnight in PKT.
+    const localDayKey = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const today = localDayKey(new Date());
     const currentMonth = today.slice(0, 7);
 
     const todayExpenses = expenses
@@ -1481,7 +1485,7 @@ class HotelRestaurantDataService {
 
     const orders = this.getOrders();
     const paidTodayOrders = orders.filter(
-      o => o.timestamp?.startsWith(today) && o.status !== 'cancelled' && (o.status === 'completed' || o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room')
+      o => o.timestamp && localDayKey(new Date(o.timestamp)) === today && o.status !== 'cancelled' && (o.status === 'completed' || o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room')
     );
     const todaySales = paidTodayOrders.reduce((s, o) => s + (o.totalAmount || 0), 0);
     const todayFoodCost = paidTodayOrders.reduce((sum, o) => {

@@ -1128,8 +1128,8 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
     <>
       {/* Universal Floating Draggable Robot AI Launcher (Matching Shopigo) */}
       <div
-        style={dragPos ? { position: 'fixed', left: `${dragPos.x}px`, top: `${dragPos.y}px`, zIndex: 60 } : undefined}
-        className={`z-50 select-none touch-none ${!dragPos ? 'fixed bottom-5 end-4 sm:end-5' : ''}`}
+        style={dragPos ? { position: 'fixed', left: `${dragPos.x}px`, top: `${dragPos.y}px`, zIndex: 40 } : undefined}
+        className={`z-40 select-none touch-none ${!dragPos ? 'fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] end-4 sm:end-5 lg:bottom-6' : ''}`}
       >
         <button
           type="button"
@@ -1165,16 +1165,16 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
           {/* Mobile backdrop */}
           <div
             onClick={() => setIsOpen(false)}
-            className={`fixed inset-0 z-50 bg-black/60 backdrop-blur-xs transition-opacity duration-200 ${
+            className={`fixed inset-0 z-40 bg-black/60 backdrop-blur-xs transition-opacity duration-200 ${
               displayMode === 'popup' ? 'md:bg-transparent md:pointer-events-none' : 'pointer-events-auto'
             }`}
           />
 
           {/* Assistant Window Container */}
           <div
-            className={`preserve-dark fixed z-50 bg-stone-900/98 border border-amber-500/35 text-white flex flex-col shadow-2xl transition-all duration-300 pointer-events-auto ${
+            className={`preserve-dark fixed z-40 bg-stone-900/98 border border-amber-500/35 text-white flex flex-col shadow-2xl transition-all duration-300 pointer-events-auto ${
               displayMode === 'popup'
-                ? 'bottom-20 end-4 sm:end-5 w-[430px] max-w-[calc(100vw-2rem)] h-[620px] max-h-[calc(100vh-7rem)] rounded-3xl shadow-amber-500/10 backdrop-blur-md animate-in zoom-in-95 duration-200 overflow-hidden'
+                ? 'bottom-[calc(10.5rem+env(safe-area-inset-bottom))] end-4 sm:end-5 lg:bottom-24 w-[430px] max-w-[calc(100vw-2rem)] h-[620px] max-h-[calc(100vh-13rem)] lg:max-h-[calc(100vh-8rem)] rounded-3xl shadow-amber-500/10 backdrop-blur-md animate-in zoom-in-95 duration-200 overflow-hidden'
                 : 'inset-y-0 end-0 w-full max-w-lg sm:max-w-xl border-s border-stone-800 animate-in slide-in-from-right duration-200'
             }`}
           >

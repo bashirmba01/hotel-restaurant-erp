@@ -243,23 +243,23 @@ export const HotelRoomsView: React.FC = () => {
               }`}
             >
               <div>
-                <div className="flex items-center justify-between mb-3.5">
-                  <div className="flex items-center gap-3">
-                    <div className="h-13 w-13 rounded-2xl bg-stone-900 border-2 border-stone-800 flex items-center justify-center font-mono font-black text-base text-white shadow-inner shrink-0">
+                <div className="flex items-center justify-between gap-2 mb-3.5">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="h-12 w-12 rounded-2xl bg-stone-900 border-2 border-stone-800 flex items-center justify-center font-mono font-black text-base text-white shadow-inner shrink-0">
                       {room.roomNumber}
                     </div>
-                    <div>
-                      <span className="text-sm font-black text-white block">
+                    <div className="min-w-0">
+                      <span className="text-sm font-black text-white block truncate leading-tight">
                         {t('Room', 'کمرہ')} {room.roomNumber}
                       </span>
-                      <span className="text-xs text-stone-400 uppercase font-bold tracking-wider">
+                      <span className="text-[11px] text-stone-400 uppercase font-bold tracking-wide block truncate leading-tight mt-0.5" title={room.type.replace('_', ' ')}>
                         {room.type.replace('_', ' ')}
                       </span>
                     </div>
                   </div>
 
-                  <span className={`px-3 py-1 rounded-full text-xs font-black border flex items-center gap-1.5 shrink-0 ${status.badge}`}>
-                    <span className={`h-2 w-2 rounded-full ${status.dot}`} />
+                  <span className={`px-3 py-1 rounded-full text-xs font-black border flex items-center gap-1.5 shrink-0 whitespace-nowrap ${status.badge}`}>
+                    <span className={`h-2 w-2 rounded-full shrink-0 ${status.dot}`} />
                     {status.label}
                   </span>
                 </div>

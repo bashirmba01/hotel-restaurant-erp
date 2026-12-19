@@ -586,7 +586,7 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
   },
   {
     id: 'm_20',
-    barcode: '1020',
+    barcode: '1021',
     name: 'Student Zinger Combo (Deal 2)',
     nameUrdu: 'اسٹوڈنٹ زنگر کومبو (ڈیل 2)',
     category: 'deals',

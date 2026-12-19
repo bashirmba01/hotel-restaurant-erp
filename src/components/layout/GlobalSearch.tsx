@@ -57,6 +57,31 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ canOpen, onNavigateT
     const out: Hit[] = [];
     const iconCls = 'h-4 w-4 shrink-0';
 
+    // Module shortcuts (role-filtered): type "reports", "khata", "staff"…
+    const modules: { tab: string; label: string; keywords: string; subTab?: string }[] = [
+      { tab: 'dashboard', label: t('Dashboard', 'ڈیش بورڈ', 'لوحة التحكم'), keywords: 'dashboard home overview' },
+      { tab: 'reports', label: t('Reports', 'رپورٹس', 'التقارير'), keywords: 'reports report sale summary kharchay item wise' },
+      { tab: 'pos', label: t('POS Menu', 'مینیو و آرڈر', 'نقطة البيع'), keywords: 'pos menu order bill' },
+      { tab: 'tables', label: t('Tables', 'ٹیبلز', 'الطاولات'), keywords: 'tables floor' },
+      { tab: 'kitchen', label: t('Kitchen KDS', 'باورچی خانہ', 'شاشة المطبخ'), keywords: 'kitchen kds kot' },
+      { tab: 'khata', label: t('Khata & Vendors', 'کھاتہ و سپلائرز', 'الحسابات'), keywords: 'khata udhar vendors', subTab: 'receivables' },
+      { tab: 'staff', label: t('Staff & Waiters', 'اسٹاف و ویٹرز', 'الموظفون'), keywords: 'staff waiters employees pin' },
+      { tab: 'expenses', label: t('Expenses', 'اخراجات', 'المصروفات'), keywords: 'expenses kharchay kharcha' },
+      { tab: 'inventory', label: t('Raw Stock & BOM', 'را میٹریل و ریسیپی', 'المخزون'), keywords: 'stock inventory bom recipe' },
+      { tab: 'settings', label: t('Settings', 'سیٹنگز', 'الإعدادات'), keywords: 'settings password setup' },
+    ];
+    modules
+      .filter(m => canOpen(m.tab) && norm(`${m.label} ${m.keywords}`).includes(q))
+      .slice(0, 4)
+      .forEach(m => out.push({
+        key: `module-${m.tab}`,
+        group: t('Modules', 'ماڈیولز', 'الوحدات'),
+        title: m.label,
+        sub: t('Open screen', 'اسکرین کھولو', 'افتح الشاشة'),
+        icon: <LayoutGrid className={`${iconCls} text-violet-500`} />,
+        action: () => onNavigateTab(m.tab, m.subTab),
+      }));
+
     if (canOpen('tables')) {
       dataService.getTables()
         .filter(tb => norm(`${tb.tableNumber} ${tb.status} ${tb.waiterName || ''}`).includes(q))
@@ -161,9 +186,9 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ canOpen, onNavigateT
       )}
 
       {open && query.trim() && (
-        <div className="absolute start-0 end-0 top-[calc(100%+6px)] z-50 glass-card rounded-2xl border border-emerald-500/30 shadow-2xl max-h-[60vh] overflow-y-auto p-1.5" role="listbox">
+        <div className="absolute start-0 end-0 top-[calc(100%+6px)] z-50 bg-white dark:bg-stone-900 rounded-2xl border border-emerald-500/40 dark:border-emerald-500/30 shadow-2xl ring-1 ring-black/10 dark:ring-white/10 max-h-[60vh] overflow-y-auto p-1.5" role="listbox">
           {hits.length === 0 ? (
-            <p className="px-3 py-4 text-sm text-stone-400 text-center">
+            <p className="px-3 py-4 text-sm text-stone-500 dark:text-stone-400 text-center">
               {t('No matches — try a table number, order number or item name.', 'کوئی نتیجہ نہیں — ٹیبل نمبر، آرڈر نمبر یا آئٹم کا نام آزمائیں۔', 'لا نتائج مطابقة.')}
             </p>
           ) : (
@@ -179,7 +204,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ canOpen, onNavigateT
                     aria-selected={idx === activeIdx}
                     onMouseEnter={() => setActiveIdx(idx)}
                     onClick={() => runHit(hit)}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-start cursor-pointer ${idx === activeIdx ? 'bg-emerald-500/15' : ''}`}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-start cursor-pointer transition-colors ${idx === activeIdx ? 'bg-emerald-100 dark:bg-emerald-500/20' : 'hover:bg-stone-100 dark:hover:bg-stone-800'}`}
                   >
                     {hit.icon}
                     <span className="min-w-0">

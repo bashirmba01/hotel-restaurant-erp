@@ -21,6 +21,7 @@ import {
   X,
   ChevronsLeft,
   ChevronsRight,
+  BarChart3,
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage, Language } from '../../context/LanguageContext';
@@ -74,7 +75,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onLogout,
 }) => {
   const { isDark, toggleTheme } = useTheme();
-  const { language, isEn, setLanguage, t } = useLanguage();
+  const { language, setLanguage, t } = useLanguage();
   const [moreOpen, setMoreOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try { return localStorage.getItem('mba_sidebar_collapsed') === '1'; } catch { return false; }
@@ -100,6 +101,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'khata', label: t('Khata & Vendors', 'کھاتہ و سپلائرز', 'الحسابات والموردين'), icon: <BookOpen className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
     { id: 'staff', label: t('Staff & Waiters', 'اسٹاف و ویٹرز', 'الموظفون'), icon: <Users className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
     { id: 'expenses', label: t('Expenses', 'اخراجات', 'المصروفات'), icon: <Wallet className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
+    { id: 'reports', label: t('Reports', 'رپورٹس', 'التقارير'), icon: <BarChart3 className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
     ...(settings.activeMode === 'hotel_and_restaurant'
       ? [{ id: 'hotel', label: t('Hotel Rooms', 'ہوٹل رومز', 'الغرف'), icon: <Building2 className="h-4 w-4" />, badge: `${occupiedRoomCount}/${totalRoomCount}`, roles: ['admin', 'manager'] }]
       : []),
@@ -124,10 +126,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
       <div className="min-w-0">
-        <h1 className="text-sm font-black tracking-tight text-stone-900 dark:text-white truncate max-w-[150px]">
-          {isEn ? (settings.businessName || 'Hospitality Cloud ERP') : (settings.businessNameUrdu || settings.businessName || 'ریسٹورنٹ ای آر پی')}
+        <h1 className="text-[13px] leading-snug font-black tracking-tight text-stone-900 dark:text-white line-clamp-2 break-words max-w-[160px]">
+          {(language === 'ur' || language === 'ar')
+            ? (settings.businessNameUrdu || settings.businessName || 'ریسٹورنٹ ای آر پی')
+            : (settings.businessName || 'Hospitality Cloud ERP')}
         </h1>
-        <p className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400/90 truncate">
+        <p className="text-[10px] leading-snug font-semibold text-emerald-700 dark:text-emerald-400/90 line-clamp-2 break-words">
           {t('Hotel & Restaurant Management', 'ہوٹل و ریسٹورنٹ مینجمنٹ', 'إدارة الفنادق والمطاعم')}
         </p>
       </div>
@@ -227,8 +231,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
               {!collapsed && (
                 <div className="min-w-0 flex-1 leading-tight">
-                  <div className="text-xs font-black text-stone-900 dark:text-white truncate">{currentUser.name}</div>
-                  <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{currentUser.role} · {currentUser.employeeId}</div>
+                  <div className="text-xs font-black text-stone-900 dark:text-white line-clamp-2 break-words">{currentUser.name}</div>
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400 line-clamp-2 break-words">{currentUser.role} · {currentUser.employeeId}</div>
                 </div>
               )}
               <button

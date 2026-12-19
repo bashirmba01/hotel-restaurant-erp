@@ -1084,13 +1084,13 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     <div className="space-y-4 w-full">
       {/* Scan Toast Banner */}
       {scanToast && (
-        <div className="p-3.5 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center justify-between gap-2 shadow-lg animate-in fade-in">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-amber-400" />
-            <span>{scanToast.message}</span>
-            {scanToast.sub && <span className="font-mono text-amber-200">({scanToast.sub})</span>}
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-stone-900 border border-emerald-500/60 dark:border-amber-500/50 text-stone-900 dark:text-white text-xs font-bold flex items-center justify-between gap-2 shadow-xl animate-in fade-in">
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span className="text-stone-900 dark:text-white">{scanToast.message}</span>
+            {scanToast.sub && <span dir="ltr" className="font-mono tracking-normal tabular-nums text-stone-600 dark:text-stone-300">({scanToast.sub})</span>}
           </div>
-          <button onClick={() => setScanToast(null)} className="text-amber-400 hover:text-white">
+          <button onClick={() => setScanToast(null)} className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-stone-500 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white shrink-0 cursor-pointer">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -1445,7 +1445,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   <button
                     key={cat.id}
                     onClick={() => setActiveCategory(cat.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer border whitespace-nowrap ${
+                    className={`min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer border whitespace-nowrap inline-flex items-center ${
                       isActive
                         ? 'bg-amber-500 text-stone-950 border-amber-600 font-black shadow-sm'
                         : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300'
@@ -1460,14 +1460,14 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 onClick={handleOpenAddDish}
-                className="px-2.5 py-1.5 rounded-xl bg-amber-500 text-black font-black text-xs flex items-center gap-1 cursor-pointer shadow-sm"
+                className="min-h-[44px] px-3 py-2.5 rounded-xl bg-amber-500 text-black font-black text-xs flex items-center gap-1 cursor-pointer shadow-sm whitespace-normal"
               >
                 <Plus className="h-3.5 w-3.5 stroke-[3]" />
                 <span>{t('Dish', 'ڈش')}</span>
               </button>
               <button
                 onClick={handleOpenCategoryManager}
-                className="p-1.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-amber-500 cursor-pointer"
+                className="min-h-[44px] min-w-[44px] p-2.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-amber-500 cursor-pointer inline-flex items-center justify-center"
                 title={t('Manage Categories', 'کیٹیگریز')}
               >
                 <Tag className="h-4 w-4" />
@@ -1481,18 +1481,18 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
             <div className="grid grid-cols-2 gap-1.5 pb-2.5 border-b border-stone-200 dark:border-stone-800 shrink-0">
               <button
                 onClick={handleOpenAddDish}
-                className="py-2 px-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-[11px] transition-all flex items-center justify-center gap-1 cursor-pointer shadow-md shadow-amber-500/20"
+                className="min-h-[44px] py-2.5 px-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-[10px] leading-tight transition-all flex items-center justify-center gap-1 cursor-pointer shadow-md shadow-amber-500/20 whitespace-normal"
               >
                 <Plus className="h-3.5 w-3.5 stroke-[3] shrink-0" />
-                <span className="truncate">{t('Add Dish', 'نئی ڈش')}</span>
+                <span className="whitespace-normal break-words text-center leading-tight">{t('Add Dish', 'نئی ڈش')}</span>
               </button>
               <button
                 onClick={handleOpenCategoryManager}
-                className="py-2 px-2 rounded-xl bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 font-bold text-[11px] transition-all flex items-center justify-center gap-1 cursor-pointer"
+                className="min-h-[44px] py-2.5 px-2 rounded-xl bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 font-bold text-[10px] leading-tight transition-all flex items-center justify-center gap-1 cursor-pointer whitespace-normal"
                 title={t('Manage Categories', 'کیٹیگریز منیجر')}
               >
                 <Tag className="h-3 w-3 text-amber-500 shrink-0" />
-                <span className="truncate">{t('Categories', 'کیٹیگریز')}</span>
+                <span className="whitespace-normal break-words text-center leading-tight">{t('Categories', 'کیٹیگریز')}</span>
               </button>
             </div>
 
@@ -1505,7 +1505,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   <button
                     key={cat.id}
                     onClick={() => setActiveCategory(cat.id)}
-                    className={`w-full px-3 py-2 rounded-xl text-start transition-all cursor-pointer border flex items-center justify-between gap-2 ${
+                    className={`w-full min-h-[44px] px-3 py-2.5 rounded-xl text-start transition-all cursor-pointer border flex items-center justify-between gap-2 ${
                       isActive
                         ? 'bg-amber-500 text-stone-950 border-amber-600 font-black shadow-sm'
                         : 'bg-stone-50 dark:bg-stone-950/60 border-stone-200/80 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:border-amber-500/50 hover:bg-stone-100 dark:hover:bg-stone-800/80'
@@ -1516,11 +1516,11 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                         {cat.icon && <span className="shrink-0">{cat.icon}</span>}
                         <span className="truncate">{isEn ? cat.label : cat.labelUrdu}</span>
                       </span>
-                      <span className={`text-[10px] block truncate ${isActive ? 'text-stone-900/75 font-semibold' : 'text-stone-400'}`}>
+                      <span className={`text-[10px] block truncate ${isActive ? 'text-stone-900/75 font-semibold' : 'text-stone-600 dark:text-stone-400'}`}>
                         {isEn ? cat.labelUrdu : cat.label}
                       </span>
                     </div>
-                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono shrink-0 ${isActive ? 'bg-black/20 text-stone-950 font-black' : 'bg-stone-200 dark:bg-stone-800 text-stone-600 dark:text-stone-400'}`}>
+                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono tracking-normal tabular-nums shrink-0 ${isActive ? 'bg-black/20 text-stone-950 font-black' : 'bg-stone-200 dark:bg-stone-800 text-stone-600 dark:text-stone-300'}`}>
                       {catCount}
                     </span>
                   </button>
@@ -1535,7 +1535,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
             {filteredItems.map(item => (
               <div
                 key={item.id}
-                className={`group p-3 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800/90 hover:border-amber-500/60 shadow-xs hover:shadow-md transition-all flex flex-col justify-between relative overflow-hidden min-h-[170px] min-w-0 w-full ${item.isAvailable === false ? 'opacity-65 grayscale-[40%]' : ''}`}
+                className={`group p-3 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800/90 hover:border-amber-500/60 shadow-xs hover:shadow-md transition-all flex flex-col justify-between relative overflow-hidden min-h-[250px] min-w-0 w-full ${item.isAvailable === false ? 'opacity-65 grayscale-[40%]' : ''}`}
               >
                 <div>
                   {/* Dish Photo */}
@@ -1583,30 +1583,30 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   </div>
 
                   {/* Title & Price */}
-                  <div className="flex items-start justify-between gap-1.5 mb-1 min-w-0">
-                    <span 
+                  <div className="flex flex-col items-start gap-1 mb-1 min-w-0">
+                    <span
                       onClick={() => handleOpenItem(item)}
-                      className="text-xs font-black text-stone-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors line-clamp-2 leading-snug cursor-pointer min-w-0 flex-1"
+                      className="text-xs font-black text-stone-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors line-clamp-2 break-words leading-snug cursor-pointer min-w-0 w-full min-h-[2rem]"
                     >
                       {isEn ? item.name : item.nameUrdu}
                     </span>
                     {item.variants && item.variants.length > 0 ? (
-                      <span className="text-[10.5px] font-black px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 font-mono whitespace-nowrap">
+                      <span dir="ltr" className="text-[10.5px] font-black px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 font-mono tracking-normal tabular-nums whitespace-nowrap">
                         {isEn ? 'From ' : 'شروع '}{formatMoney(Math.min(...item.variants.map(v => v.price)), settings)}
                       </span>
                     ) : (
-                      <span className="text-[10.5px] font-black px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 font-mono whitespace-nowrap">
+                      <span dir="ltr" className="text-[10.5px] font-black px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 font-mono tracking-normal tabular-nums whitespace-nowrap">
                         {formatMoney(item.price, settings)}
                       </span>
                     )}
                   </div>
 
                   <div className="flex items-center justify-between gap-1 mb-1">
-                    <p className="text-[11px] font-bold text-stone-600 dark:text-stone-300 font-serif line-clamp-1">
+                    <p className="text-[11px] font-bold text-stone-600 dark:text-stone-300 font-serif line-clamp-2 break-words">
                       {isEn ? item.nameUrdu : item.name}
                     </p>
                     {item.barcode && (
-                      <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-stone-100 dark:bg-stone-900 text-stone-600 dark:text-stone-400 border border-stone-200 dark:border-stone-800 flex items-center gap-0.5">
+                      <span dir="ltr" className="text-[9px] font-mono tracking-normal tabular-nums px-1 py-0.2 rounded bg-stone-100 dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 flex items-center gap-0.5 shrink-0">
                         <Barcode className="h-2.5 w-2.5 text-amber-600 dark:text-amber-400" />
                         {item.barcode}
                       </span>
@@ -1618,7 +1618,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                     <div className="space-y-1.5 my-1.5">
                       <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
                         {item.variants.slice(0, 3).map((v, i) => (
-                          <span key={i} className="text-[9px] px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-700/80 text-stone-700 dark:text-stone-300 font-bold whitespace-nowrap shrink-0">
+                          <span key={i} dir="ltr" className="text-[10px] px-2 py-1 rounded bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-700/80 text-stone-700 dark:text-stone-300 font-bold tracking-normal tabular-nums whitespace-nowrap shrink-0">
                             {v.name.split(' ')[0]}: {formatMoney(v.price, settings)}
                           </span>
                         ))}
@@ -1632,23 +1632,23 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleOpenItem(item)}
-                        className="w-full py-1.5 rounded-xl bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-500 hover:text-stone-950 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 text-[11px] font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                        className="w-full min-h-[44px] py-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-500 hover:text-stone-950 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 text-[11px] font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs whitespace-normal"
                       >
-                        <UtensilsCrossed className="h-3 w-3 text-amber-600 dark:text-amber-400 group-hover:text-stone-950" />
-                        <span>{t('Choose Type & Price', 'قسم و قیمت منتخب کریں')} ({item.variants.length})</span>
+                        <UtensilsCrossed className="h-3 w-3 text-amber-600 dark:text-amber-400 group-hover:text-stone-950 shrink-0" />
+                        <span className="whitespace-normal break-words text-center leading-tight">{t('Choose Type & Price', 'قسم و قیمت منتخب کریں')} ({item.variants.length})</span>
                       </button>
                     </div>
                   ) : (item.portionType === 'half_full' || item.halfPrice) ? (
                     <div className="flex items-center gap-1.5 my-1.5">
                       <button
                         onClick={() => handleAddPortionToCart(item, 'half')}
-                        className="flex-1 py-1 rounded-lg bg-stone-100 dark:bg-stone-800/90 hover:bg-amber-500 hover:text-stone-950 border border-stone-200 dark:border-stone-700 text-[10px] font-bold transition-all text-stone-700 dark:text-stone-300 text-center cursor-pointer shadow-xs"
+                        className="flex-1 min-h-[40px] py-2.5 rounded-lg bg-stone-100 dark:bg-stone-800/90 hover:bg-amber-500 hover:text-stone-950 border border-stone-200 dark:border-stone-700 text-[10px] font-bold tracking-normal tabular-nums transition-all text-stone-700 dark:text-stone-300 text-center cursor-pointer shadow-xs whitespace-normal"
                       >
                         {t('Half', 'نصف')}: {item.halfPrice || Math.round(item.price * 0.55)}
                       </button>
                       <button
                         onClick={() => handleAddPortionToCart(item, 'full')}
-                        className="flex-1 py-1 rounded-lg bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-500 hover:text-stone-950 border border-amber-300 dark:border-amber-500/30 text-[10px] font-bold transition-all text-amber-900 dark:text-amber-400 text-center cursor-pointer shadow-xs"
+                        className="flex-1 min-h-[40px] py-2.5 rounded-lg bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-500 hover:text-stone-950 border border-amber-300 dark:border-amber-500/30 text-[10px] font-bold tracking-normal tabular-nums transition-all text-amber-900 dark:text-amber-400 text-center cursor-pointer shadow-xs whitespace-normal"
                       >
                         {t('Full', 'فل')}: {item.fullPrice || item.price}
                       </button>
@@ -1657,11 +1657,10 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                 </div>
 
                 {/* Bottom Bar: Prep Time, Edit & Quick Add */}
-                <div className="pt-2 mt-1.5 border-t border-stone-200 dark:border-stone-800/80 flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400">
-                  <div className="flex items-center gap-1 font-bold text-[10px]">
-                    <Clock className="h-3 w-3 text-amber-500" />
-                    <span>{item.prepTimeMins || 15}m</span>
-                    {item.calories && <span className="opacity-60 ms-0.5 font-mono">{item.calories}kcal</span>}
+                <div className="pt-2 mt-1.5 border-t border-stone-200 dark:border-stone-800/80 flex items-center justify-between gap-1 text-[11px] text-stone-600 dark:text-stone-300">
+                  <div className="flex items-center gap-1 font-bold text-[11px] text-stone-600 dark:text-stone-300">
+                    <Clock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span dir="ltr" className="tracking-normal tabular-nums whitespace-nowrap">{item.prepTimeMins || 15} min{item.calories ? ` · ${item.calories} kcal` : ''}</span>
                   </div>
 
                   <div className="flex items-center gap-1">
@@ -1670,7 +1669,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                         e.stopPropagation();
                         handleToggleAvailability(item);
                       }}
-                      className={`px-1.5 py-0.5 rounded-md text-[9px] font-black border transition-colors cursor-pointer ${
+                      className={`min-h-[40px] px-2.5 py-2 rounded-md text-[10px] font-black border transition-colors cursor-pointer inline-flex items-center justify-center ${
                         item.isAvailable === false
                           ? 'bg-rose-500/15 text-rose-500 border-rose-500/40 hover:bg-emerald-500 hover:text-white'
                           : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-rose-500 hover:text-white'
@@ -1685,7 +1684,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                         e.stopPropagation();
                         handleOpenEditDish(item);
                       }}
-                      className="p-1 rounded-lg text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+                      className="min-h-[40px] min-w-[40px] p-2 rounded-lg text-stone-500 dark:text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors inline-flex items-center justify-center cursor-pointer"
                       title={t('Edit Dish', 'ڈش ترمیم کریں')}
                     >
                       <Edit className="h-3 w-3" />
@@ -1696,7 +1695,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                         e.stopPropagation();
                         handleDeleteDish(item);
                       }}
-                      className="p-1 rounded-lg text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+                      className="min-h-[40px] min-w-[40px] p-2 rounded-lg text-stone-500 dark:text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors inline-flex items-center justify-center cursor-pointer"
                       title={t('Delete Dish', 'ڈش حذف کریں')}
                     >
                       <Trash2 className="h-3 w-3" />
@@ -1710,10 +1709,10 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                           addToCartDirect(item);
                         }
                       }}
-                      className="p-1.5 rounded-lg bg-stone-100 dark:bg-stone-800 group-hover:bg-amber-500 group-hover:text-stone-950 text-stone-700 dark:text-stone-300 transition-all shadow-xs group-hover:scale-105 cursor-pointer border border-stone-200 dark:border-stone-700"
+                      className="min-h-[44px] min-w-[44px] p-2.5 rounded-lg bg-stone-100 dark:bg-stone-800 group-hover:bg-amber-500 group-hover:text-stone-950 text-stone-700 dark:text-stone-300 transition-all shadow-xs group-hover:scale-105 cursor-pointer border border-stone-200 dark:border-stone-700 inline-flex items-center justify-center shrink-0"
                       title={item.variants && item.variants.length > 0 ? t('Select Type', 'قسم منتخب کریں') : t('Quick Add to Cart', 'کارٹ میں شامل کریں')}
                     >
-                      {item.variants && item.variants.length > 0 ? <Layers className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+                      {item.variants && item.variants.length > 0 ? <Layers className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
                     </button>
                   </div>
                 </div>
@@ -1816,27 +1815,27 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
               <div className="flex items-center justify-between font-black text-stone-900 dark:text-white pt-1.5 border-t border-amber-200 dark:border-amber-500/20 text-xs">
                 <span className="text-stone-600 dark:text-stone-300">{t('Current Running Bill:', 'موجودہ بل:')}</span>
-                <span className="font-mono text-emerald-700 dark:text-emerald-400 text-sm">{formatMoney(activeTableOrder.totalAmount, settings)}</span>
+                <span dir="ltr" className="font-mono tracking-normal tabular-nums text-emerald-700 dark:text-emerald-400 text-sm">{formatMoney(activeTableOrder.totalAmount, settings)}</span>
               </div>
 
               {/* Table Bill Actions: Print Bill (کچا بل), Settle Table & Void (PIN) */}
-              <div className="grid grid-cols-3 gap-1.5 pt-1">
+              <div className="space-y-1.5 pt-1">
                 <button
                   type="button"
                   onClick={handlePrintActiveTableBill}
-                  className="py-1.5 px-2 rounded-lg bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-800 dark:text-amber-300 font-bold text-[10px] flex items-center justify-center gap-1 border border-stone-300 dark:border-amber-500/30 cursor-pointer shadow-xs transition-all active:scale-95"
+                  className="w-full min-h-[44px] py-2.5 px-3 rounded-lg bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-800 dark:text-amber-300 font-bold text-xs flex items-center justify-center gap-1.5 border border-stone-300 dark:border-amber-500/30 cursor-pointer shadow-xs transition-all active:scale-95 whitespace-normal"
                 >
-                  <Printer className="h-3 w-3 text-amber-600 dark:text-amber-400" />
-                  <span>{t('Print Bill', 'کچا بل')}</span>
+                  <Printer className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <span className="whitespace-normal">{t('Print Bill', 'کچا بل')}</span>
                 </button>
-
+                <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   onClick={() => setTableSettleModalOpen(true)}
-                  className="py-1.5 px-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-[10px] flex items-center justify-center gap-1 cursor-pointer shadow-xs transition-all active:scale-95"
+                  className="min-h-[44px] py-2.5 px-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center justify-center gap-1 cursor-pointer shadow-xs transition-all active:scale-95 whitespace-normal"
                 >
-                  <DollarSign className="h-3 w-3" />
-                  <span>{t('Settle', 'بل وصولی')}</span>
+                  <DollarSign className="h-3.5 w-3.5 shrink-0" />
+                  <span className="whitespace-normal">{t('Settle', 'بل وصولی')}</span>
                 </button>
 
                 <button
@@ -1847,12 +1846,13 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                     setVoidReasonInput('');
                     setVoidErrorMsg('');
                   }}
-                  className="py-1.5 px-2 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-rose-500 hover:text-white font-bold text-[10px] flex items-center justify-center gap-1 border border-rose-500/30 cursor-pointer transition-all"
+                  className="min-h-[44px] py-2.5 px-2 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white font-bold text-xs flex items-center justify-center gap-1 border border-rose-500/30 cursor-pointer transition-all whitespace-normal"
                   title={t('Void Order with Manager PIN', 'منیجر پن سے آرڈر منسوخ کریں')}
                 >
-                  <Ban className="h-3 w-3" />
-                  <span>{t('Void', 'منسوخ')}</span>
+                  <Ban className="h-3.5 w-3.5 shrink-0" />
+                  <span className="whitespace-normal">{t('Void', 'منسوخ')}</span>
                 </button>
+                </div>
               </div>
               {tableSettleModalOpen && (
                 <div className="p-2.5 rounded-xl bg-stone-900 border border-emerald-500/40 space-y-2 text-[11px] mt-1">
@@ -1890,7 +1890,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1">
-                        <span className="text-xs font-bold text-stone-900 dark:text-white truncate">
+                        <span className="text-xs font-bold text-stone-900 dark:text-white line-clamp-2 break-words">
                           {isEn ? item.menuItem.name : item.menuItem.nameUrdu}
                         </span>
                         {item.portionSelected && (
@@ -1914,7 +1914,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                           ★ {item.specialNotes}
                         </span>
                       )}
-                      <span className="text-[10px] font-mono text-stone-700 dark:text-stone-300 font-bold">
+                      <span dir="ltr" className="text-[10px] font-mono tracking-normal tabular-nums text-stone-700 dark:text-stone-300 font-bold">
                         {formatMoney(lineTotal, settings)}
                       </span>
                     </div>
@@ -1922,22 +1922,22 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         onClick={() => updateCartQty(item.id, -1)}
-                        className="p-1 rounded bg-stone-200 dark:bg-stone-800 hover:bg-stone-300 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-300 transition-colors"
+                        className="min-h-[40px] min-w-[40px] p-2 rounded bg-stone-200 dark:bg-stone-800 hover:bg-stone-300 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-300 transition-colors inline-flex items-center justify-center cursor-pointer"
                       >
                         <Minus className="h-3 w-3" />
                       </button>
-                      <span className="w-5 text-center text-xs font-mono font-bold text-stone-900 dark:text-white">
+                      <span dir="ltr" className="w-6 text-center text-xs font-mono tracking-normal tabular-nums font-bold text-stone-900 dark:text-white">
                         {item.qty}
                       </span>
                       <button
                         onClick={() => updateCartQty(item.id, 1)}
-                        className="p-1 rounded bg-stone-200 dark:bg-stone-800 hover:bg-stone-300 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-300 transition-colors"
+                        className="min-h-[40px] min-w-[40px] p-2 rounded bg-stone-200 dark:bg-stone-800 hover:bg-stone-300 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-300 transition-colors inline-flex items-center justify-center cursor-pointer"
                       >
                         <Plus className="h-3 w-3" />
                       </button>
                       <button
                         onClick={() => removeCartItem(item.id)}
-                        className="p-1 rounded text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 transition-colors ms-0.5"
+                        className="min-h-[40px] min-w-[40px] p-2 rounded text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 transition-colors ms-0.5 inline-flex items-center justify-center cursor-pointer"
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>
@@ -1953,7 +1953,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
             <div className="space-y-1.5 pt-2 border-t border-stone-200 dark:border-stone-800 text-xs">
               <div className="flex justify-between text-stone-600 dark:text-stone-400">
                 <span>{t('Subtotal:', 'ذیلی میزان:')}</span>
-                <span className="font-mono font-bold text-stone-900 dark:text-white">{formatMoney(cartSubtotal, settings)}</span>
+                <span dir="ltr" className="font-mono tracking-normal tabular-nums font-bold text-stone-900 dark:text-white">{formatMoney(cartSubtotal, settings)}</span>
               </div>
 
               <div className="flex justify-between items-center text-stone-600 dark:text-stone-400">
@@ -1969,20 +1969,20 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
               <div className="flex justify-between text-stone-600 dark:text-stone-400">
                 <span>{t(`GST / Sales Tax (${settings.gstRate}%):`, `سیلز ٹیکس (${settings.gstRate}%):`)}</span>
-                <span className="font-mono font-bold text-stone-800 dark:text-stone-200">{formatMoney(taxAmount, settings)}</span>
+                <span dir="ltr" className="font-mono tracking-normal tabular-nums font-bold text-stone-800 dark:text-stone-200">{formatMoney(taxAmount, settings)}</span>
               </div>
 
               {orderType === 'dine_in' && (
                 <div className="flex justify-between text-stone-600 dark:text-stone-400">
                   <span>{t(`Service Charges (${settings.serviceChargeRate}%):`, `سروس چارجز (${settings.serviceChargeRate}%):`)}</span>
-                  <span className="font-mono font-bold text-stone-800 dark:text-stone-200">{formatMoney(serviceCharges, settings)}</span>
+                  <span dir="ltr" className="font-mono tracking-normal tabular-nums font-bold text-stone-800 dark:text-stone-200">{formatMoney(serviceCharges, settings)}</span>
                 </div>
               )}
 
               {orderType === 'delivery' && (
                 <div className="flex justify-between text-stone-600 dark:text-stone-400">
                   <span>{t('Delivery Charges:', 'ڈلیوری چارجز:')}</span>
-                  <span className="font-mono font-bold text-stone-800 dark:text-stone-200">{formatMoney(deliveryFee, settings)}</span>
+                  <span dir="ltr" className="font-mono tracking-normal tabular-nums font-bold text-stone-800 dark:text-stone-200">{formatMoney(deliveryFee, settings)}</span>
                 </div>
               )}
 
@@ -2011,13 +2011,13 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
               {currentWaiter && (
                 <div className="flex justify-between text-cyan-700 dark:text-cyan-400/90 text-[11px] pt-1 border-t border-stone-200 dark:border-stone-800/80">
                   <span>{t('Staff Commission Earned:', 'ویٹر کمیشن رقم:')}</span>
-                  <span className="font-mono font-bold">{formatMoney(estimatedCommission, settings)} ({currentWaiter.commissionRate}%)</span>
+                  <span dir="ltr" className="font-mono tracking-normal tabular-nums font-bold">{formatMoney(estimatedCommission, settings)} ({currentWaiter.commissionRate}%)</span>
                 </div>
               )}
 
               <div className="flex justify-between text-sm font-black text-stone-900 dark:text-white pt-2 border-t border-dashed border-stone-300 dark:border-stone-700">
                 <span>{t('Net Payable:', 'کل واجب الادا:')}</span>
-                <span className="text-base font-mono text-amber-700 dark:text-amber-400 font-black">{formatMoney(grandTotal, settings)}</span>
+                <span dir="ltr" className="text-base font-mono tracking-normal tabular-nums text-amber-700 dark:text-amber-400 font-black">{formatMoney(grandTotal, settings)}</span>
               </div>
 
               {/* Action Buttons */}
@@ -2135,11 +2135,11 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                 placeholder="1001, 1002..."
                 value={barcodeInput}
                 onChange={(e) => setBarcodeInput(e.target.value)}
-                className="w-full bg-stone-950 border border-stone-700 rounded-2xl px-4 py-2.5 text-center text-sm font-mono text-amber-400 tracking-wider focus:ring-2 focus:ring-amber-500"
+                className="w-full bg-stone-950 border border-stone-700 rounded-2xl px-4 py-2.5 text-center text-sm font-mono tracking-normal tabular-nums text-amber-400 focus:ring-2 focus:ring-amber-500"
               />
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-xl bg-amber-500 text-black font-bold text-xs hover:bg-amber-600 cursor-pointer shadow-md"
+                className="w-full min-h-[44px] py-2.5 rounded-xl bg-amber-500 text-black font-bold text-xs hover:bg-amber-600 cursor-pointer shadow-md whitespace-normal"
               >
                 {t('Add to Cart', 'کارٹ میں شامل کریں')}
               </button>
@@ -2811,8 +2811,8 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
             {/* Bottom Confirm Action Bar */}
             <div className="pt-2 border-t border-stone-800 flex items-center justify-between gap-3">
               <div className="text-xs font-mono">
-                <span className="text-stone-400 block">{t('Selected Total:', 'کل رقم:')}</span>
-                <span className="text-base font-black text-amber-400">
+                <span className="text-stone-300 block">{t('Selected Total:', 'کل رقم:')}</span>
+                <span dir="ltr" className="text-base font-black tracking-normal tabular-nums text-amber-400">
                   {formatMoney(((activeVariant ? activeVariant.price : selectedItemForModal.price) + activeModifiers.reduce((s, m) => s + m.price, 0)), settings)}
                 </span>
               </div>
@@ -2821,17 +2821,17 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedItemForModal(null)}
-                  className="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs cursor-pointer transition-colors"
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold text-xs cursor-pointer transition-colors whitespace-normal"
                 >
                   {t('Done', 'مکمل')}
                 </button>
                 <button
                   type="button"
                   onClick={handleConfirmCustomItem}
-                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-xs shadow-lg cursor-pointer transition-all active:scale-95 flex items-center gap-1.5"
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-xs shadow-lg cursor-pointer transition-all active:scale-95 flex items-center gap-1.5 whitespace-normal"
                 >
-                  <Plus className="h-4 w-4 stroke-[3]" />
-                  <span>{t('Add Customized Item', 'کارٹ میں شامل کریں')}</span>
+                  <Plus className="h-4 w-4 stroke-[3] shrink-0" />
+                  <span className="whitespace-normal break-words text-center leading-tight">{t('Add Customized Item', 'کارٹ میں شامل کریں')}</span>
                 </button>
               </div>
             </div>
@@ -3317,7 +3317,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
             </div>
             <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 flex justify-between items-center text-xs">
               <span className="text-stone-400">{t('Bill Total Payable:', 'کل بل رقم:')}</span>
-              <span className="text-base font-mono font-black text-amber-400">{formatMoney(grandTotal, settings)}</span>
+              <span dir="ltr" className="text-base font-mono tracking-normal tabular-nums font-black text-amber-400">{formatMoney(grandTotal, settings)}</span>
             </div>
             <div className="space-y-3 text-xs">
               <div>
@@ -3381,7 +3381,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
               </div>
               <div>
                 <label className="block text-stone-300 font-bold mb-1">Admin / Manager PIN</label>
-                <input type="password" required autoFocus value={voidPinInput} onChange={e => setVoidPinInput(e.target.value)} placeholder="1234" className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-amber-400 font-mono tracking-widest text-center" />
+                <input type="password" required autoFocus value={voidPinInput} inputMode="numeric" autoComplete="off" pattern="[0-9]*" onChange={e => setVoidPinInput(e.target.value.replace(/\D/g, ''))} placeholder="1234" className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-amber-400 font-mono tracking-widest text-center" />
               </div>
               {voidErrorMsg && <p className="text-rose-400 text-[11px] font-bold">{voidErrorMsg}</p>}
             </div>

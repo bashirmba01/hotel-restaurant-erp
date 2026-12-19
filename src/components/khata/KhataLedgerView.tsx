@@ -5,18 +5,18 @@ import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { BookOpen, Plus, CheckCircle2, Bike, Building2, Sparkles, ArrowUpRight, ArrowDownLeft, X, Paperclip, MessageCircle } from 'lucide-react';
 
-// Ageing bucket from entry date (local days).
-const ageingOf = (dateStr: string): { days: number; bucket: 'aaj' | '7din' | '30din' | '30plus' } => {
-  const d = new Date(`${dateStr}T00:00:00`);
+// Ageing buckets from entry/due date (local days): 0-7 / 8-30 / 31-60 / 60+ din.
+const ageingOf = (dateStr: string): { days: number; bucket: '0-7' | '8-30' | '31-60' | '60plus' } => {
+  const d = new Date(`${String(dateStr || '').slice(0, 10)}T00:00:00`);
   const days = Number.isNaN(d.getTime()) ? 0 : Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000));
-  return { days, bucket: days === 0 ? 'aaj' : days <= 7 ? '7din' : days <= 30 ? '30din' : '30plus' };
+  return { days, bucket: days <= 7 ? '0-7' : days <= 30 ? '8-30' : days <= 60 ? '31-60' : '60plus' };
 };
 
 const AGEING_STYLE: Record<string, string> = {
-  aaj: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40',
-  '7din': 'bg-amber-500/15 text-amber-400 border-amber-500/40',
-  '30din': 'bg-orange-500/15 text-orange-400 border-orange-500/40',
-  '30plus': 'bg-rose-500/15 text-rose-400 border-rose-500/40',
+  '0-7': 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/40',
+  '8-30': 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40',
+  '31-60': 'bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-500/40',
+  '60plus': 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/40',
 };
 
 // Downscale a proof photo so tenant storage + cloud sync stay light.
@@ -71,6 +71,8 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
   });
 
   const [payModal, setPayModal] = useState<{ entry: KhataTransaction; amount: number; method: 'cash' | 'card' | 'online'; proof?: { name: string; dataUrl: string }; proofError?: string } | null>(null);
+  const [entryProof, setEntryProof] = useState<{ name: string; dataUrl: string } | undefined>(undefined);
+  const [entryProofError, setEntryProofError] = useState<string | undefined>(undefined);
 
   const reloadAll = () => {
     setEntries(dataService.getKhataTransactions());
@@ -132,10 +134,34 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
       paidAmount: 0,
       date: new Date().toISOString().split('T')[0],
       status: 'open',
+      proofs: entryProof && entryProof.dataUrl
+        ? [{ id: `prf_${Date.now()}`, name: entryProof.name || 'proof.jpg', dataUrl: entryProof.dataUrl, at: new Date().toISOString(), amount: Number(newEntry.totalAmount) }]
+        : undefined,
     });
     reloadAll();
     setAddModalOpen(false);
     setNewEntry({ type: 'receivable', partyName: '', phone: '', description: '', totalAmount: 0 });
+    setEntryProof(undefined);
+    setEntryProofError(undefined);
+  };
+
+  const handleEntryProofFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/jpg', 'image/png'].includes(file.type)) {
+      setEntryProofError(t('Only photo proof (JPG/PNG) allowed', 'صرف تصویر ثبوت (JPG/PNG) ہو سکتی ہے', 'صورة فقط'));
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setEntryProofError(t('Photo too large (max 8 MB)', 'تصویر بہت بڑی ہے (زیادہ سے زیادہ 8 MB)', 'الصورة كبيرة جدًا'));
+      return;
+    }
+    try {
+      const dataUrl = await downscaleProof(file);
+      setEntryProof({ name: file.name, dataUrl });
+      setEntryProofError(undefined);
+    } catch {
+      setEntryProofError(t('Photo could not be read', 'تصویر پڑھی نہیں جا سکی', 'تعذر قراءة الصورة'));
+    }
   };
 
   const handleProofFile = async (file: File | undefined) => {
@@ -176,30 +202,37 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
     setPayModal(null);
   };
 
+  const ageingBucketLabel = (bucket: string) =>
+    bucket === '0-7' ? t('0-7 din', '0-7 دن', '0-7 يوم') : bucket === '8-30' ? t('8-30 din', '8-30 دن', '8-30 يوم') : bucket === '31-60' ? t('31-60 din', '31-60 دن', '31-60 يوم') : t('60+ din', '60+ دن', '+60 يوم');
+
+  const ageingChipForDate = (dateStr: string) => {
+    const { days, bucket } = ageingOf(dateStr);
+    const label = `${ageingBucketLabel(bucket)} · ${days} ${t('din', 'دن', 'يوم')}`;
+    return <span className={`ageing-chip inline-block px-2 py-0.5 rounded-full border text-[10px] font-black tracking-normal tabular-nums ${AGEING_STYLE[bucket]}`}>{label}</span>;
+  };
+
   const ageingChip = (entry: KhataTransaction) => {
-    if (entry.status === 'settled') return <span className="text-emerald-400 font-bold">✓</span>;
-    const { days, bucket } = ageingOf(entry.date);
-    const label = bucket === 'aaj' ? t('Aaj', 'آج', 'اليوم') : bucket === '7din' ? `${days} ${t('Din', 'دن', 'يوم')}` : bucket === '30din' ? `${days} ${t('Din', 'دن', 'يوم')}` : `${days}+ ${t('Din', 'دن', 'يوم')}`;
-    return <span className={`ageing-chip inline-block px-2 py-0.5 rounded-full border text-[10px] font-black ${AGEING_STYLE[bucket]}`}>{label}</span>;
+    if (entry.status === 'settled') return <span className="text-emerald-600 dark:text-emerald-400 font-bold">✓</span>;
+    return ageingChipForDate(entry.date);
   };
 
   const ageingSummary = (list: KhataTransaction[]) => {
     const open = list.filter(e => e.status === 'open' && e.totalAmount - e.paidAmount > 0);
     const buckets = [
-      { key: 'aaj', label: t('Aaj', 'آج', 'اليوم') },
-      { key: '7din', label: t('7 Din', '7 دن', '7 أيام') },
-      { key: '30din', label: t('30 Din', '30 دن', '30 يومًا') },
-      { key: '30plus', label: t('30+ Din', '30+ دن', '+30 يومًا') },
+      { key: '0-7', label: t('0-7 din', '0-7 دن', '0-7 يوم') },
+      { key: '8-30', label: t('8-30 din', '8-30 دن', '8-30 يوم') },
+      { key: '31-60', label: t('31-60 din', '31-60 دن', '31-60 يوم') },
+      { key: '60plus', label: t('60+ din', '60+ دن', '+60 يوم') },
     ];
     return (
       <div className="flex flex-wrap items-center gap-2 text-[11px]">
-        <span className="font-black text-stone-400">{t('Ageing', 'عمر (Ageing)', 'التقادم')}:</span>
+        <span className="font-black text-stone-600 dark:text-stone-300">{t('Ageing', 'عمر (Ageing)', 'التقادم')}:</span>
         {buckets.map(b => {
           const inBucket = open.filter(e => ageingOf(e.date).bucket === b.key);
           const amt = inBucket.reduce((s, e) => s + Math.max(0, e.totalAmount - e.paidAmount), 0);
           return (
-            <span key={b.key} className={`ageing-chip px-2.5 py-1 rounded-full border font-bold ${AGEING_STYLE[b.key]}`}>
-              {b.label}: {inBucket.length} · {formatMoney(amt, settings)}
+            <span key={b.key} className={`ageing-chip px-2.5 py-1 rounded-full border font-bold tracking-normal tabular-nums ${AGEING_STYLE[b.key]}`}>
+              {b.label}: {inBucket.length} · <span dir="ltr" className="tracking-normal tabular-nums">{formatMoney(amt, settings)}</span>
             </span>
           );
         })}
@@ -208,7 +241,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
   };
 
   const proofThumbs = (entry: KhataTransaction) => {
-    if (!entry.proofs || entry.proofs.length === 0) return <span className="text-stone-600">—</span>;
+    if (!entry.proofs || entry.proofs.length === 0) return <span className="text-stone-400">—</span>;
     return (
       <span className="inline-flex items-center gap-1">
         {entry.proofs.slice(-3).map(p => (
@@ -216,7 +249,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
             <img src={p.dataUrl} alt={p.name} className="h-8 w-8 rounded-lg object-cover border border-emerald-500/40" />
           </a>
         ))}
-        <span className="text-[10px] text-stone-500 font-bold">{entry.proofs.length}</span>
+        <span className="text-[10px] text-stone-400 font-bold tracking-normal tabular-nums">{entry.proofs.length}</span>
       </span>
     );
   };
@@ -259,6 +292,8 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
           type="button"
           onClick={() => {
             setNewEntry({ type: subTab === 'payables' ? 'payable' : 'receivable', partyName: '', phone: '', description: '', totalAmount: 0 });
+            setEntryProof(undefined);
+            setEntryProofError(undefined);
             setAddModalOpen(true);
           }}
           className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-stone-950 font-black text-xs flex items-center gap-1.5 shadow-lg cursor-pointer self-start sm:self-auto"
@@ -275,8 +310,8 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
             <ArrowDownLeft className="h-4 w-4" />
             {t('Total Receivables (پیسے لینے ہیں)', 'کل وصول طلب (Receivables)')}
           </span>
-          <div className="text-2xl font-black font-mono text-white">{formatMoney(totalReceivableAmt, settings)}</div>
-          <p className="text-[11px] text-stone-400">{banquetDues.length} Banquets • {guestDues.length} Room Folios • {customReceivables.length} Custom Khata</p>
+          <div dir="ltr" className="text-2xl font-black font-mono tracking-normal tabular-nums text-white">{formatMoney(totalReceivableAmt, settings)}</div>
+          <p className="text-[11px] text-stone-600 dark:text-stone-300">{banquetDues.length} Banquets • {guestDues.length} Room Folios • {customReceivables.length} Custom Khata</p>
         </div>
 
         <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 space-y-1">
@@ -284,8 +319,8 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
             <ArrowUpRight className="h-4 w-4" />
             {t('Vendor / Mandi Payables (پیسے دینے ہیں)', 'سپلائر واجبات (Payables)')}
           </span>
-          <div className="text-2xl font-black font-mono text-white">{formatMoney(totalPayableAmt, settings)}</div>
-          <p className="text-[11px] text-stone-400">{customPayables.filter(p => p.status === 'open').length} Open Vendor Bills</p>
+          <div dir="ltr" className="text-2xl font-black font-mono tracking-normal tabular-nums text-white">{formatMoney(totalPayableAmt, settings)}</div>
+          <p className="text-[11px] text-stone-600 dark:text-stone-300">{customPayables.filter(p => p.status === 'open').length} Open Vendor Bills</p>
         </div>
 
         <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/30 space-y-1">
@@ -293,10 +328,10 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
             <Bike className="h-4 w-4" />
             {t('Unsettled Rider COD', 'رائیڈر کیش سیٹلمنٹ')}
           </span>
-          <div className="text-2xl font-black font-mono text-white">
+          <div dir="ltr" className="text-2xl font-black font-mono tracking-normal tabular-nums text-white">
             {formatMoney(deliveryOrders.filter(o => !o.riderSettled).reduce((s, o) => s + (o.totalAmount || 0), 0), settings)}
           </div>
-          <p className="text-[11px] text-stone-400">{deliveryOrders.filter(o => !o.riderSettled).length} Pending COD Handovers</p>
+          <p className="text-[11px] text-stone-600 dark:text-stone-300">{deliveryOrders.filter(o => !o.riderSettled).length} Pending COD Handovers</p>
         </div>
       </div>
 
@@ -340,11 +375,15 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                       <Sparkles className="h-3.5 w-3.5 text-amber-400" />
                       <span>Banquet #{b.bookingNumber} — {b.customerName}</span>
                     </div>
-                    <p className="text-stone-400 mt-0.5">{b.eventDate} • {b.guestCount} Guests • {b.customerPhone}</p>
+                    <p className="text-stone-600 dark:text-stone-300 mt-0.5">{b.eventDate} • {b.guestCount} Guests • {b.customerPhone}</p>
+                    <div className="mt-1.5 flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-stone-600 dark:text-stone-300">{t('Ageing', 'عمر (Ageing)', 'التقادم')}:</span>
+                      {ageingChipForDate(b.eventDate)}
+                    </div>
                   </div>
                   <div className="text-end">
-                    <span className="font-mono font-black text-emerald-400 text-sm">{formatMoney(b.remainingDue, settings)}</span>
-                    <span className="block text-[10px] text-stone-500">Banquet Balance</span>
+                    <span dir="ltr" className="font-mono tracking-normal tabular-nums font-black text-emerald-600 dark:text-emerald-400 text-sm">{formatMoney(b.remainingDue, settings)}</span>
+                    <span className="block text-[10px] text-stone-500 dark:text-stone-400">Banquet Balance</span>
                   </div>
                 </div>
               ))}
@@ -355,11 +394,15 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                       <Building2 className="h-3.5 w-3.5 text-cyan-400" />
                       <span>Room #{guest.roomNumber} — {guest.fullName}</span>
                     </div>
-                    <p className="text-stone-400 mt-0.5">Checked in {guest.checkInDate} • {guest.phone}</p>
+                    <p className="text-stone-600 dark:text-stone-300 mt-0.5">Checked in {guest.checkInDate} • {guest.phone}</p>
+                    <div className="mt-1.5 flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-stone-600 dark:text-stone-300">{t('Ageing', 'عمر (Ageing)', 'التقادم')}:</span>
+                      {ageingChipForDate(guest.checkInDate)}
+                    </div>
                   </div>
                   <div className="text-end">
-                    <span className="font-mono font-black text-emerald-400 text-sm">{formatMoney(due, settings)}</span>
-                    <span className="block text-[10px] text-stone-500">Room Folio Due</span>
+                    <span dir="ltr" className="font-mono tracking-normal tabular-nums font-black text-emerald-600 dark:text-emerald-400 text-sm">{formatMoney(due, settings)}</span>
+                    <span className="block text-[10px] text-stone-500 dark:text-stone-400">Room Folio Due</span>
                   </div>
                 </div>
               ))}
@@ -391,9 +434,9 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                         <td className="py-2.5 font-bold text-white">{entry.partyName} {entry.phone ? `(${entry.phone})` : ''}</td>
                         <td className="py-2.5 text-stone-400">{entry.description}</td>
                         <td className="py-2.5">{ageingChip(entry)}</td>
-                        <td className="py-2.5 text-end font-mono">{formatMoney(entry.totalAmount, settings)}</td>
-                        <td className="py-2.5 text-end font-mono text-emerald-400">{formatMoney(entry.paidAmount, settings)}</td>
-                        <td className="py-2.5 text-end font-mono font-black text-amber-400">{formatMoney(rem, settings)}</td>
+                        <td dir="ltr" className="py-2.5 text-end font-mono tracking-normal tabular-nums">{formatMoney(entry.totalAmount, settings)}</td>
+                        <td dir="ltr" className="py-2.5 text-end font-mono tracking-normal tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoney(entry.paidAmount, settings)}</td>
+                        <td dir="ltr" className="py-2.5 text-end font-mono tracking-normal tabular-nums font-black text-amber-600 dark:text-amber-400">{formatMoney(rem, settings)}</td>
                         <td className="py-2.5">{proofThumbs(entry)}</td>
                         <td className="py-2.5 text-end whitespace-nowrap">
                           {rem > 0 ? (
@@ -451,9 +494,9 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                       <td className="py-2.5 font-bold text-white">{entry.partyName}</td>
                       <td className="py-2.5 text-stone-400">{entry.description}</td>
                       <td className="py-2.5">{ageingChip(entry)}</td>
-                      <td className="py-2.5 text-end font-mono">{formatMoney(entry.totalAmount, settings)}</td>
-                      <td className="py-2.5 text-end font-mono text-emerald-400">{formatMoney(entry.paidAmount, settings)}</td>
-                      <td className="py-2.5 text-end font-mono font-black text-rose-400">{formatMoney(rem, settings)}</td>
+                      <td dir="ltr" className="py-2.5 text-end font-mono tracking-normal tabular-nums">{formatMoney(entry.totalAmount, settings)}</td>
+                      <td dir="ltr" className="py-2.5 text-end font-mono tracking-normal tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoney(entry.paidAmount, settings)}</td>
+                      <td dir="ltr" className="py-2.5 text-end font-mono tracking-normal tabular-nums font-black text-rose-600 dark:text-rose-400">{formatMoney(rem, settings)}</td>
                       <td className="py-2.5">{proofThumbs(entry)}</td>
                       <td className="py-2.5 text-end whitespace-nowrap">
                         {rem > 0 ? (
@@ -484,20 +527,29 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {riders.map(rider => {
               const stats = dataService.getEmployeeStats(rider.id);
+              const oldestUnsettled = deliveryOrders
+                .filter(o => !o.riderSettled && (o.riderId === rider.id || o.riderId === rider.employeeId || o.riderName === rider.name))
+                .sort((a, b) => String(a.timestamp || '').localeCompare(String(b.timestamp || '')))[0];
               return (
                 <div key={rider.id} className="p-4 rounded-2xl bg-stone-900 border border-purple-500/30 text-xs space-y-1">
                   <div className="font-black text-white">{rider.name} ({rider.employeeId})</div>
+                  {oldestUnsettled && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-stone-600 dark:text-stone-300">{t('Ageing', 'عمر (Ageing)', 'التقادم')}:</span>
+                      {ageingChipForDate(String(oldestUnsettled.timestamp || ''))}
+                    </div>
+                  )}
                   <div className="flex justify-between text-stone-400">
                     <span>Dispatched Orders:</span>
                     <strong className="font-mono text-white">{stats?.totalOrders || 0}</strong>
                   </div>
                   <div className="flex justify-between text-stone-400">
                     <span>Unsettled COD:</span>
-                    <strong className="font-mono text-amber-400">{formatMoney((stats as any)?.unsettledCod || 0, settings)}</strong>
+                    <strong dir="ltr" className="font-mono tracking-normal tabular-nums text-amber-600 dark:text-amber-400">{formatMoney((stats as any)?.unsettledCod || 0, settings)}</strong>
                   </div>
                   <div className="flex justify-between text-stone-400">
                     <span>Delivery Fees Earned:</span>
-                    <strong className="font-mono text-emerald-400">{formatMoney(stats?.totalCommission || 0, settings)}</strong>
+                    <strong dir="ltr" className="font-mono tracking-normal tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoney(stats?.totalCommission || 0, settings)}</strong>
                   </div>
                 </div>
               );
@@ -527,8 +579,8 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                       <td className="py-2.5 font-mono font-bold text-amber-400">#{ord.orderNumber}</td>
                       <td className="py-2.5 font-bold text-white">{ord.riderName || ord.riderId || 'Unassigned'}</td>
                       <td className="py-2.5 text-stone-400">{ord.customerName || 'Delivery'}</td>
-                      <td className="py-2.5 text-end font-mono">{formatMoney(ord.deliveryFee || 0, settings)}</td>
-                      <td className="py-2.5 text-end font-mono font-bold text-white">{formatMoney(ord.totalAmount, settings)}</td>
+                      <td dir="ltr" className="py-2.5 text-end font-mono tracking-normal tabular-nums">{formatMoney(ord.deliveryFee || 0, settings)}</td>
+                      <td dir="ltr" className="py-2.5 text-end font-mono tracking-normal tabular-nums font-bold text-white">{formatMoney(ord.totalAmount, settings)}</td>
                       <td className="py-2.5 text-end">
                         {ord.riderSettled ? (
                           <span className="inline-flex items-center gap-1 text-emerald-400 font-bold">
@@ -562,7 +614,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
           <div className="w-full max-w-md bg-stone-900 border border-stone-800 rounded-3xl p-6 space-y-4">
             <div className="flex justify-between items-center pb-2 border-b border-stone-800">
               <h3 className="font-black text-white text-sm">{t('Add Khata Account Entry', 'نیا کھاتہ اندراج')}</h3>
-              <button type="button" onClick={() => setAddModalOpen(false)} className="text-stone-400 hover:text-white"><X className="h-5 w-5" /></button>
+              <button type="button" onClick={() => { setAddModalOpen(false); setEntryProof(undefined); setEntryProofError(undefined); }} className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-stone-300 hover:text-white cursor-pointer"><X className="h-5 w-5" /></button>
             </div>
             <form onSubmit={handleSaveNew} className="space-y-3 text-xs">
               <div>
@@ -607,9 +659,36 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                   className="w-full p-2.5 rounded-xl bg-stone-950 border border-stone-700 text-white"
                 />
               </div>
+              <div>
+                <label className="block font-bold text-stone-300 mb-1 flex items-center gap-1.5">
+                  <Paperclip className="h-3.5 w-3.5 text-emerald-400" />
+                  {t('Attach Proof', 'ثبوت لگائیں (چیک/بل تصویر)', 'إرفاق إثبات')}
+                </label>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  onChange={e => handleEntryProofFile(e.target.files?.[0])}
+                  className="w-full min-h-[44px] p-2 rounded-xl bg-stone-950 border border-stone-700 text-stone-200 file:me-2 file:px-2.5 file:py-1 file:rounded-lg file:border-0 file:bg-emerald-600 file:text-white file:font-bold cursor-pointer"
+                />
+                {entryProof && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <img src={entryProof.dataUrl} alt={entryProof.name} className="h-10 w-10 rounded-lg object-cover border border-emerald-500/40" />
+                    <span className="text-emerald-300 font-bold truncate flex-1">{entryProof.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => { setEntryProof(undefined); setEntryProofError(undefined); }}
+                      className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/40 font-bold text-[11px] cursor-pointer inline-flex items-center gap-1 shrink-0"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      {t('Remove', 'ہٹائیں', 'إزالة')}
+                    </button>
+                  </div>
+                )}
+                {entryProofError && <p className="mt-1.5 text-rose-300 font-bold">{entryProofError}</p>}
+              </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setAddModalOpen(false)} className="px-4 py-2 rounded-xl bg-stone-800 text-stone-300 font-bold">Cancel</button>
-                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 text-stone-950 font-black">Save Entry</button>
+                <button type="button" onClick={() => { setAddModalOpen(false); setEntryProof(undefined); setEntryProofError(undefined); }} className="min-h-[44px] px-4 py-2.5 rounded-xl bg-stone-800 text-stone-200 font-bold cursor-pointer">Cancel</button>
+                <button type="submit" className="min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500 text-stone-950 font-black cursor-pointer">Save Entry</button>
               </div>
             </form>
           </div>

@@ -36,6 +36,10 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
   const [loginId, setLoginId] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [showRecoveryKey, setShowRecoveryKey] = useState<boolean>(false);
+  const [showRecoveryNewPwd, setShowRecoveryNewPwd] = useState<boolean>(false);
+  const [showSetupPassword, setShowSetupPassword] = useState<boolean>(false);
+  const [showSetupConfirm, setShowSetupConfirm] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [showRecovery, setShowRecovery] = useState<boolean>(false);
@@ -52,7 +56,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
 
   // Smart staff login: tiles for staff who have a PIN verifier set.
   const staffWithPin = useMemo(
-    () => dataService.getEmployees().filter(e => e.isActive && e.pinHash),
+    () => dataService.getEmployees().filter(e => e.isActive && (e.pinHash || e.passwordHash)),
     []
   );
   const [mode, setMode] = useState<'staff' | 'owner'>(() => (staffWithPin.length > 0 ? 'staff' : 'owner'));
@@ -290,7 +294,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
     name.trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0).toUpperCase()).join('') || '?';
 
   return (
-    <div className="preserve-dark min-h-screen bg-stone-950 text-stone-100 flex flex-col selection:bg-emerald-500 selection:text-black font-['Outfit',sans-serif] relative overflow-x-hidden">
+    <div className="min-h-screen bg-stone-950 text-stone-100 flex flex-col selection:bg-emerald-500 selection:text-black font-['Outfit',sans-serif] relative overflow-x-hidden">
       {/* Ambient Awais gradient backdrop (no external images) */}
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
         <div className="absolute -top-32 -start-32 w-96 h-96 rounded-full bg-emerald-500/15 blur-3xl" />
@@ -334,10 +338,10 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
               onChange={(e) => setLanguage(e.target.value as Language)}
               className="bg-transparent text-xs font-bold text-stone-200 outline-none cursor-pointer"
             >
-              <option value="ru" className="bg-stone-900 text-white">Roman Urdu</option>
-              <option value="en" className="bg-stone-900 text-white">English</option>
-              <option value="ur" className="bg-stone-900 text-white">اردو</option>
-              <option value="ar" className="bg-stone-900 text-white">العربية</option>
+              <option value="ru" className="bg-white text-stone-900 dark:bg-stone-900 dark:text-white">Roman Urdu</option>
+              <option value="en" className="bg-white text-stone-900 dark:bg-stone-900 dark:text-white">English</option>
+              <option value="ur" className="bg-white text-stone-900 dark:bg-stone-900 dark:text-white">اردو</option>
+              <option value="ar" className="bg-white text-stone-900 dark:bg-stone-900 dark:text-white">العربية</option>
             </select>
           </label>
         </div>
@@ -348,10 +352,10 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
           {isTrialLink && (
             <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-400/15 to-amber-400/15 border border-emerald-400/35 text-xs flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className={`text-[10px] font-black uppercase tracking-wider text-emerald-300 ${fontCls}`}>
+                <div className={`text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300 ${fontCls}`}>
                   {t('1-Month Restaurant Trial Workspace', '1 ماہ کا ریسٹورنٹ ٹرائل ورک اسپیس', 'مساحة تجربة المطعم لمدة شهر')}
                 </div>
-                <div className="font-bold text-white truncate">{cachedSaas?.clientName || settings.businessName || 'Hospitality Cloud Trial'}</div>
+                <div className="font-bold text-stone-900 dark:text-white truncate">{cachedSaas?.clientName || settings.businessName || 'Hospitality Cloud Trial'}</div>
               </div>
               <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-emerald-400 to-amber-300 text-stone-950 font-black text-[10px] shrink-0">
                 {cachedSaas?.daysRemaining !== undefined
@@ -367,19 +371,19 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
             </div>
             <div>
               <h3 className="text-lg font-black text-white">{t('Staff & Admin Sign In', 'اسٹاف و ایڈمن لاگ ان', 'تسجيل دخول الموظفين')}</h3>
-              <p className="text-xs text-stone-400">{isRoman ? 'Apna naam chuno, PIN dalo — bas.' : isEn ? 'Pick your name, enter your PIN.' : 'اپنا نام منتخب کریں اور پن درج کریں۔'}</p>
+              <p className="text-xs text-stone-400">{needsSetup ? (isRoman ? 'Pehle owner password banao.' : t('Create the owner password to get started.', 'شروع کرنے کے لیے مالک کا پاس ورڈ بنائیں۔', 'أنشئ كلمة مرور المالك للبدء.')) : mode === 'staff' ? (isRoman ? 'Apna naam chuno, PIN dalo — bas.' : t('Pick your name, enter your PIN.', 'اپنا نام منتخب کریں اور پن درج کریں۔', 'اختر اسمك وأدخل رقم PIN.')) : (isRoman ? 'Owner ID aur password dalo.' : t('Enter your owner ID and password.', 'اونر آئی ڈی اور پاس ورڈ درج کریں۔', 'أدخل معرف المالك وكلمة المرور.'))}</p>
             </div>
           </div>
 
           {errorMessage && (
-            <div className="mb-4 p-3 rounded-2xl bg-rose-950/70 border border-rose-500/50 text-rose-300 text-xs flex items-center gap-2.5" role="alert">
-              <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400" />
+            <div className="mb-4 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/70 border border-rose-500/50 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2.5" role="alert">
+              <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-500 dark:text-rose-400" />
               <span>{errorMessage}</span>
             </div>
           )}
 
           {lockRemaining > 0 && (
-            <div className="mb-4 p-3 rounded-2xl bg-amber-950/60 border border-amber-500/40 text-amber-200 text-xs font-bold" role="alert">
+            <div className="mb-4 p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-500/40 text-amber-800 dark:text-amber-200 text-xs font-bold" role="alert">
               {isRoman
                 ? `Login band hai — ${Math.floor(lockRemaining / 60)}:${String(lockRemaining % 60).padStart(2, '0')} baad try karo.`
                 : isEn
@@ -388,9 +392,32 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
             </div>
           )}
 
+          {!needsSetup && (
+            <div className="grid grid-cols-2 gap-2 mb-4" role="tablist" aria-label={t('Login mode', 'لاگ ان موڈ', 'وضع تسجيل الدخول')}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'staff'}
+                onClick={() => { setMode('staff'); setPassword(''); setErrorMessage(''); }}
+                className={`py-2.5 rounded-2xl border text-xs font-black cursor-pointer flex items-center justify-center gap-2 transition-colors ${mode === 'staff' ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-700 dark:text-emerald-300' : 'border-stone-300 dark:border-stone-800 text-stone-500 dark:text-stone-400 hover:bg-emerald-500/10'}`}
+              >
+                <Users className="h-4 w-4" /> {isRoman ? 'Staff PIN' : t('Staff PIN', 'اسٹاف پن', 'PIN الموظفين')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'owner'}
+                onClick={() => { setMode('owner'); setPin(''); setErrorMessage(''); }}
+                className={`py-2.5 rounded-2xl border text-xs font-black cursor-pointer flex items-center justify-center gap-2 transition-colors ${mode === 'owner' ? 'bg-amber-500/15 border-amber-500/60 text-amber-700 dark:text-amber-300' : 'border-stone-300 dark:border-stone-800 text-stone-500 dark:text-stone-400 hover:bg-amber-500/10'}`}
+              >
+                <Crown className="h-4 w-4" /> {isRoman ? 'Owner Password' : t('Owner Password', 'اونر پاس ورڈ', 'كلمة مرور المالك')}
+              </button>
+            </div>
+          )}
+
           {needsSetup ? (
             <form onSubmit={handleOwnerSetup} className="space-y-4">
-              <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-amber-200 text-xs">
+              <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-500/40 text-amber-800 dark:text-amber-200 text-xs">
                 {isRoman
                   ? 'Pehla setup: is dukan ke owner (admin) ka password banao. Koi default password nahi hota — staff PIN baad me Staff Management se set honge.'
                   : isEn
@@ -399,11 +426,21 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
               </div>
               <div>
                 <label className="block text-xs font-bold text-stone-300 mb-1.5">{isRoman ? 'Naya Owner Password (kam az kam 6)' : isEn ? 'New Owner Password (min 6)' : 'نیا مالک پاس ورڈ'}</label>
-                <input type="password" value={setupPassword} onChange={(e) => setSetupPassword(e.target.value)} className="w-full bg-stone-900 border border-stone-700 rounded-xl px-3 py-2.5 text-white text-sm" autoComplete="new-password" />
+                <div className="relative">
+                  <input type={showSetupPassword ? 'text' : 'password'} value={setupPassword} onChange={(e) => setSetupPassword(e.target.value)} className="w-full bg-stone-900 border border-stone-700 rounded-xl px-3 pe-11 py-2.5 text-white text-sm" autoComplete="new-password" />
+                  <button type="button" onClick={() => setShowSetupPassword(!showSetupPassword)} aria-label={showSetupPassword ? 'Hide password' : 'Show password'} className="absolute inset-y-0 end-0 pe-3.5 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer">
+                    {showSetupPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-bold text-stone-300 mb-1.5">{isRoman ? 'Password Dobara' : isEn ? 'Confirm Password' : 'پاس ورڈ دوبارہ'}</label>
-                <input type="password" value={setupConfirm} onChange={(e) => setSetupConfirm(e.target.value)} className="w-full bg-stone-900 border border-stone-700 rounded-xl px-3 py-2.5 text-white text-sm" autoComplete="new-password" />
+                <div className="relative">
+                  <input type={showSetupConfirm ? 'text' : 'password'} value={setupConfirm} onChange={(e) => setSetupConfirm(e.target.value)} className="w-full bg-stone-900 border border-stone-700 rounded-xl px-3 pe-11 py-2.5 text-white text-sm" autoComplete="new-password" />
+                  <button type="button" onClick={() => setShowSetupConfirm(!showSetupConfirm)} aria-label={showSetupConfirm ? 'Hide password' : 'Show password'} className="absolute inset-y-0 end-0 pe-3.5 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer">
+                    {showSetupConfirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
               {setupMsg && <p className="text-xs font-bold text-rose-400">{setupMsg}</p>}
               <button type="submit" className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-amber-400 text-stone-950 font-black text-sm cursor-pointer">
@@ -412,6 +449,13 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
             </form>
           ) : mode === 'staff' ? (
             <div className="space-y-4">
+              {staffWithPin.length === 0 ? (
+                <div className="p-4 rounded-2xl bg-stone-100 dark:bg-stone-950/70 border border-stone-300 dark:border-stone-800 text-center space-y-1.5">
+                  <p className="text-xs font-bold text-stone-600 dark:text-stone-300">{isRoman ? 'Abhi kisi staff ka PIN set nahi hai.' : t('No staff PINs are set up yet.', 'ابھی کسی اسٹاف کا پن سیٹ نہیں ہے۔', 'لا توجد رموز PIN للموظفين بعد.')}</p>
+                  <p className="text-[11px] text-stone-500 dark:text-stone-400">{isRoman ? 'Staff PIN Staff Management se set hote hain. Tab tak Owner Password se login karo.' : t('Staff PINs are set in Staff Management. Until then, sign in with the Owner Password.', 'اسٹاف پن اسٹاف مینجمنٹ سے سیٹ ہوتے ہیں۔ تب تک اونر پاس ورڈ سے لاگ ان کریں۔', 'تُعيَّن رموز PIN من إدارة الموظفين. حتى ذلك الحين، سجّل الدخول بكلمة مرور المالك.')}</p>
+                </div>
+              ) : (
+              <>
               {/* Staff tiles */}
               <div className="grid grid-cols-3 gap-2" role="listbox" aria-label={t('Staff Login', 'اسٹاف لاگ ان', 'دخول الموظفين')}>
                 {staffWithPin.map(emp => {
@@ -423,15 +467,15 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                       role="option"
                       aria-selected={selected}
                       onClick={() => { setSelectedStaff(emp); setPin(''); setErrorMessage(''); }}
-                      className={`staff-tile flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-stone-950/70 border border-stone-800 cursor-pointer ${selected ? 'staff-tile-selected' : ''}`}
+                      className={`staff-tile flex flex-col items-center gap-1.5 p-3 rounded-2xl border cursor-pointer ${selected ? 'staff-tile-selected bg-emerald-500/10 border-emerald-500/60' : 'bg-stone-100 dark:bg-stone-950/70 border-stone-300 dark:border-stone-800'}`}
                     >
                       {emp.avatarUrl ? (
                         <img src={emp.avatarUrl} alt="" className="h-11 w-11 rounded-full object-cover border border-emerald-500/40" />
                       ) : (
                         <span className="h-11 w-11 rounded-full bg-gradient-to-tr from-emerald-600 to-amber-500 flex items-center justify-center text-white font-black text-sm" aria-hidden="true">{initials(emp.name)}</span>
                       )}
-                      <span className="text-[11px] font-black text-white leading-tight text-center line-clamp-2">{emp.name}</span>
-                      <span className="text-[9px] font-bold uppercase tracking-wide text-emerald-400">{emp.role}</span>
+                      <span className="text-[11px] font-black text-stone-900 dark:text-white leading-tight text-center line-clamp-2">{emp.name}</span>
+                      <span className="text-[9px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{emp.role}</span>
                     </button>
                   );
                 })}
@@ -440,11 +484,11 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
               {/* PIN dots */}
               <div className="flex flex-col items-center gap-2 pt-1">
                 <span className="text-xs font-bold text-stone-300">
-                  {selectedStaff ? `${selectedStaff.name} — ${t('Enter PIN', 'پن درج کریں', 'أدخل PIN')}` : t('Enter PIN', 'پن درج کریں', 'أدخل PIN')}
+                  {selectedStaff ? `${selectedStaff.name} — ${t('Enter PIN', 'پن درج کریں', 'أدخل PIN')}` : (isRoman ? 'Pehle apna naam chuno' : t('Pick your name first', 'پہلے اپنا نام منتخب کریں', 'اختر اسمك أولاً'))}
                 </span>
                 <div className="flex items-center gap-2.5" aria-label={`${pin.length} of 4`}>
                   {[0, 1, 2, 3].map(i => (
-                    <span key={i} className={`h-3.5 w-3.5 rounded-full border ${pin.length > i ? 'bg-emerald-400 border-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.8)]' : 'border-stone-500 bg-stone-900'}`} />
+                    <span key={i} className={`h-3.5 w-3.5 rounded-full border ${pin.length > i ? 'bg-emerald-500 dark:bg-emerald-400 border-emerald-600 dark:border-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.8)]' : 'border-stone-400 dark:border-stone-500 bg-stone-200 dark:bg-stone-900'}`} />
                   ))}
                 </div>
                 {isLoading && <span className="w-4 h-4 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" role="status" aria-label="Loading" />}
@@ -459,20 +503,15 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                     disabled={!selectedStaff || isLoading || lockRemaining > 0}
                     onClick={() => handlePinKey(key)}
                     aria-label={key === 'back' ? 'Backspace' : key === 'clear' ? t('Clear', 'صاف کریں', 'مسح') : key}
-                    className="pinpad-key h-14 rounded-2xl bg-stone-950/80 border border-stone-800 text-xl font-black text-white cursor-pointer disabled:opacity-40 flex items-center justify-center"
+                    className="pinpad-key h-14 rounded-2xl bg-stone-100 dark:bg-stone-950/80 border border-stone-300 dark:border-stone-800 text-xl font-black text-stone-900 dark:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center"
                   >
-                    {key === 'back' ? <Delete className="h-5 w-5" /> : key === 'clear' ? <span className="text-xs font-bold text-stone-400">{t('Clear', 'صاف', 'مسح')}</span> : key}
+                    {key === 'back' ? <Delete className="h-5 w-5" /> : key === 'clear' ? <span className="text-xs font-bold text-stone-500 dark:text-stone-400">{t('Clear', 'صاف', 'مسح')}</span> : key}
                   </button>
                 ))}
               </div>
 
-              <button
-                type="button"
-                onClick={() => { setMode('owner'); setPin(''); setErrorMessage(''); }}
-                className="w-full py-2.5 rounded-2xl border border-amber-500/40 text-amber-300 text-xs font-black cursor-pointer flex items-center justify-center gap-2 hover:bg-amber-500/10"
-              >
-                <Crown className="h-4 w-4" /> {t('Owner Login', 'اونر لاگ ان', 'دخول المالك')}
-              </button>
+              </>
+              )}
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -488,6 +527,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                   onChange={e => setLoginId(e.target.value)}
                   placeholder={isRoman ? 'Email, ID ya Username likho' : isEn ? 'Enter Email, ID or Username' : 'ای میل، یوزر آئی ڈی یا نام درج کریں'}
                   className="w-full px-4 py-3 rounded-2xl bg-stone-950 border border-stone-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 text-sm text-white font-medium transition-all outline-none"
+                  autoComplete="username"
                 />
               </div>
               <div>
@@ -499,6 +539,8 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                     type="button"
                     onClick={() => {
                       setShowRecovery(true);
+                      setShowRecoveryKey(false);
+                      setShowRecoveryNewPwd(false);
                       setRecoveryInput('');
                       setRecoveryVerified(false);
                       setRecoveryNewPwd('');
@@ -517,6 +559,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                     onChange={e => setPassword(e.target.value)}
                     placeholder="••••••••"
                     className="w-full px-4 pe-11 py-3 rounded-2xl bg-stone-950 border border-stone-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 text-sm text-white font-mono transition-all outline-none"
+                    autoComplete="current-password"
                   />
                   <button
                     type="button"
@@ -545,14 +588,10 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                   </>
                 )}
               </button>
-              {staffWithPin.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => { setMode('staff'); setPassword(''); setErrorMessage(''); }}
-                  className="w-full py-2.5 rounded-2xl border border-emerald-500/40 text-emerald-300 text-xs font-black cursor-pointer flex items-center justify-center gap-2 hover:bg-emerald-500/10"
-                >
-                  <Users className="h-4 w-4" /> {t('Staff Login', 'اسٹاف لاگ ان', 'دخول الموظفين')}
-                </button>
+              {staffWithPin.length === 0 && (
+                <p className="text-[11px] text-stone-500 dark:text-stone-400 text-center">
+                  {isRoman ? 'Staff PIN Staff Management se set hote hain.' : t('Staff PINs are set in Staff Management.', 'اسٹاف پن اسٹاف مینجمنٹ سے سیٹ ہوتے ہیں۔', 'تُعيَّن رموز PIN للموظفين من إدارة الموظفين.')}
+                </p>
               )}
             </form>
           )}
@@ -575,7 +614,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
       {/* Password & User ID Recovery Modal */}
       {showRecovery && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="preserve-dark w-full max-w-md rounded-2xl bg-stone-900 border border-emerald-500/35 p-5 shadow-2xl space-y-3.5 text-xs text-stone-200">
+          <div className="w-full max-w-md rounded-2xl bg-stone-900 border border-emerald-500/35 p-5 shadow-2xl space-y-3.5 text-xs text-stone-200">
             <div className="flex items-center justify-between border-b border-stone-800 pb-2.5">
               <h3 className="font-black text-sm text-white flex items-center gap-2">
                 <KeyRound className="h-4 w-4 text-emerald-400" />
@@ -592,40 +631,53 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
             </p>
             {!recoveryVerified ? (
               <form onSubmit={handleVerifyRecovery} className="space-y-2.5">
-                <input
-                  type="text"
-                  required
-                  value={recoveryInput}
-                  onChange={e => setRecoveryInput(e.target.value)}
-                  placeholder="MBA-REC-... or MBA-SAAS-RES-..."
-                  className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white font-mono"
-                />
+                <div className="relative">
+                  <input
+                    type={showRecoveryKey ? 'text' : 'password'}
+                    required
+                    value={recoveryInput}
+                    onChange={e => setRecoveryInput(e.target.value)}
+                    placeholder="MBA-REC-... or MBA-SAAS-RES-..."
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 pe-11 py-2 text-white font-mono"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  <button type="button" onClick={() => setShowRecoveryKey(!showRecoveryKey)} aria-label={showRecoveryKey ? 'Hide recovery key' : 'Show recovery key'} className="absolute inset-y-0 end-0 pe-3.5 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer">
+                    {showRecoveryKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
                 <button type="submit" disabled={recoveryBusy || !recoveryInput.trim()} className={`w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black cursor-pointer disabled:opacity-50 ${fontCls}`}>
                   {recoveryBusy ? t('Verifying...', 'تصدیق ہو رہی ہے...', 'جارٍ التحقق...') : t('Verify & Continue', 'تصدیق کریں اور آگے بڑھیں', 'تحقق ومتابعة')}
                 </button>
               </form>
             ) : (
               <form onSubmit={handleSaveRecoveredPwd} className="space-y-2.5">
-                <div className="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/30 flex items-center justify-between">
-                  <span className={`text-stone-300 ${fontCls}`}>{t('Admin Login ID:', 'ایڈمن لاگ ان آئی ڈی:', 'معرف المدير:')}</span>
-                  <strong className="font-mono text-emerald-300 text-sm">admin</strong>
+                <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/30 flex items-center justify-between">
+                  <span className={`text-stone-600 dark:text-stone-300 ${fontCls}`}>{t('Admin Login ID:', 'ایڈمن لاگ ان آئی ڈی:', 'معرف المدير:')}</span>
+                  <strong className="font-mono text-emerald-700 dark:text-emerald-300 text-sm">admin</strong>
                 </div>
-                <input
-                  type="password"
-                  required
-                  minLength={4}
-                  value={recoveryNewPwd}
-                  onChange={e => setRecoveryNewPwd(e.target.value)}
-                  placeholder={t('New Admin Password (min 4 chars)', 'نیا ایڈمن پاس ورڈ (کم از کم 4 حروف)', 'كلمة مرور جديدة (4 أحرف على الأقل)')}
-                  className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white font-mono"
-                />
+                <div className="relative">
+                  <input
+                    type={showRecoveryNewPwd ? 'text' : 'password'}
+                    required
+                    minLength={4}
+                    value={recoveryNewPwd}
+                    onChange={e => setRecoveryNewPwd(e.target.value)}
+                    placeholder={t('New Admin Password (min 4 chars)', 'نیا ایڈمن پاس ورڈ (کم از کم 4 حروف)', 'كلمة مرور جديدة (4 أحرف على الأقل)')}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 pe-11 py-2 text-white font-mono"
+                    autoComplete="new-password"
+                  />
+                  <button type="button" onClick={() => setShowRecoveryNewPwd(!showRecoveryNewPwd)} aria-label={showRecoveryNewPwd ? 'Hide password' : 'Show password'} className="absolute inset-y-0 end-0 pe-3.5 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer">
+                    {showRecoveryNewPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
                 <button type="submit" className={`w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black cursor-pointer ${fontCls}`}>
                   {t('Save New Password & Fill Login', 'نیا پاس ورڈ محفوظ کریں', 'حفظ كلمة المرور الجديدة')}
                 </button>
               </form>
             )}
             {recoveryMsg && (
-              <div className={`p-2.5 rounded-xl border text-[11px] font-semibold ${recoveryMsg.ok ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300' : 'bg-rose-950/50 border-rose-500/40 text-rose-300'}`}>
+              <div className={`p-2.5 rounded-xl border text-[11px] font-semibold ${recoveryMsg.ok ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500/40 text-emerald-700 dark:text-emerald-300' : 'bg-rose-50 dark:bg-rose-950/50 border-rose-500/40 text-rose-700 dark:text-rose-300'}`}>
                 {recoveryMsg.text}
               </div>
             )}

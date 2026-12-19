@@ -16,6 +16,7 @@ const HotelRoomsView = lazy(() => import('./components/hotel/HotelRoomsView').th
 const WaiterMobileView = lazy(() => import('./components/waiter/WaiterMobileView').then(m => ({ default: m.WaiterMobileView })));
 const RiderPortalView = lazy(() => import('./components/rider/RiderPortalView').then(m => ({ default: m.RiderPortalView })));
 const ExpenseManagementView = lazy(() => import('./components/expenses/ExpenseManagementView').then(m => ({ default: m.ExpenseManagementView })));
+const ReportsView = lazy(() => import('./components/reports/ReportsView').then(m => ({ default: m.ReportsView })));
 const RestaurantSettingsView = lazy(() => import('./components/settings/RestaurantSettingsView').then(m => ({ default: m.RestaurantSettingsView })));
 const RawMaterialInventoryView = lazy(() => import('./components/inventory/RawMaterialInventoryView').then(m => ({ default: m.RawMaterialInventoryView })));
 const BanquetBookingView = lazy(() => import('./components/banquet/BanquetBookingView').then(m => ({ default: m.BanquetBookingView })));
@@ -49,6 +50,7 @@ export type ActiveTab =
   | 'khata'
   | 'staff' 
   | 'expenses' 
+  | 'reports'
   | 'hotel' 
   | 'waiter' 
   | 'rider' 
@@ -169,7 +171,27 @@ const AppContent: React.FC = () => {
   const tables = dataService.getTables();
   const rooms = dataService.getHotelRooms();
 
-  const occupiedTableCount = tables.filter(t => t.status === 'occupied').length;
+  // Round-11 unified busy-table count — same definition as DashboardView's
+  // tableCounts: busy = active unsettled order (not cancelled, not
+  // counter-review, no settledAt, payment pending) OR status occupied/billed.
+  // Reserved is not busy. This feeds the sidebar badge + topbar chip so all
+  // three surfaces (badge, KPI, donut) always agree.
+  const ordersForTables = dataService.getOrders();
+  const activeOrderTableIds = new Set<string>();
+  const activeOrderIds = new Set<string>();
+  ordersForTables.forEach(o => {
+    const unsettled = !o.settledAt && o.paymentStatus === 'pending';
+    if (o.status !== 'cancelled' && o.status !== 'counter_review' && unsettled) {
+      if (o.tableId) activeOrderTableIds.add(o.tableId);
+      activeOrderIds.add(o.id);
+    }
+  });
+  const occupiedTableCount = tables.filter(tb =>
+    tb.status === 'occupied' ||
+    tb.status === 'billed' ||
+    activeOrderTableIds.has(tb.id) ||
+    (!!tb.currentOrderId && activeOrderIds.has(tb.currentOrderId))
+  ).length;
   const occupiedRoomCount = rooms.filter(r => r.status === 'occupied').length;
 
   const handleSelectTableForOrder = (tableId: string) => {
@@ -290,6 +312,10 @@ const AppContent: React.FC = () => {
         
         {activeTab === 'expenses' && isTabAllowedForRole('expenses', currentUser.role) && (
           <ExpenseManagementView />
+        )}
+
+        {activeTab === 'reports' && isTabAllowedForRole('reports', currentUser.role) && (
+          <ReportsView />
         )}
         
         {activeTab === 'hotel' && isTabAllowedForRole('hotel', currentUser.role) && (

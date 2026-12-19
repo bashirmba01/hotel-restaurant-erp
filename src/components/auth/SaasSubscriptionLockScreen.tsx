@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, KeyRound, RefreshCw, Rocket, CheckCircle2, AlertCircle, Globe, MessageCircle } from 'lucide-react';
+import { Lock, KeyRound, RefreshCw, Rocket, CheckCircle2, AlertCircle, Globe, MessageCircle, Eye, EyeOff } from 'lucide-react';
 import { getRestaurantTenantDomain, restaurantSaasService, RestaurantSaasCache } from '../../services/saasSubscriptionService';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -9,10 +9,11 @@ interface Props {
 }
 
 export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked }) => {
-  const { isEn, t } = useLanguage();
+  const { isEn, isRoman, t } = useLanguage();
   const fontCls = isEn ? '' : 'font-urdu';
   const domain = getRestaurantTenantDomain();
   const [keyInput, setKeyInput] = useState('');
+  const [showKey, setShowKey] = useState(false);
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -120,7 +121,7 @@ export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked 
               type="button"
               onClick={handleStartTrial}
               disabled={loading}
-              className={`px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0 ${fontCls}`}
+              className={`px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-500 text-stone-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0 ${fontCls}`}
             >
               <Rocket className="w-3.5 h-3.5" /> {t('Start 1-Month Trial', 'مفت ٹرائل شروع کریں', 'ابدأ التجربة المجانية')}
             </button>
@@ -145,21 +146,38 @@ export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked 
             <KeyRound className="w-3.5 h-3.5 text-amber-400" /> {t('Enter Cloud SaaS Key', 'کلاؤڈ لائسنس کی درج کریں', 'أدخل مفتاح الاشتراك السحابي')}
           </label>
           <div className="flex gap-2">
-            <input
-              type="text"
-              value={keyInput}
-              onChange={(e) => setKeyInput(e.target.value)}
-              placeholder="MBA-SAAS-RES-..."
-              className="flex-1 min-w-0 bg-stone-950 border border-stone-700 rounded-xl px-3 py-2.5 text-xs font-mono text-white outline-none focus:border-amber-500"
-            />
+            <div className="relative flex-1 min-w-0">
+              <input
+                type={showKey ? 'text' : 'password'}
+                value={keyInput}
+                onChange={(e) => setKeyInput(e.target.value)}
+                placeholder="MBA-SAAS-RES-..."
+                className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 pe-11 py-2.5 text-xs font-mono text-white outline-none focus:border-amber-500"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <button type="button" onClick={() => setShowKey(!showKey)} aria-label={showKey ? 'Hide license key' : 'Show license key'} className="absolute inset-y-0 end-0 pe-3.5 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer">
+                {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
             <button
               type="submit"
               disabled={loading || !keyInput.trim()}
-              className={`px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-black text-xs cursor-pointer shrink-0 ${fontCls}`}
+              aria-disabled={loading || !keyInput.trim()}
+              className={`px-4 py-2.5 rounded-xl bg-amber-500 text-stone-950 font-black text-xs shrink-0 ${loading || !keyInput.trim() ? 'opacity-50 cursor-not-allowed' : 'hover:bg-amber-400 cursor-pointer'} ${fontCls}`}
             >
               {t('Activate', 'فعال کریں', 'تفعيل')}
             </button>
           </div>
+          <p className="text-[11px] text-stone-400" role="note">
+            {!keyInput.trim()
+              ? (isRoman ? 'Pehle license key likho — phir Activate dabao.' : t('Enter your license key first, then press Activate.', 'پہلے لائسنس کی درج کریں، پھر فعال کریں دبائیں۔', 'أدخل مفتاح الترخيص أولاً ثم اضغط تفعيل.'))
+              : loading
+                ? (isRoman ? 'Key check ho rahi hai…' : t('Checking your key…', 'کی چیک ہو رہی ہے…', 'جارٍ التحقق من المفتاح…'))
+                : statusMsg?.type === 'err'
+                  ? (isRoman ? 'Key ghalat lag rahi hai — dobara check kar ke likho.' : t('That key did not work — check it and try again.', 'یہ کی کام نہیں کر رہی — دوبارہ چیک کریں۔', 'المفتاح غير صحيح — تحقق وحاول مجدداً.'))
+                  : (isRoman ? 'Key tayyar hai — Activate dabao.' : t('Key ready — press Activate.', 'کی تیار ہے — فعال کریں دبائیں۔', 'المفتاح جاهز — اضغط تفعيل.'))}
+          </p>
         </form>
 
         {statusMsg && (
@@ -188,7 +206,7 @@ export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked 
             type="button"
             onClick={handleCheckStatus}
             disabled={loading}
-            className={`py-2.5 px-4 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold text-xs flex items-center justify-center gap-1.5 border border-stone-700 cursor-pointer ${fontCls}`}
+            className={`py-2.5 px-4 rounded-xl bg-stone-800 hover:bg-stone-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-stone-800 text-stone-200 font-bold text-xs flex items-center justify-center gap-1.5 border border-stone-700 cursor-pointer ${fontCls}`}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> {t('Check Status', 'اسٹیٹس چیک کریں', 'فحص الحالة')}
           </button>

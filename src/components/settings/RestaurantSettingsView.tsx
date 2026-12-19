@@ -19,6 +19,7 @@ import {
   QrCode,
   FileText,
   Eye,
+  EyeOff,
   Sliders,
   Cloud,
   Database,
@@ -72,6 +73,9 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
   const [syncingCloud, setSyncingCloud] = useState(false);
   const [syncMsg, setSyncMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [newAdminPwd, setNewAdminPwd] = useState('');
+  const [showWifiPwd, setShowWifiPwd] = useState(false);
+  const [showNewAdminPwd, setShowNewAdminPwd] = useState(false);
+  const [showConfirmAdminPwd, setShowConfirmAdminPwd] = useState(false);
   const [confirmAdminPwd, setConfirmAdminPwd] = useState('');
   const [pwdUpdateMsg, setPwdUpdateMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
@@ -703,13 +707,19 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
                     placeholder="Wi-Fi Name (SSID)"
                     className={inputCls}
                   />
-                  <input
-                    type="text"
-                    value={receipt.wifiPassword || ''}
-                    onChange={e => updateReceiptSetting('wifiPassword', e.target.value)}
-                    placeholder="Wi-Fi Password"
-                    className={inputCls}
-                  />
+                  <div className="relative">
+                    <input
+                      type={showWifiPwd ? 'text' : 'password'}
+                      value={receipt.wifiPassword || ''}
+                      onChange={e => updateReceiptSetting('wifiPassword', e.target.value)}
+                      placeholder="Wi-Fi Password"
+                      className={`${inputCls} pe-9`}
+                      autoComplete="off"
+                    />
+                    <button type="button" onClick={() => setShowWifiPwd(!showWifiPwd)} aria-label={showWifiPwd ? 'Hide Wi-Fi password' : 'Show Wi-Fi password'} className="absolute inset-y-0 end-0 pe-2.5 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer">
+                      {showWifiPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -1292,25 +1302,37 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
             <label className="block text-[11px] font-bold text-stone-300 mb-1">
               {t('New Admin Password', 'نیا ایڈمن پاس ورڈ')}
             </label>
-            <input
-              type="password"
-              value={newAdminPwd}
-              onChange={(e) => setNewAdminPwd(e.target.value)}
-              placeholder="Min 4 characters"
-              className={`${inputCls} font-mono`}
-            />
+            <div className="relative">
+              <input
+                type={showNewAdminPwd ? 'text' : 'password'}
+                value={newAdminPwd}
+                onChange={(e) => setNewAdminPwd(e.target.value)}
+                placeholder="Min 4 characters"
+                className={`${inputCls} font-mono pe-9`}
+                autoComplete="new-password"
+              />
+              <button type="button" onClick={() => setShowNewAdminPwd(!showNewAdminPwd)} aria-label={showNewAdminPwd ? 'Hide password' : 'Show password'} className="absolute inset-y-0 end-0 pe-2.5 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer">
+                {showNewAdminPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
           <div>
             <label className="block text-[11px] font-bold text-stone-300 mb-1">
               {t('Confirm Password', 'پاس ورڈ کی تصدیق')}
             </label>
-            <input
-              type="password"
-              value={confirmAdminPwd}
-              onChange={(e) => setConfirmAdminPwd(e.target.value)}
-              placeholder="Repeat password"
-              className={`${inputCls} font-mono`}
-            />
+            <div className="relative">
+              <input
+                type={showConfirmAdminPwd ? 'text' : 'password'}
+                value={confirmAdminPwd}
+                onChange={(e) => setConfirmAdminPwd(e.target.value)}
+                placeholder="Repeat password"
+                className={`${inputCls} font-mono pe-9`}
+                autoComplete="new-password"
+              />
+              <button type="button" onClick={() => setShowConfirmAdminPwd(!showConfirmAdminPwd)} aria-label={showConfirmAdminPwd ? 'Hide password' : 'Show password'} className="absolute inset-y-0 end-0 pe-2.5 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer">
+                {showConfirmAdminPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
           <button
             type="button"
