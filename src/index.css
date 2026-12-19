@@ -12,9 +12,26 @@
     --theme-text-muted: #64748b;
     --theme-input-bg: #ffffff;
     --theme-input-border: #cbd5e1;
+    /* Round 10: theme-aware chart + status tokens (light values meet
+       WCAG non-text 3:1 on white; text uses use the *-fg shades). */
+    --chart-axis: #64748b;
+    --chart-axis-strong: #0f172a;
+    --chart-grid: rgba(100, 116, 139, 0.25);
+    --chart-track: #e2e8f0;
+    --chart-point: #ffffff;
+    --chart-gold: #b45309;
+    --chart-gold-soft: #f59e0b;
+    --chart-emerald: #047857;
+    --chart-emerald-soft: #34d399;
+    --chart-cyan: #0e7490;
+    --chart-cyan-soft: #67e8f9;
+    --chart-rose: #e11d48;
+    --chart-blue: #2563eb;
+    --chart-violet: #7c3aed;
   }
 
   .dark {
+    color-scheme: dark;
     --theme-bg: #0c0a09;
     --theme-card-bg: rgba(28, 25, 23, 0.85);
     --theme-card-border: rgba(245, 158, 11, 0.25);
@@ -23,6 +40,20 @@
     --theme-text-muted: #a8a29e;
     --theme-input-bg: #0c0a09;
     --theme-input-border: #292524;
+    --chart-axis: #a8a29e;
+    --chart-axis-strong: #ffffff;
+    --chart-grid: rgba(168, 162, 158, 0.22);
+    --chart-track: #292524;
+    --chart-point: #1c1917;
+    --chart-gold: #f59e0b;
+    --chart-gold-soft: #fde047;
+    --chart-emerald: #10b981;
+    --chart-emerald-soft: #34d399;
+    --chart-cyan: #06b6d4;
+    --chart-cyan-soft: #bdf246;
+    --chart-rose: #f43f5e;
+    --chart-blue: #3b82f6;
+    --chart-violet: #a855f7;
   }
 
   body {
@@ -230,8 +261,14 @@ html:not(.dark) .text-stone-500:not(.preserve-dark):not(.preserve-dark *) {
 }
 
 /* Headings, paragraphs, spans, buttons & labels with text-white - convert to deep slate unless in solid colored button/gradient or .preserve-dark */
-html:not(.dark) .text-white:not(.preserve-dark):not(.preserve-dark *):not([class*="bg-amber-500"]:not([class*="bg-amber-500/"])):not([class*="bg-amber-600"]:not([class*="bg-amber-600/"])):not([class*="bg-orange-500"]:not([class*="bg-orange-500/"])):not([class*="bg-orange-600"]:not([class*="bg-orange-600/"])):not([class*="bg-emerald-500"]:not([class*="bg-emerald-500/"])):not([class*="bg-emerald-600"]:not([class*="bg-emerald-600/"])):not([class*="bg-blue-500"]:not([class*="bg-blue-500/"])):not([class*="bg-blue-600"]:not([class*="bg-blue-600/"])):not([class*="bg-rose-500"]:not([class*="bg-rose-500/"])):not([class*="bg-rose-600"]:not([class*="bg-rose-600/"])):not([class*="bg-purple-500"]:not([class*="bg-purple-500/"])):not([class*="bg-purple-600"]:not([class*="bg-purple-600/"])):not([class*="bg-cyan-500"]:not([class*="bg-cyan-500/"])):not([class*="bg-cyan-600"]:not([class*="bg-cyan-600/"])):not([class*="bg-teal-500"]:not([class*="bg-teal-500/"])):not([class*="bg-teal-600"]:not([class*="bg-teal-600/"])):not([class*="bg-red-500"]:not([class*="bg-red-500/"])):not([class*="bg-red-600"]:not([class*="bg-red-600/"])):not([class*="bg-gradient-"]) {
+html:not(.dark) .text-white:not(.preserve-dark):not(.preserve-dark *):not([class*="bg-amber-500"]:not([class*="bg-amber-500/"])):not([class*="bg-amber-600"]:not([class*="bg-amber-600/"])):not([class*="bg-orange-500"]:not([class*="bg-orange-500/"])):not([class*="bg-orange-600"]:not([class*="bg-orange-600/"])):not([class*="bg-emerald-500"]:not([class*="bg-emerald-500/"])):not([class*="bg-emerald-600"]:not([class*="bg-emerald-600/"])):not([class*="bg-blue-500"]:not([class*="bg-blue-500/"])):not([class*="bg-blue-600"]:not([class*="bg-blue-600/"])):not([class*="bg-rose-500"]:not([class*="bg-rose-500/"])):not([class*="bg-rose-600"]:not([class*="bg-rose-600/"])):not([class*="bg-purple-500"]:not([class*="bg-purple-500/"])):not([class*="bg-purple-600"]:not([class*="bg-purple-600/"])):not([class*="bg-cyan-500"]:not([class*="bg-cyan-500/"])):not([class*="bg-cyan-600"]:not([class*="bg-cyan-600/"])):not([class*="bg-teal-500"]:not([class*="bg-teal-500/"])):not([class*="bg-teal-600"]:not([class*="bg-teal-600/"])):not([class*="bg-red-500"]:not([class*="bg-red-500/"])):not([class*="bg-red-600"]:not([class*="bg-red-600/"])):not([class*="bg-gradient-"]):not(.bg-black) {
   color: #0f172a !important;
+}
+
+/* White text nested inside solid/gradient colored surfaces stays white in
+   light mode (the rule above only inspects the element's own classes). */
+html:not(.dark) :is([class*="bg-gradient-"], .bg-black, .bg-amber-500, .bg-amber-600, .bg-orange-500, .bg-orange-600, .bg-emerald-500, .bg-emerald-600, .bg-teal-500, .bg-teal-600, .bg-cyan-500, .bg-cyan-600, .bg-blue-500, .bg-blue-600, .bg-purple-500, .bg-purple-600, .bg-rose-500, .bg-rose-600, .bg-red-500, .bg-red-600) .text-white:not(.preserve-dark *) {
+  color: #ffffff !important;
 }
 
 /* Accent Colors on Light Backgrounds - Replace washed-out neon yellows with crisp deep contrast */
@@ -265,17 +302,18 @@ html:not(.dark) .text-blue-300:not(.preserve-dark):not(.preserve-dark *):not([cl
   color: #1d4ed8 !important; /* blue-700 */
 }
 
-/* Tables in Light Mode */
-html:not(.dark) th {
+/* Tables in Light Mode — scoped so explicit cell colors (money rose/emerald,
+   status badges) and status-tinted rows keep their meaning in light mode. */
+html:not(.dark) th:not([class*="text-"]) {
   color: #334155 !important;
   font-weight: 700 !important;
 }
 
-html:not(.dark) td {
+html:not(.dark) td:not([class*="text-"]) {
   color: #0f172a !important;
 }
 
-html:not(.dark) tr:hover {
+html:not(.dark) tr:not([class*="bg-"]):hover {
   background-color: #f8fafc !important;
 }
 
@@ -387,6 +425,22 @@ html:not(.dark) ::-webkit-scrollbar-thumb:hover {
   }
   .no-print {
     display: none !important;
+  }
+  /* Thermal printers are monochrome: force receipt grays/reds to near-black
+     so secondary lines and KOT notes never print faint. The inverted
+     order-type badge keeps its white-on-black treatment. */
+  .print-area [class*="text-gray-"],
+  .print-area [class*="text-red-"],
+  .print-area [class*="text-stone-"] {
+    color: #111111 !important;
+  }
+  .print-area [class*="border-gray-"] {
+    border-color: #444444 !important;
+  }
+  .print-area .bg-black {
+    color: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }
 
@@ -593,3 +647,111 @@ html:not(.dark) .glass-topbar {
   .sidebar-item:hover, .kpi-card:hover, .staff-tile:hover { transform: none; }
   .page-enter, .table-card-enter, .kot-card-enter, .chart-bar-grow { animation: none; }
 }
+
+/* ==================================================== */
+/* ROUND 10 — THEME CONSISTENCY HARDENING               */
+/* Closes light/dark contrast gaps found in audit:      */
+/* slate palette, accent shades 200/500/600 + opacity   */
+/* forms, orange/yellow/teal/green/red hues, white      */
+/* borders, divide/border stone shades, dark-mode       */
+/* muted-text lift, neon tab contrast.                  */
+/* ==================================================== */
+
+/* --- Slate palette in light mode (CloudAiKeyPanel etc.) --- */
+html:not(.dark) .bg-slate-900:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .bg-slate-800:not(.preserve-dark):not(.preserve-dark *) {
+  background-color: #f1f5f9 !important;
+}
+html:not(.dark) .bg-slate-700:not(.preserve-dark):not(.preserve-dark *) {
+  background-color: #e2e8f0 !important;
+}
+html:not(.dark) .border-slate-700:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .border-slate-600:not(.preserve-dark):not(.preserve-dark *) {
+  border-color: #cbd5e1 !important;
+}
+html:not(.dark) .text-slate-100:not(.preserve-dark):not(.preserve-dark *) { color: #0f172a !important; }
+html:not(.dark) .text-slate-200:not(.preserve-dark):not(.preserve-dark *) { color: #1e293b !important; }
+html:not(.dark) .text-slate-300:not(.preserve-dark):not(.preserve-dark *) { color: #334155 !important; }
+html:not(.dark) .text-slate-400:not(.preserve-dark):not(.preserve-dark *) { color: #475569 !important; }
+html:not(.dark) .hover\:text-white:not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]):not(.bg-black):not(.bg-amber-500):not(.bg-amber-600):not(.bg-emerald-500):not(.bg-emerald-600):not(.bg-rose-500):not(.bg-rose-600):not(.bg-blue-500):not(.bg-blue-600):not(.bg-purple-500):not(.bg-purple-600):hover { color: #0f172a !important; }
+html:not(.dark) .hover\:bg-slate-700:not(.preserve-dark):not(.preserve-dark *):hover { background-color: #e2e8f0 !important; }
+
+/* --- Accent text shades that washed out on white (200/500/600 + /opacity) ---
+   Each hue maps to its 700 shade (>= 4.5:1 on white for small text).
+   Solid-bg/gradient elements are excluded; the descendant rule above
+   keeps nested white text white. */
+html:not(.dark) :is(.text-amber-200, .text-amber-500, .text-amber-600, [class*="text-amber-300/"], [class*="text-amber-400/"], [class*="text-amber-500/"]):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #b45309 !important; }
+html:not(.dark) :is(.text-orange-200, .text-orange-300, .text-orange-400, .text-orange-500, .text-orange-600, [class*="text-orange-400/"], [class*="text-orange-500/"]):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #c2410c !important; }
+html:not(.dark) :is(.text-yellow-200, .text-yellow-300, .text-yellow-400, .text-yellow-500, .text-yellow-600, [class*="text-yellow-400/"], [class*="text-yellow-500/"]):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #a16207 !important; }
+html:not(.dark) :is(.text-lime-300, .text-lime-400, .text-lime-500, .text-lime-600):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #4d7c0f !important; }
+html:not(.dark) :is(.text-green-300, .text-green-400, .text-green-500, .text-green-600, [class*="text-green-400/"], [class*="text-green-500/"]):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #15803d !important; }
+html:not(.dark) :is(.text-emerald-200, .text-emerald-500, .text-emerald-600, [class*="text-emerald-300/"], [class*="text-emerald-400/"], [class*="text-emerald-500/"]):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #047857 !important; }
+html:not(.dark) :is(.text-teal-200, .text-teal-300, .text-teal-400, .text-teal-500, .text-teal-600, [class*="text-teal-400/"], [class*="text-teal-500/"]):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #0f766e !important; }
+html:not(.dark) :is(.text-cyan-200, .text-cyan-500, .text-cyan-600, [class*="text-cyan-300/"], [class*="text-cyan-400/"], [class*="text-cyan-500/"]):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #0e7490 !important; }
+html:not(.dark) :is(.text-sky-300, .text-sky-400, .text-sky-500, .text-sky-600):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #0369a1 !important; }
+html:not(.dark) :is(.text-blue-200, .text-blue-500, .text-blue-600, [class*="text-blue-300/"], [class*="text-blue-400/"], [class*="text-blue-500/"]):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #1d4ed8 !important; }
+html:not(.dark) :is(.text-indigo-300, .text-indigo-400, .text-indigo-500, .text-indigo-600):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #4338ca !important; }
+html:not(.dark) :is(.text-violet-300, .text-violet-400, .text-violet-500, .text-violet-600):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #6d28d9 !important; }
+html:not(.dark) :is(.text-purple-200, .text-purple-500, .text-purple-600, [class*="text-purple-300/"], [class*="text-purple-400/"], [class*="text-purple-500/"]):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #7e22ce !important; }
+html:not(.dark) :is(.text-fuchsia-300, .text-fuchsia-400, .text-fuchsia-500, .text-fuchsia-600):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #a21caf !important; }
+html:not(.dark) :is(.text-pink-300, .text-pink-400, .text-pink-500, .text-pink-600):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #be185d !important; }
+html:not(.dark) :is(.text-rose-200, .text-rose-500, .text-rose-600, [class*="text-rose-300/"], [class*="text-rose-400/"], [class*="text-rose-500/"]):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #be123c !important; }
+html:not(.dark) :is(.text-red-300, .text-red-400, .text-red-500, .text-red-600, [class*="text-red-400/"], [class*="text-red-500/"]):not(.preserve-dark):not(.preserve-dark *):not([class*="bg-gradient-"]) { color: #b91c1c !important; }
+
+/* Hover accent text in light mode (icons/buttons that brighten on hover) */
+html:not(.dark) :is(.hover\:text-amber-400, .hover\:text-amber-500):not(.preserve-dark):not(.preserve-dark *):hover { color: #b45309 !important; }
+html:not(.dark) :is(.hover\:text-emerald-400, .hover\:text-emerald-500):not(.preserve-dark):not(.preserve-dark *):hover { color: #047857 !important; }
+html:not(.dark) :is(.hover\:text-rose-400, .hover\:text-rose-500):not(.preserve-dark):not(.preserve-dark *):hover { color: #be123c !important; }
+html:not(.dark) :is(.hover\:text-cyan-400, .hover\:text-cyan-500):not(.preserve-dark):not(.preserve-dark *):hover { color: #0e7490 !important; }
+
+/* --- White/black-alpha surfaces + stone border/divide shades in light --- */
+html:not(.dark) .bg-white\/5:not(.preserve-dark):not(.preserve-dark *) { background-color: rgba(15, 23, 42, 0.05) !important; }
+html:not(.dark) .border-white\/10:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .border-white\/15:not(.preserve-dark):not(.preserve-dark *) { border-color: rgba(15, 23, 42, 0.12) !important; }
+html:not(.dark) .border-white\/40:not(.preserve-dark):not(.preserve-dark *) { border-color: rgba(15, 23, 42, 0.3) !important; }
+html:not(.dark) .divide-stone-800:not(.preserve-dark):not(.preserve-dark *) > :not([hidden]) ~ :not([hidden]),
+html:not(.dark) .divide-stone-800\/60:not(.preserve-dark):not(.preserve-dark *) > :not([hidden]) ~ :not([hidden]) { border-color: #e2e8f0 !important; }
+html:not(.dark) .border-stone-600:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .border-stone-500\/30:not(.preserve-dark):not(.preserve-dark *) { border-color: #cbd5e1 !important; }
+html:not(.dark) .bg-stone-950\/85:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .bg-stone-950\/95:not(.preserve-dark):not(.preserve-dark *) { background-color: #ffffff !important; }
+html:not(.dark) .hover\:bg-stone-800\/60:not(.preserve-dark):not(.preserve-dark *):hover,
+html:not(.dark) .hover\:bg-stone-800\/80:not(.preserve-dark):not(.preserve-dark *):hover { background-color: #f1f5f9 !important; }
+html:not(.dark) .hover\:bg-stone-900\/60:not(.preserve-dark):not(.preserve-dark *):hover { background-color: #f1f5f9 !important; }
+
+/* Neon active tab: deepen gradient in light mode so white label passes AA */
+html:not(.dark) .neon-tab-active:not(.preserve-dark):not(.preserve-dark *) {
+  background: linear-gradient(135deg, #92400e, #9a3412) !important;
+  border-color: #b45309 !important;
+}
+
+/* Wallet card chip border on the light yellow gradient */
+html:not(.dark) .tokari-wallet-card .border-white\/15 { border-color: rgba(28, 25, 23, 0.25) !important; }
+
+/* --- Dark-mode muted-text lift ---
+   stone-500/600/700 on stone-950 measure ~3.9/3.0/2.3:1 — lift to
+   stone-400 (#a8a29e, ~7:1) unless the element carries its own
+   dark: text variant or sits on a light surface (print/amber). */
+.dark .text-stone-500:not([class*="dark:text-"]):not(.print-area *):not(.bg-white *):not(.bg-stone-50 *):not(.bg-stone-100 *):not(.bg-stone-200 *):not([class*="bg-amber-"]):not([class*="bg-white"]):not([class*="bg-stone-100"]):not([class*="bg-stone-200"]):not([class*="bg-stone-300"]) { color: #a8a29e; }
+.dark .text-stone-600:not([class*="dark:text-"]):not(.print-area *):not(.bg-white *):not(.bg-stone-50 *):not(.bg-stone-100 *):not(.bg-stone-200 *):not([class*="bg-amber-"]):not([class*="bg-white"]):not([class*="bg-stone-100"]):not([class*="bg-stone-200"]):not([class*="bg-stone-300"]) { color: #a8a29e; }
+.dark .text-stone-700:not([class*="dark:text-"]):not(.print-area *):not(.bg-white *):not(.bg-stone-50 *):not(.bg-stone-100 *):not(.bg-stone-200 *):not([class*="bg-amber-"]):not([class*="bg-white"]):not([class*="bg-stone-100"]):not([class*="bg-stone-200"]):not([class*="bg-stone-300"]) { color: #d6d3d1; }
+.dark .text-stone-800:not([class*="dark:text-"]):not(.print-area *):not(.bg-white *):not(.bg-stone-50 *):not(.bg-stone-100 *):not(.bg-stone-200 *):not([class*="bg-amber-"]):not([class*="bg-white"]):not([class*="bg-stone-100"]):not([class*="bg-stone-200"]):not([class*="bg-stone-300"]) { color: #e7e5e4; }
+.dark input::placeholder,
+.dark textarea::placeholder { color: #a8a29e; }
+
+/* Light stone borders are glaring on dark surfaces when no dark: pair exists */
+.dark .border-stone-200:not([class*="dark:border-"]):not(.print-area *) { border-color: #292524; }
+.dark .border-stone-300:not([class*="dark:border-"]):not(.print-area *) { border-color: #44403c; }
+.dark .border-stone-400:not([class*="dark:border-"]):not(.print-area *) { border-color: #57534e; }
+
+/* Chart SVG helpers driven by tokens */
+.chart-axis-text { fill: var(--chart-axis); }
+.chart-axis-strong { fill: var(--chart-axis-strong); }
+.chart-grid-line { stroke: var(--chart-grid); }
+.chart-track { stroke: var(--chart-track); }
+
+/* preserve-dark surfaces (login, lock screen, AI panel) stay dark in light
+   mode, so their muted stone text needs the same lift as dark mode. */
+html:not(.dark) .preserve-dark :is(.text-stone-500, .text-stone-600) { color: #a8a29e !important; }
+html:not(.dark) .preserve-dark .text-stone-700 { color: #d6d3d1 !important; }
+html:not(.dark) .preserve-dark :is(.text-amber-500\/80) { color: #fbbf24 !important; }
