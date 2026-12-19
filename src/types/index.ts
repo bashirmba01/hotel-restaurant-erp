@@ -317,6 +317,7 @@ export interface HotelRestaurantSettings {
   receiptFooterNote: string;
   lanSyncPin: string;
   logoUrl?: string;
+  logoScale?: number; // percent 50–200, default 100 — POS bill/KOT/sidebar logo size
   brandBannerUrl?: string;
   tagline?: string;
   taglineUrdu?: string;
