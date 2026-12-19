@@ -267,7 +267,7 @@ export const HotelRoomsView: React.FC = () => {
                 <div className="p-3.5 rounded-2xl bg-stone-900/95 border border-stone-800 space-y-2 text-xs text-stone-300 mb-3.5">
                   <div className="flex justify-between items-center text-stone-300 text-xs">
                     <span className="text-stone-400">{t('Rent/Night', 'کرایہ فی رات')}:</span>
-                    <span className="font-mono font-black text-sm text-amber-400">{formatMoney(room.basePricePerNight, settings)}</span>
+                    <span className="money-num font-black text-sm text-amber-400">{formatMoney(room.basePricePerNight, settings)}</span>
                   </div>
                   <div className="flex justify-between items-center text-stone-300 text-xs">
                     <span className="text-stone-400">{t('Floor & Capacity', 'فلور و گنجائش')}:</span>
@@ -529,7 +529,7 @@ export const HotelRoomsView: React.FC = () => {
                       <span className="font-bold text-white block">{item.description}</span>
                       <span className="text-[10px] text-stone-400">{item.date} • {item.category.toUpperCase()}</span>
                     </div>
-                    <span className="font-mono font-bold text-amber-400">{formatMoney(item.amount, settings)}</span>
+                    <span className="money-num font-bold text-amber-400">{formatMoney(item.amount, settings)}</span>
                   </div>
                 ))}
               </div>
@@ -545,15 +545,15 @@ export const HotelRoomsView: React.FC = () => {
                 <div className="p-3 rounded-2xl bg-stone-950 border border-stone-800 space-y-1.5 text-xs">
                   <div className="flex justify-between text-stone-400">
                     <span>{t('Total Charges (Room + Restaurant)', 'کل چارجز (روم کرایہ + ریستوران)')}:</span>
-                    <span className="font-mono">{formatMoney(totalCharges, settings)}</span>
+                    <span className="money-num">{formatMoney(totalCharges, settings)}</span>
                   </div>
                   <div className="flex justify-between text-emerald-400">
                     <span>{t('Advance Deposit Received', 'ایڈوانس ڈپازٹ وصول شدہ')}:</span>
-                    <span className="font-mono">-{formatMoney(activeGuestForFolio.advanceDeposit, settings)}</span>
+                    <span className="money-num">-{formatMoney(activeGuestForFolio.advanceDeposit, settings)}</span>
                   </div>
                   <div className="flex justify-between text-base font-black text-white pt-2 border-t border-stone-800">
                     <span>{t('Net Balance Due', 'بقایا واجب الادا')}:</span>
-                    <span className="font-mono text-amber-400">{formatMoney(balanceDue, settings)}</span>
+                    <span className="money-num text-amber-400">{formatMoney(balanceDue, settings)}</span>
                   </div>
 
                   <div className="pt-3 space-y-2.5">
