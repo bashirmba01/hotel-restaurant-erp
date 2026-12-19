@@ -313,10 +313,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
     const revFor = (type: string) =>
       activeToday.filter(o => o.orderType === type).reduce((s, o) => s + (o.totalAmount || 0), 0);
     return [
-      { key: 'dine_in', label: t('Dine In Tables', 'ڈائن اِن ٹیبلز', 'طاولات الصالة'), count: ordersByType.dineIn, percent: rawTotal ? Math.round((ordersByType.dineIn / denom) * 100) : 0, color: '#F59E0B', icon: '🍽️', revenue: revFor('dine_in') },
-      { key: 'takeaway', label: t('Takeaway Counter', 'ٹیک اوے کاؤنٹر', 'استلام سفري'), count: ordersByType.takeaway, percent: rawTotal ? Math.round((ordersByType.takeaway / denom) * 100) : 0, color: '#10B981', icon: '🥡', revenue: revFor('takeaway') },
-      { key: 'delivery', label: t('Online Delivery', 'آن لائن ہوم ڈلیوری', 'توصيل منزلي'), count: ordersByType.delivery, percent: rawTotal ? Math.round((ordersByType.delivery / denom) * 100) : 0, color: '#06B6D4', icon: '🛵', revenue: revFor('delivery') },
-      { key: 'room_service', label: t('Room Service', 'ہوٹل روم سروس', 'خدمة الغرف'), count: ordersByType.roomService, percent: rawTotal ? Math.round((ordersByType.roomService / denom) * 100) : 0, color: '#A855F7', icon: '🛎️', revenue: revFor('room_service') },
+      { key: 'dine_in', label: t('Dine In Tables', 'ڈائن اِن ٹیبلز', 'طاولات الصالة'), count: ordersByType.dineIn, percent: rawTotal ? Math.round((ordersByType.dineIn / denom) * 100) : 0, color: 'var(--chart-gold)', icon: '🍽️', revenue: revFor('dine_in') },
+      { key: 'takeaway', label: t('Takeaway Counter', 'ٹیک اوے کاؤنٹر', 'استلام سفري'), count: ordersByType.takeaway, percent: rawTotal ? Math.round((ordersByType.takeaway / denom) * 100) : 0, color: 'var(--chart-emerald)', icon: '🥡', revenue: revFor('takeaway') },
+      { key: 'delivery', label: t('Online Delivery', 'آن لائن ہوم ڈلیوری', 'توصيل منزلي'), count: ordersByType.delivery, percent: rawTotal ? Math.round((ordersByType.delivery / denom) * 100) : 0, color: 'var(--chart-cyan)', icon: '🛵', revenue: revFor('delivery') },
+      { key: 'room_service', label: t('Room Service', 'ہوٹل روم سروس', 'خدمة الغرف'), count: ordersByType.roomService, percent: rawTotal ? Math.round((ordersByType.roomService / denom) * 100) : 0, color: 'var(--chart-violet)', icon: '🛎️', revenue: revFor('room_service') },
     ];
   }, [ordersByType, todayOrders, t]);
 
@@ -516,10 +516,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
             .reduce((s, o) => s + (o.paymentMethod === 'cash' ? (o.totalAmount || 0) : o.paymentMethod === 'split' ? Number(o.splitPayments?.cash || 0) : 0), 0);
         });
         const kpis = [
-          { label: t('Aaj ki Sale', 'آج کی سیل', 'مبيعات اليوم'), value: formatMoney(aajKiSale, settings), sub: `${settledToday.length} ${t('settled bills', 'مکمل بل', 'فواتير')}`, icon: <TrendingUp className="h-5 w-5 text-emerald-400" />, tab: 'pos', spark: weeklyTrendData.map(d => d.sales), stroke: '#10b981' },
-          { label: t('Occupied Tables', 'بھرے ٹیبلز', 'الطاولات المشغولة'), value: `${occupiedTables}/${tables.length}`, sub: `${availableTables} ${t('Available', 'خالی', 'متاح')}`, icon: <LayoutGrid className="h-5 w-5 text-amber-400" />, tab: 'tables', spark: hourlyData.map(h => h.orders), stroke: '#f59e0b' },
-          { label: t('Pending Orders', 'زیرِ تکمیل آرڈرز', 'طلبات معلقة'), value: pendingOrders.length, sub: t('Kitchen Queue', 'کچن قطار', 'قائمة المطبخ'), icon: <ChefHat className="h-5 w-5 text-rose-400" />, tab: 'kitchen', spark: weeklyTrendData.map(d => d.orders), stroke: '#fb7185' },
-          { label: t('Cash Rokar', 'کیش روکر', 'النقدية'), value: formatMoney(counterCash, settings), sub: t('Cash received today', 'آج کی نقد وصولی', 'نقد اليوم'), icon: <Wallet className="h-5 w-5 text-emerald-400" />, tab: 'khata', spark: dailyCash, stroke: '#d4af37' },
+          { label: t('Aaj ki Sale', 'آج کی سیل', 'مبيعات اليوم'), value: formatMoney(aajKiSale, settings), sub: `${settledToday.length} ${t('settled bills', 'مکمل بل', 'فواتير')}`, icon: <TrendingUp className="h-5 w-5 text-emerald-400" />, tab: 'pos', spark: weeklyTrendData.map(d => d.sales), stroke: 'var(--chart-emerald)' },
+          { label: t('Occupied Tables', 'بھرے ٹیبلز', 'الطاولات المشغولة'), value: `${occupiedTables}/${tables.length}`, sub: `${availableTables} ${t('Available', 'خالی', 'متاح')}`, icon: <LayoutGrid className="h-5 w-5 text-amber-400" />, tab: 'tables', spark: hourlyData.map(h => h.orders), stroke: 'var(--chart-gold)' },
+          { label: t('Pending Orders', 'زیرِ تکمیل آرڈرز', 'طلبات معلقة'), value: pendingOrders.length, sub: t('Kitchen Queue', 'کچن قطار', 'قائمة المطبخ'), icon: <ChefHat className="h-5 w-5 text-rose-400" />, tab: 'kitchen', spark: weeklyTrendData.map(d => d.orders), stroke: 'var(--chart-rose)' },
+          { label: t('Cash Rokar', 'کیش روکر', 'النقدية'), value: formatMoney(counterCash, settings), sub: t('Cash received today', 'آج کی نقد وصولی', 'نقد اليوم'), icon: <Wallet className="h-5 w-5 text-emerald-400" />, tab: 'khata', spark: dailyCash, stroke: 'var(--chart-gold)' },
         ];
         return (
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
@@ -534,7 +534,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                   <span className="block text-[11px] font-black uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{k.label}</span>
                   <span className="block text-2xl sm:text-3xl font-black text-stone-900 dark:text-white font-mono tabular-nums my-1">{k.value}</span>
                   <span className="block text-[11px] text-stone-500 dark:text-stone-400 font-medium">{k.sub}</span>
-                  <Sparkline values={k.spark} stroke={k.stroke} fill={`${k.stroke}2e`} />
+                  <Sparkline values={k.spark} stroke={k.stroke} fill={`color-mix(in srgb, ${k.stroke} 18%, transparent)`} />
                 </span>
                 <span className="p-2.5 rounded-2xl bg-stone-900/90 border border-emerald-500/25 shrink-0">{k.icon}</span>
               </button>
@@ -552,10 +552,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
           </h3>
           <OccupancyDonut
             slices={[
-              { label: t('Dining', 'کھانا جاری', 'مشغولة'), count: tables.filter(x => x.status === 'occupied').length, color: '#f43f5e' },
-              { label: t('Billed', 'بل تیار', 'تمت فوترتها'), count: tables.filter(x => x.status === 'billed').length, color: '#3b82f6' },
-              { label: t('Reserved', 'بک', 'محجوزة'), count: tables.filter(x => x.status === 'reserved').length, color: '#f59e0b' },
-              { label: t('Available', 'خالی', 'متاحة'), count: tables.filter(x => x.status === 'vacant').length, color: '#10b981' },
+              { label: t('Dining', 'کھانا جاری', 'مشغولة'), count: tables.filter(x => x.status === 'occupied').length, color: 'var(--chart-rose)' },
+              { label: t('Billed', 'بل تیار', 'تمت فوترتها'), count: tables.filter(x => x.status === 'billed').length, color: 'var(--chart-blue)' },
+              { label: t('Reserved', 'بک', 'محجوزة'), count: tables.filter(x => x.status === 'reserved').length, color: 'var(--chart-gold)' },
+              { label: t('Available', 'خالی', 'متاحة'), count: tables.filter(x => x.status === 'vacant').length, color: 'var(--chart-emerald)' },
             ]}
             centerValue={`${occupiedTables}/${tables.length}`}
             centerLabel={t('tables busy now', 'ٹیبل اس وقت مصروف', 'طاولات مشغولة الآن')}
@@ -876,14 +876,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
             <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full h-44 sm:h-48 block overflow-visible">
               <defs>
                 <linearGradient id="rushGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#F59E0B" stopOpacity="0.45" />
-                  <stop offset="60%" stopColor="#F59E0B" stopOpacity="0.12" />
-                  <stop offset="100%" stopColor="#F59E0B" stopOpacity="0.01" />
+                  <stop offset="0%" style={{ stopColor: 'var(--chart-gold)' }} stopOpacity="0.45" />
+                  <stop offset="60%" style={{ stopColor: 'var(--chart-gold)' }} stopOpacity="0.12" />
+                  <stop offset="100%" style={{ stopColor: 'var(--chart-gold)' }} stopOpacity="0.01" />
                 </linearGradient>
                 <linearGradient id="trendGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#06B6D4" stopOpacity="0.45" />
-                  <stop offset="60%" stopColor="#06B6D4" stopOpacity="0.12" />
-                  <stop offset="100%" stopColor="#06B6D4" stopOpacity="0.01" />
+                  <stop offset="0%" style={{ stopColor: 'var(--chart-cyan)' }} stopOpacity="0.45" />
+                  <stop offset="60%" style={{ stopColor: 'var(--chart-cyan)' }} stopOpacity="0.12" />
+                  <stop offset="100%" style={{ stopColor: 'var(--chart-cyan)' }} stopOpacity="0.01" />
                 </linearGradient>
               </defs>
 
@@ -896,8 +896,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 const y = padT + plotH - (val / maxVal) * plotH;
                 return (
                   <g key={`${val}-${idx}`}>
-                    <line x1={padL} y1={y} x2={chartW - padR} y2={y} stroke="rgba(120, 113, 108, 0.22)" strokeDasharray="4 4" />
-                    <text x={padL - 8} y={y + 3} fill="#78716c" fontSize="10" fontFamily="monospace" textAnchor="end">
+                    <line x1={padL} y1={y} x2={chartW - padR} y2={y} className="chart-grid-line" strokeDasharray="4 4" />
+                    <text x={padL - 8} y={y + 3} className="chart-axis-text" fontSize="10" fontFamily="monospace" textAnchor="end">
                       {chartTab === 'rush' ? val : val >= 1000 ? `${Math.round(val / 1000)}k` : val}
                     </text>
                   </g>
@@ -913,7 +913,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                   <path
                     d={chartTab === 'rush' ? pathD : trendPathD}
                     fill="none"
-                    stroke={chartTab === 'rush' ? "#F59E0B" : "#06B6D4"}
+                    style={{ stroke: chartTab === 'rush' ? 'var(--chart-gold)' : 'var(--chart-cyan)' }}
                     strokeWidth="3"
                     strokeLinecap="round"
                   />
@@ -922,12 +922,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 <g>
                   <defs>
                     <linearGradient id="restCapAmber" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#fde047" />
-                      <stop offset="100%" stopColor="#f59e0b" />
+                      <stop offset="0%" style={{ stopColor: 'var(--chart-gold-soft)' }} />
+                      <stop offset="100%" style={{ stopColor: 'var(--chart-gold)' }} />
                     </linearGradient>
                     <linearGradient id="restCapCyan" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#bdf246" />
-                      <stop offset="100%" stopColor="#06b6d4" />
+                      <stop offset="0%" style={{ stopColor: 'var(--chart-cyan-soft)' }} />
+                      <stop offset="100%" style={{ stopColor: 'var(--chart-cyan)' }} />
                     </linearGradient>
                   </defs>
                   {(chartTab === 'rush' ? points : trendPoints).map((pt, idx, arr) => {
@@ -948,7 +948,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                           width={capW}
                           height={plotH}
                           rx={capW / 2}
-                          fill="rgba(120, 113, 108, 0.16)"
+                          style={{ fill: 'var(--chart-grid)' }}
                         />
                         <rect
                           x={rx}
@@ -978,7 +978,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                   >
                     {/* Hover vertical scanning bar */}
                     {isHovered && (
-                      <line x1={pt.x} y1={padT} x2={pt.x} y2={padT + plotH} stroke={chartTab === 'rush' ? "#F59E0B" : "#06B6D4"} strokeWidth="1.5" strokeDasharray="3 3" opacity="0.8" />
+                      <line x1={pt.x} y1={padT} x2={pt.x} y2={padT + plotH} style={{ stroke: chartTab === 'rush' ? 'var(--chart-gold)' : 'var(--chart-cyan)' }} strokeWidth="1.5" strokeDasharray="3 3" opacity="0.8" />
                     )}
 
                     {/* Dot */}
@@ -986,8 +986,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                       cx={pt.x}
                       cy={pt.y}
                       r={isHovered ? 6 : isPeak ? 4.5 : 3.5}
-                      fill={isHovered ? '#FFFFFF' : isPeak ? (chartTab === 'rush' ? '#F59E0B' : '#06B6D4') : '#1c1917'}
-                      stroke={chartTab === 'rush' ? "#F59E0B" : "#06B6D4"}
+                      style={{ fill: isHovered ? 'var(--chart-axis-strong)' : isPeak ? (chartTab === 'rush' ? 'var(--chart-gold)' : 'var(--chart-cyan)') : 'var(--chart-point)', stroke: chartTab === 'rush' ? 'var(--chart-gold)' : 'var(--chart-cyan)' }}
                       strokeWidth={isHovered ? 3 : 2}
                     />
 
@@ -995,7 +994,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                     <text
                       x={pt.x}
                       y={chartH - 8}
-                      fill={isHovered ? '#FFFFFF' : '#78716c'}
+                      className={isHovered ? 'chart-axis-strong' : 'chart-axis-text'}
                       fontSize={isHovered ? '11' : '9.5'}
                       fontWeight={isHovered ? 'bold' : 'normal'}
                       fontFamily="monospace"
@@ -1263,10 +1262,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               const roomService = Number(ordersByType.roomService) || 0;
               const totalCh = dineIn + takeaway + delivery + roomService;
               const segs = totalCh > 0 ? [
-                { count: dineIn, color: '#F59E0B' },
-                { count: takeaway, color: '#10B981' },
-                { count: delivery, color: '#06B6D4' },
-                { count: roomService, color: '#A855F7' },
+                { count: dineIn, color: 'var(--chart-gold)' },
+                { count: takeaway, color: 'var(--chart-emerald)' },
+                { count: delivery, color: 'var(--chart-cyan)' },
+                { count: roomService, color: 'var(--chart-violet)' },
               ].reduce<{ offset: number; items: { len: number; offset: number; color: string }[] }>((acc, s) => {
                 const len = (s.count / totalCh) * C;
                 if (len > 0) acc.items.push({ len, offset: acc.offset, color: s.color });
@@ -1276,7 +1275,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               return (
                 <div className="relative w-40 h-40 shrink-0 flex items-center justify-center">
                   <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
-                    <circle cx="50" cy="50" r="38" fill="none" stroke="#292524" strokeWidth="14" />
+                    <circle cx="50" cy="50" r="38" fill="none" className="chart-track" strokeWidth="14" />
                     {segs.map((seg, i) => (
                       <circle
                         key={i}
@@ -1284,7 +1283,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                         cy="50"
                         r="38"
                         fill="none"
-                        stroke={seg.color}
+                        style={{ stroke: seg.color }}
                         strokeWidth="14"
                         strokeDasharray={`${seg.len.toFixed(2)} ${C.toFixed(2)}`}
                         strokeDashoffset={seg.offset.toFixed(2)}
@@ -1487,7 +1486,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
           ) : (
             <div className="space-y-2.5 max-h-80 overflow-y-auto pe-1 custom-scrollbar">
               {recentOrders.map(order => (
-                <div key={order.id} className="p-3 rounded-2xl bg-stone-900/80 border border-stone-800/90 flex items-center justify-between gap-3 hover:bg-stone-850 transition-colors">
+                <div key={order.id} className="p-3 rounded-2xl bg-stone-900/80 border border-stone-800/90 flex items-center justify-between gap-3 hover:bg-stone-800 transition-colors">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="font-mono text-xs text-amber-400 font-black w-14 shrink-0">
                       #{order.orderNumber}
