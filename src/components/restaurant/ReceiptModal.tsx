@@ -5,6 +5,7 @@ import { Printer, X, Receipt, Wifi, QrCode, Send } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { createWhatsAppLink } from '../../utils/whatsapp';
+import { logoHeightPx, logoMaxWidthPx } from '../../utils/logoImage';
 
 interface ReceiptModalProps {
   order: RestaurantOrder | null;
@@ -140,7 +141,15 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
           {/* Top Logo */}
           {custom.showLogo && settings.logoUrl && (
             <div className="flex justify-center pb-1">
-              <img src={settings.logoUrl} alt="Logo" className="h-12 w-auto object-contain max-w-[140px]" />
+              <img
+                src={settings.logoUrl}
+                alt="Logo"
+                className="w-auto object-contain"
+                style={{
+                  height: `${logoHeightPx(48, settings.logoScale)}px`,
+                  maxWidth: `${logoMaxWidthPx(140, settings.logoScale)}px`,
+                }}
+              />
             </div>
           )}
 

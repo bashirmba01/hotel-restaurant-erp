@@ -4,6 +4,7 @@ import { dataService } from '../../services/dataService';
 import { restaurantSaasService, getRestaurantTenantDomain } from '../../services/saasSubscriptionService';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
+import { processLogoFile, clampLogoScale, logoHeightPx, LOGO_SCALE_MIN, LOGO_SCALE_MAX } from '../../utils/logoImage';
 import {
   Settings,
   Save,
@@ -207,15 +208,28 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
     setTimeout(() => setSavedSuccess(false), 3000);
   };
 
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const [logoError, setLogoError] = useState('');
+  const [logoBusy, setLogoBusy] = useState(false);
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const dataUrl = ev.target?.result as string;
-      persistInstantSettings(prev => ({ ...prev, logoUrl: dataUrl }));
-    };
-    reader.readAsDataURL(file);
+    setLogoError('');
+    setLogoBusy(true);
+    try {
+      // Validates PNG/JPG/WebP and downscales large images to max 1024px.
+      const processed = await processLogoFile(file);
+      persistInstantSettings(prev => ({ ...prev, logoUrl: processed.dataUrl }));
+    } catch (err) {
+      setLogoError(err instanceof Error ? err.message : 'Logo upload nahi ho saka.');
+    } finally {
+      setLogoBusy(false);
+      if (logoInputRef.current) logoInputRef.current.value = '';
+    }
+  };
+
+  const handleLogoScale = (value: number) => {
+    persistInstantSettings(prev => ({ ...prev, logoScale: clampLogoScale(value) }));
   };
 
   const handleRemoveLogo = () => {
@@ -932,10 +946,58 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
               <input
                 ref={logoInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp"
                 className="hidden"
                 onChange={handleLogoUpload}
               />
+              <p className="text-[11px] text-stone-400">
+                {t('PNG, JPG ya WebP — bari image khud 1024px tak choti ho jati hai.', 'PNG، JPG یا WebP — بڑی تصویر خود 1024px تک چھوٹی ہو جاتی ہے۔')}
+              </p>
+              {logoBusy && <p className="text-[11px] text-amber-300">{t('Logo process ho raha hai…', 'لوگو پروسیس ہو رہا ہے…')}</p>}
+              {logoError && <p className="text-[11px] font-bold text-rose-400">{logoError}</p>}
+            </div>
+          </div>
+
+          {/* Logo scale + bill preview */}
+          <div className="pt-2 border-t border-stone-800 space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="logo-scale" className="text-xs font-bold text-stone-200">
+                {t('Logo Size (Bill / KOT / Sidebar)', 'لوگو سائز (بل / KOT / سائڈ بار)')}
+              </label>
+              <span className="text-xs font-black text-amber-300">{clampLogoScale(formData.logoScale)}%</span>
+            </div>
+            <input
+              id="logo-scale"
+              type="range"
+              min={LOGO_SCALE_MIN}
+              max={LOGO_SCALE_MAX}
+              step={5}
+              value={clampLogoScale(formData.logoScale)}
+              onChange={(e) => handleLogoScale(Number(e.target.value))}
+              className="w-full accent-amber-500 cursor-pointer"
+              aria-label={t('Logo size percent', 'لوگو سائز فیصد')}
+            />
+            <div className="flex justify-between text-[10px] text-stone-400">
+              <span>{LOGO_SCALE_MIN}%</span>
+              <button type="button" onClick={() => handleLogoScale(100)} className="font-bold text-amber-400 hover:text-amber-300 cursor-pointer">
+                {t('Reset 100%', '100% پر واپس')}
+              </button>
+              <span>{LOGO_SCALE_MAX}%</span>
+            </div>
+            {/* Receipt-style preview at chosen scale */}
+            <div className="bg-white text-black rounded-xl p-3 text-center space-y-1">
+              {formData.logoUrl ? (
+                <img
+                  src={formData.logoUrl}
+                  alt="Logo preview"
+                  className="mx-auto w-auto object-contain"
+                  style={{ height: `${logoHeightPx(48, formData.logoScale)}px`, maxWidth: '220px' }}
+                />
+              ) : (
+                <p className="text-[11px] text-stone-500">{t('Logo nahi hai — bill par sirf naam ayega.', 'لوگو نہیں ہے — بل پر صرف نام آئے گا۔')}</p>
+              )}
+              <p className="font-black text-sm uppercase tracking-wide">{formData.businessName || 'Restaurant'}</p>
+              <p className="text-[10px] text-stone-500">{t('Bill preview — size yahi print hoga', 'بل پیش منظر — سائز یہی پرنٹ ہوگا')}</p>
             </div>
           </div>
         </div>

@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { computeBill, clampDiscount, computeSubtotal } from '../src/utils/billing.ts';
 import { formatMoney } from '../src/utils/money.ts';
+import { validateLogoFile, computeDownscale, clampLogoScale, logoHeightPx, logoMaxWidthPx } from '../src/utils/logoImage.ts';
 
 let pass = 0, fail = 0;
 const check = (name, cond, extra = '') => {
@@ -80,6 +81,32 @@ const incItems = [
 ];
 check('incremental subtotal includes KOT2 item', computeSubtotal(incItems) === 1120);
 check('settle total incl incremental = 1232 @10%', computeBill({ subtotal: computeSubtotal(incItems), discount: 0, gstRate: 5, serviceChargeRate: 5, serviceApplies: true }).total === 1232);
+
+// Logo settings (upload validation, downscale, scale persists + applies)
+check('logo PNG accepted', validateLogoFile({ type: 'image/png', size: 500000 }) === null);
+check('logo JPG accepted', validateLogoFile({ type: 'image/jpeg', size: 500000 }) === null);
+check('logo WebP accepted', validateLogoFile({ type: 'image/webp', size: 500000 }) === null);
+check('logo GIF rejected', validateLogoFile({ type: 'image/gif', size: 500000 }) !== null);
+check('logo oversize rejected', validateLogoFile({ type: 'image/png', size: 16 * 1024 * 1024 }) !== null);
+check('logo empty rejected', validateLogoFile({ type: 'image/png', size: 0 }) !== null);
+const big = computeDownscale(4000, 2000);
+check('large logo downscales to 1024', big.width === 1024 && big.height === 512 && big.scaled === true);
+const small = computeDownscale(512, 512);
+check('small logo untouched', small.width === 512 && small.scaled === false);
+check('scale clamps low', clampLogoScale(10) === 50);
+check('scale clamps high', clampLogoScale(500) === 200);
+check('scale default 100', clampLogoScale(undefined) === 100);
+check('receipt logo height scales 150%', logoHeightPx(48, 150) === 72);
+check('receipt logo width scales 50%', logoMaxWidthPx(140, 50) === 70);
+const settingsView = src('src/components/settings/RestaurantSettingsView.tsx');
+check('settings logo upload validates+downscales', settingsView.includes('processLogoFile') && settingsView.includes('accept="image/png,image/jpeg,image/webp"'));
+check('settings logo scale slider 50-200', settingsView.includes('id="logo-scale"') && settingsView.includes('LOGO_SCALE_MIN') && settingsView.includes('LOGO_SCALE_MAX'));
+check('settings logo scale persists', settingsView.includes('logoScale: clampLogoScale(value)') && settingsView.includes('persistInstantSettings'));
+check('settings logo preview at scale', settingsView.includes('logoHeightPx(48, formData.logoScale)'));
+check('receipt logo applies scale', src('src/components/restaurant/ReceiptModal.tsx').includes('logoHeightPx(48, settings.logoScale)'));
+check('KOT logo applies scale', src('src/components/restaurant/KotModal.tsx').includes('logoHeightPx(36, settings.logoScale)'));
+check('sidebar logo applies scale', src('src/components/layout/Sidebar.tsx').includes('logoHeightPx(40, settings.logoScale)'));
+check('logoScale in settings type', src('src/types/index.ts').includes('logoScale?: number'));
 
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

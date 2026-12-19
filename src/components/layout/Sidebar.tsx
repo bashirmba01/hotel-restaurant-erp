@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { logoHeightPx } from '../../utils/logoImage';
 import {
   UtensilsCrossed,
   LayoutGrid,
@@ -114,9 +115,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const mobilePrimary = tabs.slice(0, 4);
   const mobileRest = tabs.slice(4);
 
+  const brandLogoPx = Math.min(64, Math.max(24, logoHeightPx(40, settings.logoScale)));
   const brand = (
     <div className="flex items-center gap-2.5 min-w-0">
-      <div className="h-10 w-10 rounded-2xl bg-gradient-to-tr from-emerald-600 via-emerald-500 to-amber-400 p-[2px] shadow-md shadow-emerald-500/25 overflow-hidden shrink-0">
+      <div
+        className="rounded-2xl bg-gradient-to-tr from-emerald-600 via-emerald-500 to-amber-400 p-[2px] shadow-md shadow-emerald-500/25 overflow-hidden shrink-0"
+        style={{ height: `${brandLogoPx}px`, width: `${brandLogoPx}px` }}
+      >
         {settings.logoUrl ? (
           <img src={settings.logoUrl} alt="Logo" className="h-full w-full rounded-2xl object-cover" />
         ) : (
@@ -177,7 +182,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <aside className={`glass-sidebar no-print hidden lg:flex flex-col ${collapsed ? 'w-[76px]' : 'w-60 xl:w-64'} shrink-0 sticky top-0 h-screen z-40 transition-[width] duration-300`}>
         <div className={`border-b border-emerald-500/15 ${collapsed ? 'p-3 flex flex-col items-center gap-2' : 'p-4 flex items-start justify-between gap-2'}`}>
           {collapsed ? (
-            <div className="h-10 w-10 rounded-2xl bg-gradient-to-tr from-emerald-600 via-emerald-500 to-amber-400 p-[2px] shadow-md shadow-emerald-500/25 overflow-hidden shrink-0">
+            <div
+              className="rounded-2xl bg-gradient-to-tr from-emerald-600 via-emerald-500 to-amber-400 p-[2px] shadow-md shadow-emerald-500/25 overflow-hidden shrink-0"
+              style={{ height: `${brandLogoPx}px`, width: `${brandLogoPx}px` }}
+            >
               {settings.logoUrl ? (
                 <img src={settings.logoUrl} alt="Logo" className="h-full w-full rounded-2xl object-cover" />
               ) : (
