@@ -26,6 +26,8 @@ import {
   Upload,
   Key,
   Lock,
+  Eye,
+  EyeOff,
   Mail,
   Image as ImageIcon
 } from 'lucide-react';
@@ -38,6 +40,7 @@ export const StaffManagementView: React.FC = () => {
 
   // Modal State
   const [modalOpen, setModalOpen] = useState(false);
+  const [showStaffPin, setShowStaffPin] = useState(false);
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null);
 
   // Detail Drawer for Staff Orders
@@ -83,6 +86,7 @@ export const StaffManagementView: React.FC = () => {
   };
 
   const handleOpenAdd = () => {
+    setShowStaffPin(false);
     setEditingEmp(null);
     const pin = `${Math.floor(1000 + Math.random() * 9000)}`;
     setFormData({
@@ -104,6 +108,7 @@ export const StaffManagementView: React.FC = () => {
   };
 
   const handleOpenEdit = (emp: Employee) => {
+    setShowStaffPin(false);
     setEditingEmp(emp);
     setFormData(emp);
     setModalOpen(true);
@@ -213,25 +218,25 @@ export const StaffManagementView: React.FC = () => {
         </div>
 
         <div className="p-4 rounded-2xl glass-card border border-amber-500/30 shadow-lg">
-          <p className="text-xs text-amber-400/90 font-bold mb-1">{t('Orders Booked', 'بک شدہ آرڈرز')}</p>
+          <p className="text-xs text-amber-700 dark:text-amber-300 font-bold mb-1">{t('Orders Booked', 'بک شدہ آرڈرز')}</p>
           <p className="text-2xl font-mono font-black text-white">{overallTotalOrders}</p>
           <span className="text-[10px] text-stone-400">{t('By registered staff', 'اسٹاف کے ذریعے')}</span>
         </div>
 
         <div className="p-4 rounded-2xl glass-card border border-emerald-500/30 shadow-lg">
-          <p className="text-xs text-emerald-400/90 font-bold mb-1">{t('Staff Sales Volume', 'اسٹاف کی کل سیل')}</p>
+          <p className="text-xs text-emerald-700 dark:text-emerald-300 font-bold mb-1">{t('Staff Sales Volume', 'اسٹاف کی کل سیل')}</p>
           <p className="text-2xl font-mono font-black text-emerald-400">{formatMoney(overallTotalSales, settings)}</p>
           <span className="text-[10px] text-stone-400">{t('Total sales generated', 'کل جنریٹ شدہ آمدنی')}</span>
         </div>
 
         <div className="p-4 rounded-2xl glass-card border border-cyan-500/30 shadow-lg">
-          <p className="text-xs text-cyan-400/90 font-bold mb-1">{t('Commissions Earned', 'کل کمیشن')}</p>
+          <p className="text-xs text-cyan-700 dark:text-cyan-300 font-bold mb-1">{t('Commissions Earned', 'کل کمیشن')}</p>
           <p className="text-2xl font-mono font-black text-cyan-400">{formatMoney(overallTotalCommission, settings)}</p>
           <span className="text-[10px] text-stone-400">{t('Sales % incentives', 'سیل پر مراعات')}</span>
         </div>
 
         <div className="p-4 rounded-2xl glass-card border border-purple-500/30 shadow-lg col-span-2 lg:col-span-1">
-          <p className="text-xs text-purple-400/90 font-bold mb-1">{t('Total Payroll Due', 'تنخواہ + کمیشن')}</p>
+          <p className="text-xs text-purple-700 dark:text-purple-300 font-bold mb-1">{t('Total Payroll Due', 'تنخواہ + کمیشن')}</p>
           <p className="text-2xl font-mono font-black text-purple-400">{formatMoney(overallPayroll, settings)}</p>
           <span className="text-[10px] text-stone-400">{t('Base + Commission', 'تنخواہ اور کمیشن')}</span>
         </div>
@@ -542,7 +547,7 @@ export const StaffManagementView: React.FC = () => {
                 </div>
 
                 {/* Preset Avatars */}
-                <div className="flex items-center gap-2 overflow-x-auto pb-1 custom-scrollbar">
+                <div className="flex flex-wrap items-center gap-2 max-w-full pb-1">
                   {PRESET_STAFF_AVATARS.map((preset, idx) => (
                     <button
                       key={idx}
@@ -590,14 +595,22 @@ export const StaffManagementView: React.FC = () => {
                       <Lock className="h-3 w-3 text-stone-400" />
                       {t('App Password / 4-Digit PIN', 'موبائل ایپ پاس ورڈ / پن')} *
                     </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. 1002"
-                      value={formData.loginPin || formData.loginPassword || ''}
-                      onChange={e => setFormData({ ...formData, loginPin: e.target.value, loginPassword: e.target.value })}
-                      className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-1.5 text-xs font-mono font-bold text-amber-400"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showStaffPin ? 'text' : 'password'}
+                        required
+                        placeholder="e.g. 1002"
+                        value={formData.loginPin || formData.loginPassword || ''}
+                        onChange={e => setFormData({ ...formData, loginPin: e.target.value, loginPassword: e.target.value })}
+                        className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 pe-10 py-1.5 text-xs font-mono font-bold text-amber-400"
+                        inputMode="numeric"
+                        autoComplete="new-password"
+                        maxLength={12}
+                      />
+                      <button type="button" onClick={() => setShowStaffPin(!showStaffPin)} aria-label={showStaffPin ? 'Hide PIN' : 'Show PIN'} className="absolute inset-y-0 end-0 pe-3 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer">
+                        {showStaffPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
