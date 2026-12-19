@@ -225,19 +225,19 @@ export const StaffManagementView: React.FC = () => {
 
         <div className="p-4 rounded-2xl glass-card border border-emerald-500/30 shadow-lg">
           <p className="text-xs text-emerald-700 dark:text-emerald-300 font-bold mb-1">{t('Staff Sales Volume', 'اسٹاف کی کل سیل')}</p>
-          <p className="text-2xl font-mono font-black text-emerald-400">{formatMoney(overallTotalSales, settings)}</p>
+          <p className="text-2xl money-num font-black text-emerald-400">{formatMoney(overallTotalSales, settings)}</p>
           <span className="text-[10px] text-stone-400">{t('Total sales generated', 'کل جنریٹ شدہ آمدنی')}</span>
         </div>
 
         <div className="p-4 rounded-2xl glass-card border border-cyan-500/30 shadow-lg">
           <p className="text-xs text-cyan-700 dark:text-cyan-300 font-bold mb-1">{t('Commissions Earned', 'کل کمیشن')}</p>
-          <p className="text-2xl font-mono font-black text-cyan-400">{formatMoney(overallTotalCommission, settings)}</p>
+          <p className="text-2xl money-num font-black text-cyan-400">{formatMoney(overallTotalCommission, settings)}</p>
           <span className="text-[10px] text-stone-400">{t('Sales % incentives', 'سیل پر مراعات')}</span>
         </div>
 
         <div className="p-4 rounded-2xl glass-card border border-purple-500/30 shadow-lg col-span-2 lg:col-span-1">
           <p className="text-xs text-purple-700 dark:text-purple-300 font-bold mb-1">{t('Total Payroll Due', 'تنخواہ + کمیشن')}</p>
-          <p className="text-2xl font-mono font-black text-purple-400">{formatMoney(overallPayroll, settings)}</p>
+          <p className="text-2xl money-num font-black text-purple-400">{formatMoney(overallPayroll, settings)}</p>
           <span className="text-[10px] text-stone-400">{t('Base + Commission', 'تنخواہ اور کمیشن')}</span>
         </div>
       </div>
@@ -309,7 +309,7 @@ export const StaffManagementView: React.FC = () => {
                   {emp.phone || 'N/A'}
                 </td>
 
-                <td className="py-3 text-center font-mono font-bold text-stone-300">
+                <td className="py-3 text-center money-num font-bold text-stone-300">
                   {formatMoney(emp.baseSalary, settings)}
                 </td>
 
@@ -323,15 +323,15 @@ export const StaffManagementView: React.FC = () => {
                   </span>
                 </td>
 
-                <td className="py-3 text-center font-mono font-bold text-emerald-400">
+                <td className="py-3 text-center money-num font-bold text-emerald-400">
                   {formatMoney(totalSales, settings)}
                 </td>
 
-                <td className="py-3 text-center font-mono font-black text-cyan-400">
+                <td className="py-3 text-center money-num font-black text-cyan-400">
                   {formatMoney(totalCommission, settings)}
                 </td>
 
-                <td className="py-3 text-center font-mono font-black text-amber-400 text-sm">
+                <td className="py-3 text-center money-num font-black text-amber-400 text-sm">
                   {formatMoney(netPayout, settings)}
                 </td>
 
@@ -689,10 +689,10 @@ export const StaffManagementView: React.FC = () => {
                     </div>
 
                     <div className="text-end">
-                      <span className="font-mono font-black text-white block">
+                      <span className="money-num font-black text-white block">
                         {formatMoney(order.totalAmount, settings)}
                       </span>
-                      <span className="text-[10px] font-mono text-cyan-400 font-bold">
+                      <span className="text-[10px] money-num text-cyan-400 font-bold">
                         +{t('Comm.', 'کمیشن')}: {formatMoney(order.waiterCommission || Math.round((order.subtotal * selectedStaffForOrders.commissionRate) / 100), settings)}
                       </span>
                     </div>
