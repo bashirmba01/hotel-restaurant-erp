@@ -519,7 +519,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
             className={`p-4 rounded-2xl border-2 transition-all cursor-pointer relative min-h-[110px] flex flex-col justify-between ${
               formData.activeMode === 'restaurant_only'
                 ? 'bg-amber-500/15 border-amber-500 text-white shadow-md ring-2 ring-amber-500/40'
-                : 'bg-stone-900 border-stone-800 text-stone-400 hover:border-stone-700 hover:bg-stone-850'
+                : 'bg-stone-900 border-stone-800 text-stone-400 hover:border-stone-700 hover:bg-stone-800'
             }`}
           >
             {formData.activeMode === 'restaurant_only' && (
@@ -546,7 +546,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
             className={`p-4 rounded-2xl border-2 transition-all cursor-pointer relative min-h-[110px] flex flex-col justify-between ${
               formData.activeMode === 'hotel_and_restaurant'
                 ? 'bg-cyan-500/15 border-cyan-500 text-white shadow-md ring-2 ring-cyan-500/40'
-                : 'bg-stone-900 border-stone-800 text-stone-400 hover:border-stone-700 hover:bg-stone-850'
+                : 'bg-stone-900 border-stone-800 text-stone-400 hover:border-stone-700 hover:bg-stone-800'
             }`}
           >
             {formData.activeMode === 'hotel_and_restaurant' && (
