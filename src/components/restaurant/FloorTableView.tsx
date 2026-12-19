@@ -53,7 +53,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
     if (!order?.timestamp) return null;
     const mins = Math.max(0, Math.floor((now - new Date(order.timestamp).getTime()) / 60000));
     if (mins < 1) return t('Just now', 'ابھی ابھی');
-    if (mins < 60) return `${mins}m`;
+    if (mins < 60) return `${mins} min`;
     return `${Math.floor(mins / 60)}h ${mins % 60}m`;
   };
 
@@ -509,12 +509,15 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
           {filteredTables.map((table, tableIdx) => {
             const badge = getStatusBadge(table.status);
             const elapsed = elapsedForTable(table);
+            const activeOrder = getActiveOrderForTable(table);
+            const orderItemCount = activeOrder ? activeOrder.items.reduce((sum, i) => sum + (i.qty || 0), 0) : 0;
+            const waiterLabel = table.waiterName || activeOrder?.waiterName;
 
             return (
               <div
                 key={table.id}
                 style={{ animationDelay: `${Math.min(tableIdx, 12) * 45}ms` }}
-                className={`table-card-enter p-5 rounded-3xl glass-card neon-card border transition-all duration-300 hover:-translate-y-1 relative overflow-hidden flex flex-col justify-between min-h-[240px] shadow-lg group ${
+                className={`table-card-enter p-4 rounded-3xl glass-card neon-card border transition-all duration-300 hover:-translate-y-1 relative overflow-hidden flex flex-col min-h-[205px] shadow-lg group ${
                   table.status === 'occupied'
                     ? 'table-glow-occupied border-rose-500/50 bg-rose-950/15'
                     : table.status === 'billed'
@@ -524,85 +527,106 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                     : 'border-stone-800 hover:border-emerald-500/50 hover:shadow-[0_0_20px_rgba(16,185,129,0.2)]'
                 }`}
               >
-                {/* Card Top: Quick QR, Edit & Delete Controls */}
-                <div className="absolute top-3 end-3 flex items-center gap-1 opacity-85 group-hover:opacity-100 transition-opacity z-10 bg-stone-900/90 rounded-xl p-1 border border-stone-800 shadow-md">
-                  <button
-                    onClick={async () => {
-                      const baseUrl = `${window.location.origin}${window.location.pathname}`;
-                      const url = `${baseUrl}?qr_table=${encodeURIComponent(table.tableNumber)}`;
-                      const dataUrl = await QRCode.toDataURL(url, { width: 280, margin: 2 });
-                      setQrTableModal({ table, dataUrl, url });
-                    }}
-                    className="p-1 rounded-lg text-stone-400 hover:text-cyan-400 hover:bg-stone-800 transition-colors cursor-pointer"
-                    title={t('Table QR Self-Order Code', 'ٹیبل QR مینیو کارڈ')}
-                  >
-                    <QrCode className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handleOpenEditTable(table)}
-                    className="p-1 rounded-lg text-stone-400 hover:text-amber-400 hover:bg-stone-800 transition-colors"
-                    title={t('Edit Table', 'ٹیبل ترمیم کریں')}
-                  >
-                    <Edit className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handleDeleteTable(table)}
-                    className="p-1 rounded-lg text-stone-400 hover:text-rose-400 hover:bg-stone-800 transition-colors"
-                    title={t('Delete Table', 'ٹیبل حذف کریں')}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                {/* Card Header */}
-                <div>
-                  <div className="flex items-center justify-between gap-3 mb-3.5">
-                    <div className="flex items-center gap-3">
-                      <div className="h-12 w-12 rounded-2xl bg-stone-900 border-2 border-stone-800 flex items-center justify-center font-mono font-black text-lg text-white shadow-inner shrink-0 group-hover:border-amber-500/40 transition-colors">
-                        {table.tableNumber}
-                      </div>
-                      <div>
-                        <span className="text-sm font-black text-white block">
-                          {t('Table', 'ٹیبل')} {table.tableNumber}
-                        </span>
-                        <span className="text-xs text-stone-400 flex items-center gap-1 font-semibold mt-0.5">
-                          <Users className="h-3.5 w-3.5 text-stone-400" />
-                          {table.capacity} {t('Persons', 'افراد')}
-                        </span>
-                      </div>
+                {/* Card Header: title + in-flow QR/Edit/Delete cluster (never overlaps the status chip) */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="h-10 w-10 rounded-2xl bg-stone-900 border-2 border-stone-800 flex items-center justify-center font-mono font-black text-base text-white shadow-inner shrink-0 group-hover:border-amber-500/40 transition-colors">
+                      {table.tableNumber}
                     </div>
-
-                    {/* Status Badge */}
-                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-black border flex items-center gap-1.5 shrink-0 ${badge.color}`}>
-                      <span className={`h-2 w-2 rounded-full ${badge.dot}`} />
-                      {badge.label}
-                    </span>
+                    <div className="min-w-0">
+                      <span className="text-sm font-black text-white block truncate">
+                        {t('Table', 'ٹیبل')} {table.tableNumber}
+                      </span>
+                      <span className="text-xs text-stone-400 flex items-center gap-1 font-semibold mt-0.5 whitespace-nowrap">
+                        <Users className="h-3.5 w-3.5 text-stone-400 shrink-0" />
+                        {table.capacity} {t('Persons', 'افراد')}
+                      </span>
+                    </div>
                   </div>
 
-                  {/* Table Details (Timer, Waiter, Guests) */}
-                  {table.status === 'occupied' && (
-                    <div className="p-3 rounded-2xl bg-stone-900/95 border border-stone-800 space-y-1.5 text-xs text-stone-300 mb-3">
-                      <div className="flex justify-between items-center text-rose-400 font-bold">
-                        <span className="flex items-center gap-1.5 font-bold">
-                          <Clock className="h-3.5 w-3.5" />
-                          {t('Time:', 'وقت:')}
-                        </span>
-                        <span className="elapsed-chip font-mono font-black px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/40 tabular-nums">
-                          {elapsed || table.occupiedSince || t('Just now', 'ابھی ابھی')}
+                  {/* Quick QR, Edit & Delete Controls */}
+                  <div className="flex items-center gap-0.5 shrink-0 opacity-85 group-hover:opacity-100 transition-opacity bg-stone-900/90 rounded-xl p-1 border border-stone-800 shadow-md">
+                    <button
+                      onClick={async () => {
+                        const baseUrl = `${window.location.origin}${window.location.pathname}`;
+                        const url = `${baseUrl}?qr_table=${encodeURIComponent(table.tableNumber)}`;
+                        const dataUrl = await QRCode.toDataURL(url, { width: 280, margin: 2 });
+                        setQrTableModal({ table, dataUrl, url });
+                      }}
+                      className="p-1 rounded-lg text-stone-400 hover:text-cyan-400 hover:bg-stone-800 transition-colors cursor-pointer"
+                      title={t('Table QR Self-Order Code', 'ٹیبل QR مینیو کارڈ')}
+                    >
+                      <QrCode className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleOpenEditTable(table)}
+                      className="p-1 rounded-lg text-stone-400 hover:text-amber-400 hover:bg-stone-800 transition-colors cursor-pointer"
+                      title={t('Edit Table', 'ٹیبل ترمیم کریں')}
+                    >
+                      <Edit className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleDeleteTable(table)}
+                      className="p-1 rounded-lg text-stone-400 hover:text-rose-400 hover:bg-stone-800 transition-colors cursor-pointer"
+                      title={t('Delete Table', 'ٹیبل حذف کریں')}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Status + elapsed chips on their own row — always fully visible */}
+                <div className="flex items-center gap-2 flex-wrap mt-2.5">
+                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-black border flex items-center gap-1.5 shrink-0 whitespace-nowrap ${badge.color}`}>
+                    <span className={`h-2 w-2 rounded-full shrink-0 ${badge.dot}`} />
+                    {badge.label}
+                  </span>
+                  {(table.status === 'occupied' || table.status === 'billed') && (
+                    <span className="elapsed-chip inline-flex items-center gap-1 font-mono font-black text-[11px] tracking-normal px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/40 tabular-nums whitespace-nowrap">
+                      <Clock className="h-3 w-3 shrink-0" />
+                      {elapsed || table.occupiedSince || t('Just now', 'ابھی ابھی')}
+                    </span>
+                  )}
+                </div>
+
+                {/* Card Middle: live order summary, or a clean empty/reserved state */}
+                <div className="flex-1 mt-2.5 mb-3">
+                  {(table.status === 'occupied' || table.status === 'billed') ? (
+                    <div className="h-full p-2.5 rounded-2xl bg-stone-900/95 border border-stone-800 space-y-1 text-xs text-stone-300">
+                      <div className="flex justify-between items-center">
+                        <span className="text-stone-400">{t('Bill:', 'بل:')}</span>
+                        <span className="font-mono font-black text-sm text-amber-400 tabular-nums">
+                          {activeOrder ? formatMoney(activeOrder.totalAmount, settings) : '—'}
                         </span>
                       </div>
-                      {table.waiterName && (
-                        <div className="flex justify-between text-stone-300 text-xs">
-                          <span className="text-stone-400">{t('Waiter / Captain:', 'ویٹر / کیپٹن:')}</span>
-                          <span className="font-bold text-white">{table.waiterName}</span>
+                      <div className="flex justify-between items-center">
+                        <span className="text-stone-400">{t('Items:', 'آئٹمز:')}</span>
+                        <span className="font-mono font-black text-white tabular-nums">
+                          {activeOrder ? `${orderItemCount} ${t('items', 'آئٹمز')}` : t('No order', 'آرڈر نہیں')}
+                        </span>
+                      </div>
+                      {waiterLabel && (
+                        <div className="flex justify-between items-center gap-2">
+                          <span className="text-stone-400 shrink-0">{t('Waiter:', 'ویٹر:')}</span>
+                          <span className="font-bold text-white truncate">{waiterLabel}</span>
                         </div>
                       )}
-                      {table.guestCount && (
-                        <div className="flex justify-between text-stone-300 text-xs">
+                      {table.guestCount ? (
+                        <div className="flex justify-between items-center">
                           <span className="text-stone-400">{t('Guests:', 'مہمان:')}</span>
-                          <span className="font-mono font-black text-white">{table.guestCount} {t('pax', 'افراد')}</span>
+                          <span className="font-mono font-black text-white tabular-nums">{table.guestCount} {t('pax', 'افراد')}</span>
                         </div>
-                      )}
+                      ) : null}
+                    </div>
+                  ) : table.status === 'reserved' ? (
+                    <div className="h-full p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center gap-2 text-xs font-bold text-amber-400">
+                      <Clock className="h-4 w-4 shrink-0" />
+                      <span>{t('Reserved — awaiting guests', 'بک شدہ — مہمانوں کا انتظار')}</span>
+                    </div>
+                  ) : (
+                    <div className="h-full p-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-2 text-xs font-bold text-emerald-400">
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      <span>{t('Khali hai — ready to seat guests', 'خالی ہے — مہمان بٹھانے کے لیے تیار')}</span>
                     </div>
                   )}
                 </div>
