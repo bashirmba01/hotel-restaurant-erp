@@ -291,9 +291,9 @@ export const ReportsView: React.FC = () => {
     <p className="text-xs text-stone-500 dark:text-stone-400 py-6 text-center">{text}</p>
   );
 
-  const sectionCard = 'p-5 rounded-3xl glass-card border border-stone-800 shadow-xl space-y-4';
+  const sectionCard = 'p-4 sm:p-5 rounded-3xl glass-card border border-stone-800 shadow-xl space-y-4 overflow-hidden min-w-0';
   const sectionTitle = 'text-sm font-black text-stone-900 dark:text-white flex items-center gap-2';
-  const thCls = 'text-[11px] font-black uppercase tracking-wide text-stone-500 dark:text-stone-400 text-start px-2 py-2';
+  const thCls = 'text-[11px] font-black uppercase tracking-wide text-stone-500 dark:text-stone-400 text-start px-2 py-2 whitespace-nowrap';
   const tdCls = 'text-xs px-2 py-2 border-t border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-200';
 
   return (
@@ -382,13 +382,13 @@ export const ReportsView: React.FC = () => {
           { label: L('Lena Hai', 'Receivables', 'پیسے لینے ہیں', 'المستحقات'), value: <Money v={khataSummary.receivablesTotal} />, sub: `${khataSummary.receivablesCount} ${L('open entries', 'open entries', 'کھلے اندراجات', 'قيود مفتوحة')}`, icon: <BookOpen className="h-5 w-5 text-emerald-500" /> },
           { label: L('Dena Hai', 'Payables', 'پیسے دینے ہیں', 'المدفوعات المستحقة'), value: <Money v={khataSummary.payablesTotal} />, sub: `${khataSummary.payablesCount} ${L('open entries', 'open entries', 'کھلے اندراجات', 'قيود مفتوحة')}`, icon: <Users className="h-5 w-5 text-rose-500" /> },
         ].map(card => (
-          <div key={card.label} className="kpi-card rounded-3xl p-4 flex items-start justify-between gap-3">
+          <div key={card.label} className="kpi-card rounded-3xl p-3.5 sm:p-4 flex items-start justify-between gap-2 sm:gap-3 min-w-0 overflow-hidden">
             <span className="min-w-0">
               <span className="block text-[11px] font-black uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{card.label}</span>
               <span className="block text-xl sm:text-2xl font-black text-stone-900 dark:text-white my-1">{card.value}</span>
               <span className="block text-[11px] text-stone-500 dark:text-stone-400 font-medium">{card.sub}</span>
             </span>
-            <span className="p-2.5 rounded-2xl bg-stone-900/90 border border-emerald-500/25 shrink-0">{card.icon}</span>
+            <span className="p-2 sm:p-2.5 rounded-2xl bg-stone-900/90 border border-emerald-500/25 shrink-0">{card.icon}</span>
           </div>
         ))}
       </div>
@@ -529,8 +529,8 @@ export const ReportsView: React.FC = () => {
             )
           ) : (
             <>
-              <div className="overflow-x-auto max-h-96 overflow-y-auto">
-                <table className="w-full border-collapse">
+              <div className="overflow-x-auto max-w-full max-h-96 overflow-y-auto">
+                <table className="w-full min-w-[420px] border-collapse">
                   <thead>
                     <tr>
                       <th className={thCls}>{L('Item', 'Item', 'آئٹم', 'الصنف')}</th>
@@ -609,8 +609,8 @@ export const ReportsView: React.FC = () => {
                 <p className="text-[11px] font-black uppercase tracking-wide text-stone-500 dark:text-stone-400 mb-1.5">
                   {L('Ageing — Kitna Purana (din)', 'Ageing (days)', 'عمر — کتنا پرانا (دن)', 'الأقدمية (أيام)')}
                 </p>
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse">
+                <div className="overflow-x-auto max-w-full">
+                  <table className="w-full min-w-[420px] border-collapse">
                     <thead>
                       <tr>
                         <th className={thCls}>{L('Bucket (din)', 'Bucket (days)', 'مدت (دن)', 'الفترة')}</th>
@@ -644,8 +644,8 @@ export const ReportsView: React.FC = () => {
                 {khataSummary.topDebtors.length === 0 ? (
                   emptyBox(L('Koi qarzdar nahi — lena hai zero hai.', 'No debtors — receivables are zero.', 'کوئی قرض دار نہیں۔', 'لا مدينين.'))
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full border-collapse">
+                  <div className="overflow-x-auto max-w-full">
+                    <table className="w-full min-w-[460px] border-collapse">
                       <thead>
                         <tr>
                           <th className={thCls}>{L('Party', 'Party', 'پارٹی', 'الطرف')}</th>
