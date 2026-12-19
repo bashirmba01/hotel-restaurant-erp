@@ -421,8 +421,8 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                     <th className="pb-2 px-2 text-start">{t('Ageing', 'عمر', 'التقادم')}</th>
                     <th className="pb-2 px-2 text-end">{t('Total', 'کل', 'الإجمالي')}</th>
                     <th className="pb-2 px-2 text-end">{t('Paid', 'ادا شدہ', 'المدفوع')}</th>
-                    <th className="pb-2 px-2 text-end">{t('Remaining', 'بقایا', 'المتبقي')}</th>
-                    <th className="pb-2 px-3 text-start">{t('Proof', 'ثبوت', 'إثبات')}</th>
+                    <th className="pb-2 px-3 text-end whitespace-nowrap">{t('Remaining', 'بقایا', 'المتبقي')}</th>
+                    <th className="pb-2 ps-4 pe-3 text-start whitespace-nowrap">{t('Proof', 'ثبوت', 'إثبات')}</th>
                     <th className="pb-2 px-2 text-end">{t('Action', 'عمل', 'إجراء')}</th>
                   </tr>
                 </thead>
@@ -437,7 +437,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                         <td dir="ltr" className="py-2.5 px-2 text-end money-num tracking-normal tabular-nums">{formatMoney(entry.totalAmount, settings)}</td>
                         <td dir="ltr" className="py-2.5 px-2 text-end money-num tracking-normal tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoney(entry.paidAmount, settings)}</td>
                         <td dir="ltr" className="py-2.5 px-2 text-end money-num tracking-normal tabular-nums font-black text-amber-600 dark:text-amber-400">{formatMoney(rem, settings)}</td>
-                        <td className="py-2.5 px-3">{proofThumbs(entry)}</td>
+                        <td className="py-2.5 ps-4 pe-3">{proofThumbs(entry)}</td>
                         <td className="py-2.5 px-2 text-end whitespace-nowrap">
                           {rem > 0 ? (
                             <button
@@ -481,8 +481,8 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                   <th className="pb-2 px-2 text-start">{t('Ageing', 'عمر', 'التقادم')}</th>
                   <th className="pb-2 px-2 text-end">{t('Total Bill', 'کل بل', 'إجمالي الفاتورة')}</th>
                   <th className="pb-2 px-2 text-end">{t('Paid', 'ادا شدہ', 'المدفوع')}</th>
-                  <th className="pb-2 px-2 text-end">{t('Remaining', 'بقایا', 'المتبقي')}</th>
-                  <th className="pb-2 px-3 text-start">{t('Proof', 'ثبوت', 'إثبات')}</th>
+                  <th className="pb-2 px-3 text-end whitespace-nowrap">{t('Remaining', 'بقایا', 'المتبقي')}</th>
+                  <th className="pb-2 ps-4 pe-3 text-start whitespace-nowrap">{t('Proof', 'ثبوت', 'إثبات')}</th>
                   <th className="pb-2 px-2 text-end">{t('Action', 'عمل', 'إجراء')}</th>
                 </tr>
               </thead>
@@ -497,7 +497,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                       <td dir="ltr" className="py-2.5 px-2 text-end money-num tracking-normal tabular-nums">{formatMoney(entry.totalAmount, settings)}</td>
                       <td dir="ltr" className="py-2.5 px-2 text-end money-num tracking-normal tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoney(entry.paidAmount, settings)}</td>
                       <td dir="ltr" className="py-2.5 px-2 text-end money-num tracking-normal tabular-nums font-black text-rose-600 dark:text-rose-400">{formatMoney(rem, settings)}</td>
-                      <td className="py-2.5 px-3">{proofThumbs(entry)}</td>
+                      <td className="py-2.5 ps-4 pe-3">{proofThumbs(entry)}</td>
                       <td className="py-2.5 px-2 text-end whitespace-nowrap">
                         {rem > 0 ? (
                           <button
@@ -610,7 +610,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
 
       {/* Add Khata Entry Modal */}
       {addModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
           <div className="w-full max-w-md bg-stone-900 border border-stone-800 rounded-3xl p-4 sm:p-6 space-y-4 max-h-[92dvh] overflow-y-auto">
             <div className="flex justify-between items-center pb-2 border-b border-stone-800">
               <h3 className="font-black text-white text-sm">{t('Add Khata Account Entry', 'نیا کھاتہ اندراج')}</h3>
@@ -647,7 +647,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                   min={1}
                   value={newEntry.totalAmount || ''}
                   onChange={e => setNewEntry({ ...newEntry, totalAmount: Number(e.target.value) })}
-                  className="w-full p-2.5 rounded-xl bg-stone-950 border border-stone-700 text-amber-400 font-mono font-bold"
+                  className="w-full p-2.5 rounded-xl bg-stone-950 border border-stone-700 text-amber-400 money-num font-bold"
                 />
               </div>
               <div>
@@ -697,7 +697,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
 
       {/* Payment Modal */}
       {payModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
           <div className="w-full max-w-sm bg-stone-900 border border-stone-800 rounded-3xl p-4 sm:p-6 space-y-4 text-xs max-h-[92dvh] overflow-y-auto">
             <h3 className="font-black text-white text-sm">Record Payment — {payModal.entry.partyName}</h3>
             <div>
@@ -706,7 +706,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                 type="number"
                 value={payModal.amount}
                 onChange={e => setPayModal({ ...payModal, amount: Number(e.target.value) })}
-                className="w-full p-2.5 rounded-xl bg-stone-950 border border-stone-700 text-emerald-400 font-mono font-bold"
+                className="w-full p-2.5 rounded-xl bg-stone-950 border border-stone-700 text-emerald-400 money-num font-bold"
               />
             </div>
             <div>
