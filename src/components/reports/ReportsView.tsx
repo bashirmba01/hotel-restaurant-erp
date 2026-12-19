@@ -92,6 +92,10 @@ export const ReportsView: React.FC = () => {
   const L = (roman: string, en: string, ur: string, ar: string): string =>
     isRoman ? roman : language === 'ur' ? ur : language === 'ar' ? ar : en;
 
+  // Round 15 (D12): correct singular/plural ("1 entry", "1 open entry").
+  const entriesLabel = (n: number) => n === 1 ? L('entry', 'entry', 'اندراج', 'قيد') : L('entries', 'entries', 'اندراجات', 'قيود');
+  const openEntriesLabel = (n: number) => n === 1 ? L('open entry', 'open entry', 'کھلا اندراج', 'قيد مفتوح') : L('open entries', 'open entries', 'کھلے اندراجات', 'قيود مفتوحة');
+
   const Money: React.FC<{ v: number; className?: string }> = ({ v, className = '' }) => (
     <span dir="ltr" className={`money-num tabular-nums tracking-normal inline-block ${className}`}>
       {formatMoney(v, settings)}
@@ -291,9 +295,9 @@ export const ReportsView: React.FC = () => {
     <p className="text-xs text-stone-500 dark:text-stone-400 py-6 text-center">{text}</p>
   );
 
-  const sectionCard = 'p-5 rounded-3xl glass-card border border-stone-800 shadow-xl space-y-4';
+  const sectionCard = 'p-4 sm:p-5 rounded-3xl glass-card border border-stone-800 shadow-xl space-y-4 overflow-hidden min-w-0';
   const sectionTitle = 'text-sm font-black text-stone-900 dark:text-white flex items-center gap-2';
-  const thCls = 'text-[11px] font-black uppercase tracking-wide text-stone-500 dark:text-stone-400 text-start px-2 py-2';
+  const thCls = 'text-[11px] font-black uppercase tracking-wide text-stone-500 dark:text-stone-400 text-start px-2 py-2 whitespace-nowrap';
   const tdCls = 'text-xs px-2 py-2 border-t border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-200';
 
   return (
@@ -377,18 +381,18 @@ export const ReportsView: React.FC = () => {
         {[
           { label: L('Total Sale', 'Total Sales', 'کل سیل', 'إجمالي المبيعات'), value: <Money v={sale.total} />, sub: `${sale.bills} ${L('bills', 'bills', 'بل', 'فواتير')}`, icon: <TrendingUp className="h-5 w-5 text-emerald-500" /> },
           { label: L('Average Bill', 'Average Bill', 'اوسط بل', 'متوسط الفاتورة'), value: <Money v={Math.round(sale.avgBill)} />, sub: L('per settled bill', 'per settled bill', 'فی مکمل بل', 'لكل فاتورة'), icon: <Receipt className="h-5 w-5 text-amber-500" /> },
-          { label: L('Kharchay', 'Expenses', 'اخراجات', 'المصروفات'), value: <Money v={expenseSummary.total} />, sub: `${expenseSummary.count} ${L('entries', 'entries', 'اندراجات', 'قيود')}`, icon: <Wallet className="h-5 w-5 text-rose-500" /> },
+          { label: L('Kharchay', 'Expenses', 'اخراجات', 'المصروفات'), value: <Money v={expenseSummary.total} />, sub: `${expenseSummary.count} ${entriesLabel(expenseSummary.count)}`, icon: <Wallet className="h-5 w-5 text-rose-500" /> },
           { label: L('Sale − Kharchay', 'Sales − Expenses', 'سیل − اخراجات', 'المبيعات − المصروفات'), value: <Money v={sale.total - expenseSummary.total} />, sub: L('food cost alag hai', 'before food cost', 'فوڈ کاسٹ سے پہلے', 'قبل تكلفة الطعام'), icon: <BarChart3 className="h-5 w-5 text-cyan-500" /> },
-          { label: L('Lena Hai', 'Receivables', 'پیسے لینے ہیں', 'المستحقات'), value: <Money v={khataSummary.receivablesTotal} />, sub: `${khataSummary.receivablesCount} ${L('open entries', 'open entries', 'کھلے اندراجات', 'قيود مفتوحة')}`, icon: <BookOpen className="h-5 w-5 text-emerald-500" /> },
-          { label: L('Dena Hai', 'Payables', 'پیسے دینے ہیں', 'المدفوعات المستحقة'), value: <Money v={khataSummary.payablesTotal} />, sub: `${khataSummary.payablesCount} ${L('open entries', 'open entries', 'کھلے اندراجات', 'قيود مفتوحة')}`, icon: <Users className="h-5 w-5 text-rose-500" /> },
+          { label: L('Lena Hai', 'Receivables', 'پیسے لینے ہیں', 'المستحقات'), value: <Money v={khataSummary.receivablesTotal} />, sub: `${khataSummary.receivablesCount} ${openEntriesLabel(khataSummary.receivablesCount)}`, icon: <BookOpen className="h-5 w-5 text-emerald-500" /> },
+          { label: L('Dena Hai', 'Payables', 'پیسے دینے ہیں', 'المدفوعات المستحقة'), value: <Money v={khataSummary.payablesTotal} />, sub: `${khataSummary.payablesCount} ${openEntriesLabel(khataSummary.payablesCount)}`, icon: <Users className="h-5 w-5 text-rose-500" /> },
         ].map(card => (
-          <div key={card.label} className="kpi-card rounded-3xl p-4 flex items-start justify-between gap-3">
+          <div key={card.label} className="kpi-card rounded-3xl p-3.5 sm:p-4 flex items-start justify-between gap-2 sm:gap-3 min-w-0 overflow-hidden">
             <span className="min-w-0">
               <span className="block text-[11px] font-black uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{card.label}</span>
               <span className="block text-xl sm:text-2xl font-black text-stone-900 dark:text-white my-1">{card.value}</span>
               <span className="block text-[11px] text-stone-500 dark:text-stone-400 font-medium">{card.sub}</span>
             </span>
-            <span className="p-2.5 rounded-2xl bg-stone-900/90 border border-emerald-500/25 shrink-0">{card.icon}</span>
+            <span className="p-2 sm:p-2.5 rounded-2xl bg-stone-900/90 border border-emerald-500/25 shrink-0">{card.icon}</span>
           </div>
         ))}
       </div>
@@ -424,7 +428,7 @@ export const ReportsView: React.FC = () => {
                 <div key={row.label} className="flex items-center justify-between gap-3 py-1.5 border-b border-stone-200/70 dark:border-stone-800">
                   <span className="font-bold text-stone-600 dark:text-stone-300">{row.label}</span>
                   {row.v === null ? (
-                    <span className="font-mono tabular-nums tracking-normal font-black text-stone-900 dark:text-white">{row.text}</span>
+                    <span dir="ltr" className="money-num tabular-nums tracking-normal font-black text-stone-900 dark:text-white">{row.text}</span>
                   ) : (
                     <Money v={row.v} className={row.strong ? 'font-black text-emerald-600 dark:text-emerald-400 text-sm' : 'font-bold text-stone-800 dark:text-stone-100'} />
                   )}
@@ -492,7 +496,7 @@ export const ReportsView: React.FC = () => {
                     <span className="font-bold text-stone-700 dark:text-stone-200 truncate">{catLabel(row.category)}</span>
                     <span className="flex items-center gap-2 shrink-0">
                       <span className="font-mono tabular-nums text-[10px] text-stone-400">
-                        {row.count} {L('entries', 'entries', 'اندراجات', 'قيود')} · {expenseSummary.total > 0 ? Math.round((row.amount / expenseSummary.total) * 100) : 0}%
+                        {row.count} {entriesLabel(row.count)} · {expenseSummary.total > 0 ? Math.round((row.amount / expenseSummary.total) * 100) : 0}%
                       </span>
                       <Money v={row.amount} className="font-bold text-stone-800 dark:text-stone-100" />
                     </span>
@@ -529,8 +533,8 @@ export const ReportsView: React.FC = () => {
             )
           ) : (
             <>
-              <div className="overflow-x-auto max-h-96 overflow-y-auto">
-                <table className="w-full border-collapse">
+              <div className="overflow-x-auto max-w-full max-h-96 overflow-y-auto">
+                <table className="w-full min-w-[420px] border-collapse">
                   <thead>
                     <tr>
                       <th className={thCls}>{L('Item', 'Item', 'آئٹم', 'الصنف')}</th>
@@ -594,14 +598,14 @@ export const ReportsView: React.FC = () => {
                     {L('Lena Hai', 'Receivables', 'پیسے لینے ہیں', 'المستحقات')}
                   </span>
                   <Money v={khataSummary.receivablesTotal} className="text-lg font-black text-emerald-600 dark:text-emerald-400" />
-                  <span className="block text-[11px] text-stone-500 dark:text-stone-400">{khataSummary.receivablesCount} {L('open entries', 'open entries', 'کھلے اندراجات', 'قيود مفتوحة')}</span>
+                  <span className="block text-[11px] text-stone-500 dark:text-stone-400">{khataSummary.receivablesCount} {openEntriesLabel(khataSummary.receivablesCount)}</span>
                 </div>
                 <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30">
                   <span className="block text-[11px] font-black uppercase tracking-wide text-rose-600 dark:text-rose-400">
                     {L('Dena Hai', 'Payables', 'پیسے دینے ہیں', 'المدفوعات المستحقة')}
                   </span>
                   <Money v={khataSummary.payablesTotal} className="text-lg font-black text-rose-500" />
-                  <span className="block text-[11px] text-stone-500 dark:text-stone-400">{khataSummary.payablesCount} {L('open entries', 'open entries', 'کھلے اندراجات', 'قيود مفتوحة')}</span>
+                  <span className="block text-[11px] text-stone-500 dark:text-stone-400">{khataSummary.payablesCount} {openEntriesLabel(khataSummary.payablesCount)}</span>
                 </div>
               </div>
 
@@ -609,8 +613,8 @@ export const ReportsView: React.FC = () => {
                 <p className="text-[11px] font-black uppercase tracking-wide text-stone-500 dark:text-stone-400 mb-1.5">
                   {L('Ageing — Kitna Purana (din)', 'Ageing (days)', 'عمر — کتنا پرانا (دن)', 'الأقدمية (أيام)')}
                 </p>
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse">
+                <div className="overflow-x-auto max-w-full">
+                  <table className="w-full min-w-[420px] border-collapse">
                     <thead>
                       <tr>
                         <th className={thCls}>{L('Bucket (din)', 'Bucket (days)', 'مدت (دن)', 'الفترة')}</th>
@@ -624,11 +628,11 @@ export const ReportsView: React.FC = () => {
                           <td className={`${tdCls} font-bold font-mono tabular-nums`}>{bucketLabels[b.idx]}</td>
                           <td className={`${tdCls} text-end`}>
                             <Money v={b.recAmount} className="font-bold" />
-                            <span className="block text-[10px] text-stone-400 font-mono tabular-nums">{b.recCount} {L('entries', 'entries', 'اندراجات', 'قيود')}</span>
+                            <span className="block text-[10px] text-stone-400 font-mono tabular-nums">{b.recCount} {entriesLabel(b.recCount)}</span>
                           </td>
                           <td className={`${tdCls} text-end`}>
                             <Money v={b.payAmount} className="font-bold" />
-                            <span className="block text-[10px] text-stone-400 font-mono tabular-nums">{b.payCount} {L('entries', 'entries', 'اندراجات', 'قيود')}</span>
+                            <span className="block text-[10px] text-stone-400 font-mono tabular-nums">{b.payCount} {entriesLabel(b.payCount)}</span>
                           </td>
                         </tr>
                       ))}
@@ -644,8 +648,8 @@ export const ReportsView: React.FC = () => {
                 {khataSummary.topDebtors.length === 0 ? (
                   emptyBox(L('Koi qarzdar nahi — lena hai zero hai.', 'No debtors — receivables are zero.', 'کوئی قرض دار نہیں۔', 'لا مدينين.'))
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full border-collapse">
+                  <div className="overflow-x-auto max-w-full">
+                    <table className="w-full min-w-[460px] border-collapse">
                       <thead>
                         <tr>
                           <th className={thCls}>{L('Party', 'Party', 'پارٹی', 'الطرف')}</th>
@@ -659,7 +663,7 @@ export const ReportsView: React.FC = () => {
                             <td className={`${tdCls} font-bold`}>
                               {d.party}
                               {d.phone && <span dir="ltr" className="block text-[10px] text-stone-400 font-mono tabular-nums tracking-normal">{d.phone}</span>}
-                              <span className="block text-[10px] text-stone-400">{d.entries} {L('entries', 'entries', 'اندراجات', 'قيود')}</span>
+                              <span className="block text-[10px] text-stone-400">{d.entries} {entriesLabel(d.entries)}</span>
                             </td>
                             <td className={`${tdCls} text-end`}><Money v={d.outstanding} className="font-black text-emerald-600 dark:text-emerald-400" /></td>
                             <td className={`${tdCls} text-end font-mono tabular-nums`}>{(d.oldest || '').slice(0, 10) || '—'}</td>
