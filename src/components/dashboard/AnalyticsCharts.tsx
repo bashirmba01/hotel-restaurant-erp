@@ -70,7 +70,7 @@ export const OccupancyDonut: React.FC<{ slices: OccupancySlice[]; centerLabel: s
           })}
       </svg>
       <div className="min-w-0">
-        <div dir="ltr" className="text-2xl font-black font-mono tabular-nums tracking-normal text-stone-900 dark:text-white inline-block">{total > 0 ? centerValue : '—'}</div>
+        <div dir="ltr" className="text-2xl font-black money-num tabular-nums tracking-normal text-stone-900 dark:text-white inline-block">{total > 0 ? centerValue : '—'}</div>
         <div className="text-[11px] font-bold text-stone-500 dark:text-stone-400 mb-2">{centerLabel}</div>
         {total === 0 ? (
           <p className="text-xs text-stone-400">{t('No tables yet — add tables from the Tables screen.', 'ابھی کوئی ٹیبل نہیں — ٹیبلز اسکرین سے شامل کریں۔', 'لا توجد طاولات بعد.')}</p>
@@ -114,7 +114,7 @@ export const TopItemsBars: React.FC<{ items: TopItem[]; formatMoney: (n: number)
               <span className="font-mono text-amber-700 dark:text-amber-400 me-1.5">{idx + 1}.</span>
               {language === 'ur' || language === 'ar' ? it.nameUrdu || it.name : it.name}
             </span>
-            <span dir="ltr" className="font-mono tabular-nums tracking-normal text-stone-500 dark:text-stone-400 shrink-0 inline-block">
+            <span dir="ltr" className="money-num tabular-nums tracking-normal text-stone-500 dark:text-stone-400 shrink-0 inline-block">
               {it.qty} × · {formatMoney(it.revenue)}
             </span>
           </div>
