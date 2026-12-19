@@ -4,8 +4,8 @@ import { useLanguage } from '../../context/LanguageContext';
 /** Inline-SVG sparkline from a real numeric series. Flat line when all values are 0. */
 export const Sparkline: React.FC<{ values: number[]; stroke?: string; fill?: string; height?: number }> = ({
   values,
-  stroke = '#10b981',
-  fill = 'rgba(16,185,129,0.18)',
+  stroke = 'var(--chart-emerald)',
+  fill = 'color-mix(in srgb, var(--chart-emerald) 18%, transparent)',
   height = 28,
 }) => {
   const w = 96;
@@ -21,10 +21,10 @@ export const Sparkline: React.FC<{ values: number[]; stroke?: string; fill?: str
   const area = `2,${h - 1} ${pts.join(' ')} ${w - 2},${h - 1}`;
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className="w-24 shrink-0" style={{ height }} role="img" aria-hidden="true">
-      <polygon points={area} fill={fill} />
-      <polyline points={pts.join(' ')} fill="none" stroke={stroke} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      <polygon points={area} style={{ fill }} />
+      <polyline points={pts.join(' ')} fill="none" style={{ stroke }} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
       {values.length > 0 && (
-        <circle cx={pts[pts.length - 1].split(',')[0]} cy={pts[pts.length - 1].split(',')[1]} r="2.4" fill={stroke} />
+        <circle cx={pts[pts.length - 1].split(',')[0]} cy={pts[pts.length - 1].split(',')[1]} r="2.4" style={{ fill: stroke }} />
       )}
     </svg>
   );
@@ -46,7 +46,7 @@ export const OccupancyDonut: React.FC<{ slices: OccupancySlice[]; centerLabel: s
   return (
     <div className="flex items-center gap-4">
       <svg viewBox="0 0 128 128" className="w-32 h-32 shrink-0 -rotate-90" role="img" aria-label={centerLabel}>
-        <circle cx="64" cy="64" r={r} fill="none" stroke="rgba(120,113,108,0.25)" strokeWidth="14" />
+        <circle cx="64" cy="64" r={r} fill="none" className="chart-track" strokeWidth="14" />
         {total > 0 &&
           slices.map(s => {
             const frac = s.count / total;
@@ -58,7 +58,7 @@ export const OccupancyDonut: React.FC<{ slices: OccupancySlice[]; centerLabel: s
                 cy="64"
                 r={r}
                 fill="none"
-                stroke={s.color}
+                style={{ stroke: s.color }}
                 strokeWidth="14"
                 strokeDasharray={`${Math.max(0, dash - 2)} ${c - dash + 2}`}
                 strokeDashoffset={-offset}
@@ -109,7 +109,7 @@ export const TopItemsBars: React.FC<{ items: TopItem[]; formatMoney: (n: number)
         <li key={`${it.name}-${idx}`}>
           <div className="flex items-baseline justify-between gap-2 text-xs">
             <span className="font-bold text-stone-700 dark:text-stone-200 truncate">
-              <span className="font-mono text-amber-500 me-1.5">{idx + 1}.</span>
+              <span className="font-mono text-amber-700 dark:text-amber-400 me-1.5">{idx + 1}.</span>
               {language === 'ur' || language === 'ar' ? it.nameUrdu || it.name : it.name}
             </span>
             <span className="font-mono tabular-nums text-stone-500 dark:text-stone-400 shrink-0">
@@ -121,7 +121,7 @@ export const TopItemsBars: React.FC<{ items: TopItem[]; formatMoney: (n: number)
               className="chart-bar-grow h-full rounded-full"
               style={{
                 width: `${Math.max(4, (it.revenue / max) * 100)}%`,
-                background: idx === 0 ? 'linear-gradient(90deg,#10b981,#d4af37)' : 'linear-gradient(90deg,#059669,#10b981)',
+                background: idx === 0 ? 'linear-gradient(90deg,var(--chart-emerald),var(--chart-gold))' : 'linear-gradient(90deg,var(--chart-emerald),var(--chart-emerald-soft))',
                 animationDelay: `${idx * 70}ms`,
               }}
             />
@@ -152,7 +152,7 @@ export const HourlyBars: React.FC<{ buckets: { hour: string; orders: number; pea
             className="chart-bar-grow w-full rounded-t-lg"
             style={{
               height: `${Math.max(6, (b.orders / max) * 72)}px`,
-              background: b.peak ? 'linear-gradient(180deg,#d4af37,#f59e0b)' : 'linear-gradient(180deg,#34d399,#059669)',
+              background: b.peak ? 'linear-gradient(180deg,var(--chart-gold),var(--chart-gold-soft))' : 'linear-gradient(180deg,var(--chart-emerald-soft),var(--chart-emerald))',
               animationDelay: `${i * 40}ms`,
             }}
           />

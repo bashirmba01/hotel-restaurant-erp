@@ -328,7 +328,7 @@ export const KitchenKdsView: React.FC = () => {
                     </span>
                   )}
                   {item.selectedModifiers && item.selectedModifiers.length > 0 && (
-                    <span className="text-[9px] text-amber-500/80 block">
+                    <span className="text-[9px] text-amber-700 dark:text-amber-400 block">
                       + {item.selectedModifiers.map(m => m.name).join(', ')}
                     </span>
                   )}
