@@ -285,7 +285,7 @@ export const KitchenKdsView: React.FC = () => {
             </span>
             <button
               onClick={() => handleReprintKot(order)}
-              className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-white transition-colors cursor-pointer"
+              className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-white transition-colors cursor-pointer"
               title={t('Reprint KOT', 'کے او ٹی دوبارہ پرنٹ کریں')}
             >
               <Printer className="h-3.5 w-3.5" />
@@ -303,7 +303,7 @@ export const KitchenKdsView: React.FC = () => {
               <div
                 key={idx}
                 onClick={() => toggleItemChecked(itemKey)}
-                className={`p-2 rounded-xl border flex items-start justify-between gap-2 cursor-pointer transition-all ${
+                className={`min-h-[48px] p-2.5 rounded-xl border flex items-start justify-between gap-2 cursor-pointer transition-all ${
                   isDone
                     ? 'bg-emerald-950/20 border-emerald-500/30 opacity-60'
                     : 'bg-stone-900/90 border-stone-800/80 hover:border-amber-500/30'
@@ -328,12 +328,12 @@ export const KitchenKdsView: React.FC = () => {
                     </span>
                   )}
                   {item.selectedModifiers && item.selectedModifiers.length > 0 && (
-                    <span className="text-[9px] text-amber-700 dark:text-amber-400 block">
+                    <span className="text-[11px] text-amber-700 dark:text-amber-400 block">
                       + {item.selectedModifiers.map(m => m.name).join(', ')}
                     </span>
                   )}
                   {item.specialNotes && (
-                    <span className="text-[9px] text-rose-400 font-bold block">
+                    <span className="text-[11px] text-rose-400 font-bold block">
                       ★ {item.specialNotes}
                     </span>
                   )}
@@ -355,7 +355,7 @@ export const KitchenKdsView: React.FC = () => {
           {currentColumn === 'new' && (
             <button
               onClick={() => handleUpdateStatus(order.id, 'preparing')}
-              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+              className="w-full min-h-[48px] py-2.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
             >
               <Flame className="h-4 w-4" />
               {t('Start Cooking (شروع کریں)', 'کھانا پکانا شروع کریں')}
@@ -365,7 +365,7 @@ export const KitchenKdsView: React.FC = () => {
           {currentColumn === 'preparing' && (
             <button
               onClick={() => handleUpdateStatus(order.id, 'ready')}
-              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-md shadow-emerald-600/30 transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+              className="w-full min-h-[48px] py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-md shadow-emerald-600/30 transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
             >
               <Bell className="h-4 w-4" />
               {t('Food is Ready! (تیار ہے)', 'کھانا تیار ہے — ویٹر کو مطلع کریں')}
@@ -375,7 +375,7 @@ export const KitchenKdsView: React.FC = () => {
           {currentColumn === 'ready' && (
             <button
               onClick={() => handleUpdateStatus(order.id, 'served')}
-              className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+              className="w-full min-h-[48px] py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
             >
               <CheckCircle2 className="h-4 w-4" />
               {order.orderType === 'delivery'
@@ -392,7 +392,7 @@ export const KitchenKdsView: React.FC = () => {
               </span>
               <button
                 onClick={() => handleUpdateStatus(order.id, 'preparing')}
-                className="text-[10px] text-stone-500 dark:text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 flex items-center gap-1 cursor-pointer"
+                className="min-h-[40px] px-2 text-[11px] text-stone-500 dark:text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="h-3 w-3" /> {t('Reopen', 'دوبارہ کھولیں')}
               </button>
@@ -417,10 +417,10 @@ export const KitchenKdsView: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setSoundEnabled(!soundEnabled)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
               soundEnabled
                 ? 'bg-amber-500/15 border-amber-500/30 text-amber-400'
                 : 'bg-stone-900 border-stone-800 text-stone-400'
@@ -462,7 +462,7 @@ export const KitchenKdsView: React.FC = () => {
 
           <button
             onClick={() => setSelectedFilterWaiter('all')}
-            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 border ${
+            className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 border ${
               selectedFilterWaiter === 'all'
                 ? 'bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 border-transparent font-black shadow-md shadow-amber-500/20'
                 : 'bg-stone-800 hover:bg-stone-700 text-stone-300 border-stone-700'
@@ -475,7 +475,7 @@ export const KitchenKdsView: React.FC = () => {
             <button
               key={w.id}
               onClick={() => setSelectedFilterWaiter(w.id)}
-              className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 border flex items-center gap-1.5 ${
+              className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 border flex items-center gap-1.5 ${
                 selectedFilterWaiter === w.id
                   ? 'bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 border-transparent font-black shadow-md shadow-amber-500/20'
                   : 'bg-stone-800 hover:bg-stone-700 text-stone-300 border-stone-700'
@@ -492,12 +492,12 @@ export const KitchenKdsView: React.FC = () => {
         </div>
 
         {/* Order Type Filter */}
-        <div className="flex items-center gap-1.5 shrink-0 self-end md:self-auto">
+        <div className="flex items-center gap-1.5 max-w-full overflow-x-auto custom-scrollbar self-stretch md:self-auto">
           {(['all', 'dine_in', 'delivery', 'takeaway', 'room_service'] as const).map(type => (
             <button
               key={type}
               onClick={() => setSelectedOrderType(type)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer capitalize ${
+              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer capitalize shrink-0 ${
                 selectedOrderType === type
                   ? 'bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 font-black shadow-sm'
                   : 'text-stone-400 hover:text-white'
@@ -527,7 +527,7 @@ export const KitchenKdsView: React.FC = () => {
             <button
               key={st.id}
               onClick={() => setSelectedStation(st.id)}
-              className={`px-3 py-1 rounded-xl text-xs font-bold shrink-0 cursor-pointer border transition-colors ${
+              className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 cursor-pointer border transition-colors ${
                 selectedStation === st.id
                   ? 'bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 border-transparent font-black shadow-md shadow-amber-500/20'
                   : 'bg-stone-950 text-stone-300 border-stone-800 hover:border-amber-500/40'
@@ -553,7 +553,7 @@ export const KitchenKdsView: React.FC = () => {
       {/* 4-Stage Kanban Pipeline */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
         {/* Column 1: New Orders (Booked / KOT Generated) */}
-        <div className="kot-column space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-amber-500/30 min-h-[500px] shadow-[inset_0_1px_0_rgba(245,158,11,0.15)]">
+        <div className="kot-column space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-amber-500/30 min-h-0 xl:min-h-[500px] shadow-[inset_0_1px_0_rgba(245,158,11,0.15)]">
           <div className="flex items-center justify-between pb-2 border-b border-stone-800">
             <div className="flex items-center gap-2">
               <span className="h-2.5 w-2.5 rounded-full bg-amber-500 animate-ping" />
@@ -568,7 +568,7 @@ export const KitchenKdsView: React.FC = () => {
 
           <div className="space-y-3">
             {newOrders.length === 0 ? (
-              <div className="text-center py-16 text-stone-500 dark:text-stone-300 text-xs font-semibold">
+              <div className="text-center py-8 xl:py-16 text-stone-500 dark:text-stone-300 text-xs font-semibold">
                 <ChefHat className="h-8 w-8 mx-auto mb-2 opacity-40" />
                 {t('No new orders waiting', 'کوئی نیا آرڈر نہیں')}
               </div>
@@ -579,7 +579,7 @@ export const KitchenKdsView: React.FC = () => {
         </div>
 
         {/* Column 2: In Kitchen / Preparing */}
-        <div className="kot-column space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-orange-500/30 min-h-[500px] shadow-[inset_0_1px_0_rgba(249,115,22,0.15)]">
+        <div className="kot-column space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-orange-500/30 min-h-0 xl:min-h-[500px] shadow-[inset_0_1px_0_rgba(249,115,22,0.15)]">
           <div className="flex items-center justify-between pb-2 border-b border-stone-800">
             <div className="flex items-center gap-2">
               <Flame className="h-4 w-4 text-orange-400 animate-bounce" />
@@ -594,7 +594,7 @@ export const KitchenKdsView: React.FC = () => {
 
           <div className="space-y-3">
             {preparingOrders.length === 0 ? (
-              <div className="text-center py-16 text-stone-500 dark:text-stone-300 text-xs font-semibold">
+              <div className="text-center py-8 xl:py-16 text-stone-500 dark:text-stone-300 text-xs font-semibold">
                 <Flame className="h-8 w-8 mx-auto mb-2 opacity-40" />
                 {t('No food currently cooking', 'کوئی کھانا زیرِ تیاری نہیں')}
               </div>
@@ -605,7 +605,7 @@ export const KitchenKdsView: React.FC = () => {
         </div>
 
         {/* Column 3: Ready for Serving */}
-        <div className="kot-column space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-emerald-500/30 min-h-[500px] shadow-[inset_0_1px_0_rgba(16,185,129,0.15)]">
+        <div className="kot-column space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-emerald-500/30 min-h-0 xl:min-h-[500px] shadow-[inset_0_1px_0_rgba(16,185,129,0.15)]">
           <div className="flex items-center justify-between pb-2 border-b border-stone-800">
             <div className="flex items-center gap-2">
               <Bell className="h-4 w-4 text-emerald-400 animate-pulse" />
@@ -620,7 +620,7 @@ export const KitchenKdsView: React.FC = () => {
 
           <div className="space-y-3">
             {readyOrders.length === 0 ? (
-              <div className="text-center py-16 text-stone-500 dark:text-stone-300 text-xs font-semibold">
+              <div className="text-center py-8 xl:py-16 text-stone-500 dark:text-stone-300 text-xs font-semibold">
                 <Bell className="h-8 w-8 mx-auto mb-2 opacity-40" />
                 {t('No plated dishes waiting', 'کوئی تیار کھانا منتظر نہیں')}
               </div>
@@ -631,7 +631,7 @@ export const KitchenKdsView: React.FC = () => {
         </div>
 
         {/* Column 4: Served / Completed */}
-        <div className="kot-column space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-blue-500/30 min-h-[500px] shadow-[inset_0_1px_0_rgba(59,130,246,0.15)]">
+        <div className="kot-column space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-blue-500/30 min-h-0 xl:min-h-[500px] shadow-[inset_0_1px_0_rgba(59,130,246,0.15)]">
           <div className="flex items-center justify-between pb-2 border-b border-stone-800">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-blue-400" />
@@ -646,7 +646,7 @@ export const KitchenKdsView: React.FC = () => {
 
           <div className="space-y-3">
             {servedOrders.length === 0 ? (
-              <div className="text-center py-16 text-stone-500 dark:text-stone-300 text-xs font-semibold">
+              <div className="text-center py-8 xl:py-16 text-stone-500 dark:text-stone-300 text-xs font-semibold">
                 <UtensilsCrossed className="h-8 w-8 mx-auto mb-2 opacity-40" />
                 {t('No served orders yet', 'ابھی تک کوئی آرڈر پیش نہیں ہوا')}
               </div>
