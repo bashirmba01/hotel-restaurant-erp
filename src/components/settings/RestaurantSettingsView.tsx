@@ -143,7 +143,9 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
 
   const handleImportBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-picking the same file later
     if (!file) return;
+    setSyncMsg({ text: isEn ? `Restoring ${file.name}...` : `${file.name} بحال ہو رہی ہے...`, ok: true });
     const reader = new FileReader();
     reader.onload = async (ev) => {
       const content = ev.target?.result as string;
@@ -250,7 +252,25 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
 
   const handleRemoveBanner = () => {
     persistInstantSettings(prev => ({ ...prev, brandBannerUrl: '' }));
+    setBannerUrlDraft('');
+    setBannerUrlError('');
+    setBannerBroken(false);
     if (bannerInputRef.current) bannerInputRef.current.value = '';
+  };
+
+  // Round 15 (D7): banner URL must be an https image (or an uploaded data
+  // URL); anything else is rejected inline instead of breaking the login
+  // cover silently.
+  const [bannerUrlDraft, setBannerUrlDraft] = useState('');
+  const [bannerUrlError, setBannerUrlError] = useState('');
+  const [bannerBroken, setBannerBroken] = useState(false);
+  const validateBannerUrl = (url: string): { ok: boolean; error: string } => {
+    if (/^data:image\//i.test(url)) return { ok: true, error: '' };
+    let parsed: URL;
+    try { parsed = new URL(url); } catch { return { ok: false, error: isEn ? 'Ye sahi URL nahi hai — https:// se shuru honay wala image link likhein.' : 'یہ درست URL نہیں ہے۔' }; }
+    if (parsed.protocol !== 'https:') return { ok: false, error: isEn ? 'Sirf https:// image URL chalega (http block hota hai).' : 'صرف https:// لنک چلے گا۔' };
+    if (!/\.(png|jpe?g|webp|gif|avif)(\?|#|$)/i.test(parsed.pathname + parsed.search)) return { ok: false, error: isEn ? 'URL kisi image par khatam hona chahiye (.jpg/.png/.webp).' : 'URL تصویر پر ختم ہونا چاہیے۔' };
+    return { ok: true, error: '' };
   };
 
   const BANNER_PRESETS = [
@@ -430,9 +450,10 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
         </div>
       )}
 
-      {/* Sync Status Banner */}
+      {/* Sync/backup feedback — fixed toast so it is visible wherever the
+          user is scrolled (Round 15 D2) */}
       {syncMsg && (
-        <div className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center gap-2 shadow-lg animate-in fade-in ${
+        <div className={`fixed top-20 end-4 z-[200] max-w-sm p-3.5 rounded-2xl border text-xs font-bold flex items-center gap-2 shadow-2xl animate-in fade-in ${
           syncMsg.ok 
             ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300' 
             : 'bg-amber-500/20 border-amber-500/50 text-amber-300'
@@ -500,17 +521,21 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
             <span>{t('Download .JSON Database Backup', 'مکمل ڈیٹا بیس فائل ڈاؤنلوڈ کریں')}</span>
           </button>
 
-          <label className="px-4 py-2.5 rounded-2xl bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-300 hover:text-white font-bold text-xs transition-all flex items-center gap-2 cursor-pointer shadow-md">
+          <button
+            type="button"
+            onClick={() => backupFileInputRef.current?.click()}
+            className="px-4 py-2.5 rounded-2xl bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-300 hover:text-white font-bold text-xs transition-all flex items-center gap-2 cursor-pointer shadow-md"
+          >
             <Upload className="h-4 w-4 text-blue-400" />
             <span>{t('Restore from Backup File', 'بیک اپ فائل سے بحال کریں')}</span>
-            <input
-              ref={backupFileInputRef}
-              type="file"
-              accept=".json"
-              className="hidden"
-              onChange={handleImportBackup}
-            />
-          </label>
+          </button>
+          <input
+            ref={backupFileInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={handleImportBackup}
+          />
         </div>
       </div>
 
@@ -784,8 +809,15 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
             }`}>
               {/* Header */}
               <div className="text-center border-b border-black pb-2">
+                {/* Round 15 (D5): preview mirrors print — logo + Header Line 2 */}
+                {receipt.showLogo && formData.logoUrl && (
+                  <img src={formData.logoUrl} alt="Logo" className="mx-auto object-contain" style={{ height: `${logoHeightPx(48, formData.logoScale)}px`, maxWidth: '180px' }} />
+                )}
                 {receipt.customHeaderLine1 && (
                   <p className="text-[9px] font-bold text-gray-700">{receipt.customHeaderLine1}</p>
+                )}
+                {receipt.customHeaderLine2 && (
+                  <p className="text-[9px] font-bold text-gray-700">{receipt.customHeaderLine2}</p>
                 )}
                 <h4 className="font-black text-sm uppercase">{formData.businessName}</h4>
                 {receipt.showUrduName && (
@@ -797,7 +829,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
                 {receipt.showPhone && (
                   <p className="text-[9px] font-bold">Tel: {formData.phone}</p>
                 )}
-                {receipt.showNtn && (
+                {receipt.showNtn && formData.ntnNumber && (
                   <p className="text-[8px] text-gray-600">NTN: {formData.ntnNumber}</p>
                 )}
                 <div className="mt-1 text-[10px] font-bold border-t border-dashed border-gray-400 pt-1 flex justify-between">
@@ -860,9 +892,15 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
                   <span>{formData.taxName || 'GST'} ({formData.gstRate}%):</span>
                   <span>{formatMoney(Math.round((1220 * formData.gstRate) / 100), formData)}</span>
                 </div>
+                {(formData.serviceChargeRate || 0) > 0 && (
+                  <div className="flex justify-between">
+                    <span>SERVICE CHARGES ({formData.serviceChargeRate}%):</span>
+                    <span>{formatMoney(Math.round((1220 * (formData.serviceChargeRate || 0)) / 100), formData)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between font-black text-xs pt-1 border-t border-dashed border-black">
                   <span>NET PAYABLE:</span>
-                  <span>{formatMoney(1220 + Math.round((1220 * formData.gstRate) / 100), formData)}</span>
+                  <span>{formatMoney(1220 + Math.round((1220 * formData.gstRate) / 100) + Math.round((1220 * (formData.serviceChargeRate || 0)) / 100), formData)}</span>
                 </div>
               </div>
 
@@ -872,6 +910,22 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
                   <span className="font-bold block">📶 Free Guest Wi-Fi:</span>
                   <span className="block font-mono">SSID: {receipt.wifiSsid || 'Guest'}</span>
                   {receipt.wifiPassword && <span className="block font-mono font-bold">Pass: {receipt.wifiPassword}</span>}
+                </div>
+              )}
+
+              {/* QR (same block the printed receipt renders) */}
+              {receipt.showQrCode && (
+                <div className="flex flex-col items-center justify-center pt-1 text-center">
+                  <div className="p-2 bg-white border border-black rounded inline-block">
+                    <svg className="w-16 h-16" viewBox="0 0 100 100" fill="none" aria-label="QR code">
+                      <rect width="100" height="100" fill="white" />
+                      <rect x="5" y="5" width="28" height="28" fill="black" /><rect x="9" y="9" width="20" height="20" fill="white" /><rect x="13" y="13" width="12" height="12" fill="black" />
+                      <rect x="67" y="5" width="28" height="28" fill="black" /><rect x="71" y="9" width="20" height="20" fill="white" /><rect x="75" y="13" width="12" height="12" fill="black" />
+                      <rect x="5" y="67" width="28" height="28" fill="black" /><rect x="9" y="71" width="20" height="20" fill="white" /><rect x="13" y="75" width="12" height="12" fill="black" />
+                      <rect x="40" y="8" width="6" height="6" fill="black" /><rect x="50" y="14" width="6" height="6" fill="black" /><rect x="42" y="44" width="14" height="14" fill="black" /><rect x="65" y="70" width="10" height="6" fill="black" /><rect x="80" y="80" width="8" height="8" fill="black" />
+                    </svg>
+                  </div>
+                  <p className="text-[8px] text-gray-600 mt-1">Scan for digital receipt</p>
                 </div>
               )}
 
@@ -1015,9 +1069,11 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
 
           {/* Live Banner Preview Card */}
           <div className="relative w-full h-44 sm:h-52 rounded-2xl overflow-hidden border border-amber-500/40 shadow-xl group">
-            <img 
-              src={formData.brandBannerUrl || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=1200&auto=format&fit=crop&q=80'} 
-              alt="Login Cover Banner" 
+            <img
+              src={bannerBroken ? 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=1200&auto=format&fit=crop&q=80' : (formData.brandBannerUrl || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=1200&auto=format&fit=crop&q=80')}
+              alt="Login Cover Banner"
+              onError={() => setBannerBroken(true)}
+              onLoad={() => setBannerBroken(false)}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-stone-950 via-stone-950/40 to-transparent" />
@@ -1102,18 +1158,31 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
               </div>
             </div>
 
-            {/* Direct Image URL input */}
+            {/* Direct Image URL input — validated (Round 15 D7) */}
             <div>
               <label className="block text-[11px] font-bold text-stone-400 mb-1">
                 {t('Or Paste Custom Image URL directly:', 'یا تصویر کا ڈائریکٹ انٹرنیٹ لنک (URL) یہاں درج کریں:')}
               </label>
               <input
                 type="text"
-                value={formData.brandBannerUrl || ''}
-                onChange={e => setFormData(prev => ({ ...prev, brandBannerUrl: e.target.value }))}
+                value={bannerUrlDraft}
+                onChange={e => { setBannerUrlDraft(e.target.value); setBannerUrlError(''); }}
+                onBlur={() => {
+                  const url = bannerUrlDraft.trim();
+                  if (!url) { setBannerUrlError(''); return; }
+                  const v = validateBannerUrl(url);
+                  if (!v.ok) { setBannerUrlError(v.error); return; }
+                  setBannerUrlError('');
+                  persistInstantSettings(prev => ({ ...prev, brandBannerUrl: url }));
+                }}
                 placeholder="https://example.com/my-hotel-banner.jpg"
                 className={inputCls}
+                aria-invalid={!!bannerUrlError}
               />
+              {bannerUrlError && <p className="text-[11px] font-bold text-rose-400 mt-1">{bannerUrlError}</p>}
+              {bannerBroken && !bannerUrlError && (
+                <p className="text-[11px] font-bold text-amber-400 mt-1">{t('Ye image load nahi hui — default banner dikhaya ja raha hai. URL check karein.', 'یہ تصویر لوڈ نہیں ہوئی — طے شدہ بینر دکھایا جا رہا ہے۔')}</p>
+              )}
             </div>
           </div>
         </div>
