@@ -1424,7 +1424,7 @@ export const WaiterMobileView: React.FC = () => {
       {/* CART DRAWER MODAL */}
       {cartOpen && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
           onClick={() => setCartOpen(false)}
         >
           <div 
@@ -1558,7 +1558,7 @@ export const WaiterMobileView: React.FC = () => {
 
       {/* VARIANT / MODIFIER SELECTION MODAL */}
       {selectedItemForModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
           <div className="w-full max-w-md bg-stone-900 rounded-3xl border border-amber-500/40 p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div className="flex items-center gap-2">
