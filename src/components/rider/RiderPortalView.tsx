@@ -99,8 +99,8 @@ export const RiderPortalView: React.FC<RiderPortalViewProps> = ({ currentUser })
             </span>
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl font-black text-white">{currentUser.name}</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-xl font-black text-white break-words">{currentUser.name}</h2>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/40 uppercase">
                 Official Delivery Rider
               </span>
@@ -112,29 +112,29 @@ export const RiderPortalView: React.FC<RiderPortalViewProps> = ({ currentUser })
         </div>
 
         {/* Stats Pills */}
-        <div className="grid grid-cols-3 gap-3 w-full sm:w-auto">
-          <div className="p-3 rounded-2xl bg-stone-950/80 border border-stone-800 text-center">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 w-full sm:w-auto">
+          <div className="p-2.5 sm:p-3 rounded-2xl bg-stone-950/80 border border-stone-800 text-center min-w-0">
             <span className="block text-[10px] font-bold text-stone-400 uppercase">Pending</span>
             <span className="text-lg font-black text-amber-400">{pendingCount}</span>
           </div>
-          <div className="p-3 rounded-2xl bg-stone-950/80 border border-stone-800 text-center">
+          <div className="p-2.5 sm:p-3 rounded-2xl bg-stone-950/80 border border-stone-800 text-center min-w-0">
             <span className="block text-[10px] font-bold text-stone-400 uppercase">Delivered</span>
             <span className="text-lg font-black text-emerald-400">{completedCount}</span>
           </div>
-          <div className="p-3 rounded-2xl bg-stone-950/80 border border-stone-800 text-center">
+          <div className="p-2.5 sm:p-3 rounded-2xl bg-stone-950/80 border border-stone-800 text-center min-w-0">
             <span className="block text-[10px] font-bold text-stone-400 uppercase">Earnings</span>
-            <span className="text-lg font-black text-purple-400">Rs. {totalDeliveryFeeEarned}</span>
+            <span dir="ltr" className="text-base sm:text-lg font-black text-purple-400 money-num tabular-nums break-words">Rs. {totalDeliveryFeeEarned}</span>
           </div>
         </div>
       </div>
 
       {/* Filter Tabs */}
       <div className="flex items-center justify-between gap-3 border-b border-stone-800 pb-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto max-w-full custom-scrollbar pb-1">
           <button
             type="button"
             onClick={() => setFilter('active')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
               filter === 'active'
                 ? 'bg-purple-600 text-white shadow-md'
                 : 'bg-stone-900 text-stone-400 hover:text-white border border-stone-800'
@@ -145,7 +145,7 @@ export const RiderPortalView: React.FC<RiderPortalViewProps> = ({ currentUser })
           <button
             type="button"
             onClick={() => setFilter('delivered')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
               filter === 'delivered'
                 ? 'bg-purple-600 text-white shadow-md'
                 : 'bg-stone-900 text-stone-400 hover:text-white border border-stone-800'
@@ -156,7 +156,7 @@ export const RiderPortalView: React.FC<RiderPortalViewProps> = ({ currentUser })
           <button
             type="button"
             onClick={() => setFilter('all')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
               filter === 'all'
                 ? 'bg-purple-600 text-white shadow-md'
                 : 'bg-stone-900 text-stone-400 hover:text-white border border-stone-800'
