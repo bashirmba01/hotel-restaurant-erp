@@ -463,18 +463,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
         <div className="flex items-center gap-2 flex-wrap">
           {(() => {
             const sc = restaurantSaasService.getSaasCache();
-            const expRaw = sc?.expiresAt || (typeof window !== 'undefined' ? sessionStorage.getItem('mba_restaurant_exp') : null);
-            const daysLeft = sc?.daysRemaining ?? (expRaw ? Math.max(0, Math.ceil((new Date(expRaw).getTime() - Date.now()) / 86400000)) : null);
-            const isTrialBadge = sc?.isTrial || (typeof window !== 'undefined' && sessionStorage.getItem('mba_restaurant_trial') === '1');
-            if (!isTrialBadge && daysLeft === null) return null;
-            const expStr = expRaw && !Number.isNaN(new Date(expRaw).getTime())
+            if (!sc) return null;
+            const expRaw = sc.expiresAt;
+            const daysLeft = sc.daysRemaining;
+            const isTrialBadge = sc.isTrial;
+            const expStr = expRaw && expRaw !== 'Unactivated' && !Number.isNaN(new Date(expRaw).getTime())
               ? new Date(expRaw).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-              : (expRaw || '');
+              : (expRaw && expRaw !== 'Unactivated' ? expRaw : '');
             return (
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-xs font-mono text-emerald-300 shadow-inner">
                 <Clock className="h-3.5 w-3.5 text-emerald-400" />
                 <span className="font-bold">
-                  {isTrialBadge ? 'Trial Active' : 'Cloud Active'} — {daysLeft ?? 30}d left{expStr ? ` (exp ${expStr})` : ''}
+                  {isTrialBadge ? 'Trial Active' : 'Cloud Active'} — {daysLeft}d left{expStr ? ` (exp ${expStr})` : ''}
                 </span>
               </div>
             );

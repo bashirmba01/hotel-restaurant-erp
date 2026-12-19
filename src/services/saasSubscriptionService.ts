@@ -14,6 +14,8 @@ export interface RestaurantSaasCache {
   daysRemaining: number;
   graceDaysRemaining: number;
   licenseKey: string;
+  ipTrialUsed?: boolean;
+  trialClaimedOnDomain?: string;
   lastSyncedAt: number;
 }
 
@@ -207,8 +209,14 @@ class RestaurantSaasSubscriptionService {
         daysRemaining: Number(data.daysRemaining ?? 0),
         graceDaysRemaining: Number(data.graceDaysRemaining ?? 0),
         licenseKey: data.licenseKey || '',
+        ipTrialUsed: Boolean(data.ipTrialUsed),
+        trialClaimedOnDomain: data.trialClaimedOnDomain || '',
         lastSyncedAt: Date.now(),
       };
+      // Protect active trial session from transient mid-shift 'unactivated' glitches (e.g. Wi-Fi/CGNAT IP switch)
+      if (prev && prev.status === 'trial' && !prev.isLocked && prev.daysRemaining > 0 && next.status === 'unactivated' && !next.isRevoked) {
+        return { online: true, updated: false };
+      }
       this.saveSaasCache(next);
       const changed = !prev || prev.isLocked !== next.isLocked || prev.status !== next.status || prev.expiresAt !== next.expiresAt;
       if (changed) this.notify();

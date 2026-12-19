@@ -385,11 +385,11 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
 
       {(() => {
         const sc = restaurantSaasService.getSaasCache();
-        const expRaw = sc?.expiresAt || (typeof window !== 'undefined' ? sessionStorage.getItem('mba_restaurant_exp') : null);
-        const daysLeft = sc?.daysRemaining ?? (expRaw ? Math.max(0, Math.ceil((new Date(expRaw).getTime() - Date.now()) / 86400000)) : null);
-        const isTrialBadge = sc?.isTrial || (typeof window !== 'undefined' && sessionStorage.getItem('mba_restaurant_trial') === '1');
-        if (!sc && daysLeft === null) return null;
-        const expStr = expRaw && !Number.isNaN(new Date(expRaw).getTime())
+        if (!sc) return null;
+        const expRaw = sc.expiresAt;
+        const daysLeft = sc.daysRemaining;
+        const isTrialBadge = sc.isTrial;
+        const expStr = expRaw && expRaw !== 'Unactivated' && !Number.isNaN(new Date(expRaw).getTime())
           ? new Date(expRaw).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
           : (expRaw || 'Active');
         return (
@@ -397,7 +397,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
             <div className="flex items-center gap-2 text-emerald-300 font-bold">
               <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
               <span>
-                {isTrialBadge ? 'Trial Active' : 'License Active'} — {daysLeft ?? 30} days remaining (expires {expStr})
+                {isTrialBadge ? 'Trial Active' : 'License Active'} — {daysLeft} days remaining (expires {expStr})
               </span>
             </div>
             {sc?.domain && <span className="font-mono text-[11px] text-stone-400">Tenant: {sc.domain}</span>}

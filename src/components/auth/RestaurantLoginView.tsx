@@ -144,9 +144,20 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
           if (city) {
             try { sessionStorage.setItem('mba_restaurant_city', city); } catch {}
           }
+          if (shopName || phone || email || city) {
+            const curSettings = dataService.getSettings();
+            dataService.updateSettings({
+              ...curSettings,
+              ...(shopName ? { businessName: shopName } : {}),
+              ...(phone ? { phone } : {}),
+              ...(email ? { email } : {}),
+              ...(city ? { address: curSettings.address && !/sector f-7|blue area|islamabad/i.test(curSettings.address) ? curSettings.address : city } : {}),
+              ...(shopName ? { wifiSsid: `${shopName.replace(/\s+/g, '-')}-Guest` } : {}),
+            });
+          }
           dataService.resetAdminPassword(cleanPass);
-          user = dataService.authenticate('admin', cleanPass);
-        } else if (r.status === 401 || r.status === 403 || d?.rejected) {
+          user = dataService.authenticate(d.adminUser || 'admin', cleanPass) || dataService.authenticate('admin', cleanPass);
+        } else if (r.status === 401 || r.status === 403 || d?.rejected || (d?.hasCloudAccount && d?.authenticated === false)) {
           cloudRejected = true;
         }
       } catch {}
@@ -372,7 +383,9 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                       </div>
                     </div>
                     <span className={`px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 font-black text-[10px] shrink-0 ${fontCls}`}>
-                      {t('30D ACTIVE', '30 دن فعال', '30 يوماً نشط')}
+                      {cachedSaas?.daysRemaining !== undefined
+                        ? `${cachedSaas.daysRemaining}D ${cachedSaas.daysRemaining > 0 ? 'ACTIVE' : 'EXPIRED'}`
+                        : t('TRIAL ACTIVE', 'ٹرائل فعال', 'تجربة نشطة')}
                     </span>
                   </div>
                 );

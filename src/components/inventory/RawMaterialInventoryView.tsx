@@ -473,11 +473,7 @@ export const RawMaterialInventoryView: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {menuItems.slice(0, 8).map((dish) => {
-              const boms = dish.recipeBOM || [
-                { rawMaterialId: 'raw_chicken', rawMaterialName: 'Chicken Broiler', qtyRequired: 0.5, unit: 'kg' },
-                { rawMaterialId: 'raw_oil', rawMaterialName: 'Cooking Oil', qtyRequired: 0.1, unit: 'liter' },
-                { rawMaterialId: 'raw_tomatoes', rawMaterialName: 'Fresh Tomatoes', qtyRequired: 0.2, unit: 'kg' },
-              ];
+              const boms = dish.recipeBOM || [];
 
               return (
                 <div key={dish.id} className="glass-card p-4 rounded-2xl border border-stone-800 bg-stone-900/60 space-y-3">
@@ -672,6 +668,41 @@ export const RawMaterialInventoryView: React.FC = () => {
                   />
                 </div>
               </div>
+
+              {(() => {
+                if (!selectedBatchDish || batchQty <= 0) return null;
+                const bom = selectedBatchDish.recipeBOM || [];
+                const estTotalCost = bom.length > 0
+                  ? bom.reduce((sum, b) => {
+                      const rm = materials.find((r) => r.id === b.rawMaterialId);
+                      const planned = Number((b.qtyRequired * Number(batchQty)).toFixed(3));
+                      const actual = batchActualOverrides[b.rawMaterialId] !== undefined ? Number(batchActualOverrides[b.rawMaterialId]) : planned;
+                      return sum + (actual * (rm?.costPerUnit || 0));
+                    }, 0)
+                  : Math.round((selectedBatchDish.costPrice || selectedBatchDish.price * 0.45) * Number(batchQty));
+                const estPerPortion = Math.round((estTotalCost / Math.max(1, Number(batchQty))) * 100) / 100;
+                const lowItem = bom.find((b) => {
+                  const rm = materials.find((r) => r.id === b.rawMaterialId);
+                  if (!rm) return false;
+                  const planned = Number((b.qtyRequired * Number(batchQty)).toFixed(3));
+                  const actual = batchActualOverrides[b.rawMaterialId] !== undefined ? Number(batchActualOverrides[b.rawMaterialId]) : planned;
+                  return actual > (rm.currentStock || 0);
+                });
+                return (
+                  <div className={`p-3 rounded-2xl border text-[11px] flex flex-wrap items-center justify-between gap-2 ${lowItem ? 'bg-rose-500/10 border-rose-500/40 text-rose-300' : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'}`}>
+                    <span>
+                      <strong>{isEn ? 'Live Preview:' : 'پیش نظارہ:'}</strong>{' '}
+                      {isEn ? 'Est. Cost' : 'تخمینی لاگت'}: <strong className="font-mono">{formatMoney(Math.round(estTotalCost), settings)}</strong> ·{' '}
+                      {isEn ? 'Per Portion' : 'فی پورشن'}: <strong className="font-mono">{formatMoney(estPerPortion, settings)}</strong>
+                    </span>
+                    {lowItem && (
+                      <span className="font-bold text-rose-400">
+                        ⚠️ {isEn ? `Low stock: ${lowItem.rawMaterialName}` : `اسٹاک کم: ${lowItem.rawMaterialName}`}
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
 
               <button
                 type="submit"

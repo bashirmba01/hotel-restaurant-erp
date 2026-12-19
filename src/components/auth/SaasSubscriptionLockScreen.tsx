@@ -18,7 +18,8 @@ export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked 
   const [copied, setCopied] = useState(false);
 
   const isRevoked = Boolean(cache?.isRevoked || cache?.status === 'revoked');
-  const canStartTrial = !isRevoked && (!cache || cache.status === 'unactivated');
+  const ipTrialUsed = Boolean(cache?.ipTrialUsed);
+  const canStartTrial = !isRevoked && (!cache || (cache.status === 'unactivated' && !ipTrialUsed));
 
   const handleCopyDomain = () => {
     navigator.clipboard?.writeText(domain).catch(() => {});

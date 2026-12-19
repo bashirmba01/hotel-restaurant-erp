@@ -103,7 +103,7 @@ const AppContent: React.FC = () => {
         void restaurantSaasService.syncSaasDomainStatus().then(refreshSaas);
         void dataService.initCloudSync();
       }
-    }, 15000);
+    }, 300000);
     return () => {
       window.removeEventListener('restaurant_subscription_changed', refreshSaas);
       window.clearInterval(timer);

@@ -279,17 +279,24 @@ export const BanquetBookingView: React.FC = () => {
                     </span>
                   </div>
 
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold capitalize ${
-                      b.status === 'confirmed'
-                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                        : b.status === 'completed'
-                        ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40'
-                        : 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
-                    }`}
-                  >
-                    {b.status}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {b.status === 'confirmed' && b.eventDate && b.eventDate < new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }) && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/20 text-rose-400 border border-rose-500/40">
+                        {isEn ? 'Overdue' : 'تاریخ گزر چکی'}
+                      </span>
+                    )}
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold capitalize ${
+                        b.status === 'confirmed'
+                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                          : b.status === 'completed'
+                          ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40'
+                          : 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
+                      }`}
+                    >
+                      {b.status}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Event Schedule Info */}

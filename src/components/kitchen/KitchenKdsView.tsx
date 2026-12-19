@@ -432,7 +432,7 @@ export const KitchenKdsView: React.FC = () => {
 
           <div className="flex items-center gap-2 text-xs font-mono font-bold">
             <span className="px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30">
-              {newOrders.length + preparingOrders.length} {t('Active Orders', 'فعال آرڈرز')}
+              {newOrders.length + preparingOrders.length + readyOrders.length} {t('Active Orders', 'فعال آرڈرز')}
             </span>
           </div>
         </div>
