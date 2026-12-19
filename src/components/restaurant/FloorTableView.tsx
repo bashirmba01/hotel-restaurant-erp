@@ -40,6 +40,23 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
   const [tables, setTables] = useState<RestaurantTable[]>(() => dataService.getTables());
   const [activeFloorId, setActiveFloorId] = useState<string>(floors[0]?.id || 'floor_main');
 
+  // Live clock for elapsed-time chips on occupied tables (real order timestamps).
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const elapsedForTable = (table: RestaurantTable): string | null => {
+    if (!table.currentOrderId) return null;
+    const order = dataService.getOrders().find(o => o.id === table.currentOrderId);
+    if (!order?.timestamp) return null;
+    const mins = Math.max(0, Math.floor((now - new Date(order.timestamp).getTime()) / 60000));
+    if (mins < 1) return t('Just now', 'ابھی ابھی');
+    if (mins < 60) return `${mins}m`;
+    return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+  };
+
   useEffect(() => {
     const syncFloorsTables = () => {
       const f = dataService.getFloors();
@@ -489,17 +506,19 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-5">
-          {filteredTables.map(table => {
+          {filteredTables.map((table, tableIdx) => {
             const badge = getStatusBadge(table.status);
+            const elapsed = elapsedForTable(table);
 
             return (
               <div
                 key={table.id}
-                className={`p-5 rounded-3xl glass-card neon-card border transition-all relative overflow-hidden flex flex-col justify-between min-h-[240px] shadow-lg group ${
+                style={{ animationDelay: `${Math.min(tableIdx, 12) * 45}ms` }}
+                className={`table-card-enter p-5 rounded-3xl glass-card neon-card border transition-all duration-300 hover:-translate-y-1 relative overflow-hidden flex flex-col justify-between min-h-[240px] shadow-lg group ${
                   table.status === 'occupied'
-                    ? 'border-rose-500/50 shadow-[0_0_25px_rgba(244,63,94,0.2)] bg-rose-950/15'
+                    ? 'table-glow-occupied border-rose-500/50 bg-rose-950/15'
                     : table.status === 'billed'
-                    ? 'border-blue-500/50 shadow-[0_0_25px_rgba(59,130,246,0.2)] bg-blue-950/15'
+                    ? 'table-glow-billed border-blue-500/50 bg-blue-950/15'
                     : table.status === 'reserved'
                     ? 'border-amber-500/50 bg-amber-950/15 shadow-[0_0_20px_rgba(245,158,11,0.15)]'
                     : 'border-stone-800 hover:border-emerald-500/50 hover:shadow-[0_0_20px_rgba(16,185,129,0.2)]'
@@ -568,7 +587,9 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                           <Clock className="h-3.5 w-3.5" />
                           {t('Time:', 'وقت:')}
                         </span>
-                        <span className="font-mono font-black">{table.occupiedSince || 'Just now'}</span>
+                        <span className="elapsed-chip font-mono font-black px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/40 tabular-nums">
+                          {elapsed || table.occupiedSince || t('Just now', 'ابھی ابھی')}
+                        </span>
                       </div>
                       {table.waiterName && (
                         <div className="flex justify-between text-stone-300 text-xs">
