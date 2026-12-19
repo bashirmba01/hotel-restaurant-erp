@@ -348,7 +348,7 @@ export const HotelRoomsView: React.FC = () => {
       {/* Guest Check-In Modal */}
       {checkInModalOpen && targetRoom && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setCheckInModalOpen(false)}
         >
           <div 
@@ -495,7 +495,7 @@ export const HotelRoomsView: React.FC = () => {
       {/* Room Folio & Checkout Modal */}
       {folioModalOpen && activeGuestForFolio && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setFolioModalOpen(false)}
         >
           <div 
@@ -621,7 +621,7 @@ export const HotelRoomsView: React.FC = () => {
 
       {/* Add Room Modal */}
       {addRoomOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
           <div className="w-full max-w-md bg-stone-900 border border-amber-500/30 rounded-3xl p-4 sm:p-6 space-y-4 text-xs max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center justify-between pb-2 border-b border-stone-800">
               <h3 className="font-black text-white text-sm">{t('Add New Hotel Room', 'نیا ہوٹل کمرہ شامل کریں')}</h3>
