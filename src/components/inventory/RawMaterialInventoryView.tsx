@@ -247,31 +247,31 @@ export const RawMaterialInventoryView: React.FC = () => {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="glass-card p-4 rounded-2xl border border-stone-800 bg-stone-900/60 flex items-center justify-between">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+        <div className="glass-card p-3.5 sm:p-4 rounded-2xl border border-stone-800 bg-stone-900/60 flex items-center justify-between gap-2 min-w-0">
           <div>
             <span className="text-xs text-stone-400">{isEn ? 'Total Tracked Materials' : 'کل خام اشیاء'}</span>
-            <p className="text-2xl font-black text-stone-100 mt-1">{materials.length} {isEn ? 'Items' : 'آئٹمز'}</p>
+            <p className="text-xl sm:text-2xl font-black text-stone-100 mt-1 break-words">{materials.length} {isEn ? 'Items' : 'آئٹمز'}</p>
           </div>
           <div className="p-3 rounded-xl bg-amber-500/10 text-amber-400">
             <Package className="h-6 w-6" />
           </div>
         </div>
 
-        <div className="glass-card p-4 rounded-2xl border border-rose-500/30 bg-rose-500/5 flex items-center justify-between">
+        <div className="glass-card p-3.5 sm:p-4 rounded-2xl border border-rose-500/30 bg-rose-500/5 flex items-center justify-between gap-2 min-w-0">
           <div>
             <span className="text-xs text-rose-300 font-bold">{isEn ? 'Low Stock Reorder Alerts' : 'کم اسٹاک کی الرٹ'}</span>
-            <p className="text-2xl font-black text-rose-400 mt-1">{lowStockItems.length} {isEn ? 'Critical' : 'فوری ری آرڈر'}</p>
+            <p className="text-xl sm:text-2xl font-black text-rose-400 mt-1 break-words">{lowStockItems.length} {isEn ? 'Critical' : 'فوری ری آرڈر'}</p>
           </div>
           <div className="p-3 rounded-xl bg-rose-500/20 text-rose-400">
             <AlertTriangle className="h-6 w-6" />
           </div>
         </div>
 
-        <div className="glass-card p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 flex items-center justify-between">
+        <div className="glass-card p-3.5 sm:p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 flex items-center justify-between gap-2 min-w-0 col-span-2 sm:col-span-1">
           <div>
             <span className="text-xs text-emerald-300 font-bold">{isEn ? 'Total Raw Stock Valuation' : 'کل خام مال کی مالیاتی مالیت'}</span>
-            <p className="text-2xl font-black text-emerald-400 mt-1">{formatMoney(totalValuation, settings)}</p>
+            <p className="text-xl sm:text-2xl font-black text-emerald-400 mt-1 break-words">{formatMoney(totalValuation, settings)}</p>
           </div>
           <div className="p-3 rounded-xl bg-emerald-500/20 text-emerald-400">
             <DollarSign className="h-6 w-6" />
@@ -280,10 +280,10 @@ export const RawMaterialInventoryView: React.FC = () => {
       </div>
 
       {/* Navigation Sub-Tabs */}
-      <div className="flex border-b border-stone-800 bg-stone-900/50 rounded-2xl p-1.5 gap-2">
+      <div className="flex border-b border-stone-800 bg-stone-900/50 rounded-2xl p-1.5 gap-2 overflow-x-auto custom-scrollbar">
         <button
           onClick={() => setActiveTab('stock')}
-          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+          className={`flex-1 min-w-[132px] min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
             activeTab === 'stock'
               ? 'bg-amber-500 text-stone-950 shadow-sm'
               : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
@@ -295,7 +295,7 @@ export const RawMaterialInventoryView: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('bom')}
-          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+          className={`flex-1 min-w-[132px] min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
             activeTab === 'bom'
               ? 'bg-amber-500 text-stone-950 shadow-sm'
               : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
@@ -307,7 +307,7 @@ export const RawMaterialInventoryView: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('batch')}
-          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+          className={`flex-1 min-w-[132px] min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
             activeTab === 'batch'
               ? 'bg-amber-500 text-stone-950 shadow-sm'
               : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
@@ -319,7 +319,7 @@ export const RawMaterialInventoryView: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('mandi')}
-          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+          className={`flex-1 min-w-[132px] min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
             activeTab === 'mandi'
               ? 'bg-amber-500 text-stone-950 shadow-sm'
               : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
@@ -331,7 +331,7 @@ export const RawMaterialInventoryView: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('depletion')}
-          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+          className={`flex-1 min-w-[132px] min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
             activeTab === 'depletion'
               ? 'bg-amber-500 text-stone-950 shadow-sm'
               : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
@@ -377,10 +377,10 @@ export const RawMaterialInventoryView: React.FC = () => {
           {/* Table */}
           <div className="bg-stone-900/80 rounded-2xl border border-stone-800 overflow-hidden shadow-lg w-full max-w-full">
             <div className="overflow-x-auto w-full">
-              <table className="w-full text-start text-xs border-collapse">
+              <table className="w-full min-w-[640px] text-start text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-stone-800 bg-stone-950/70 text-stone-400 font-bold">
-                    <th className="py-3 px-4 text-start">{isEn ? 'Raw Material' : 'خام مال'}</th>
+                    <th className="py-3 px-4 text-start sticky-col bg-stone-950 whitespace-nowrap">{isEn ? 'Raw Material' : 'خام مال'}</th>
                     <th className="py-3 px-3 text-start">{isEn ? 'Category' : 'کیٹیگری'}</th>
                     <th className="py-3 px-3 text-start">{isEn ? 'Stock Level' : 'موجودہ اسٹاک'}</th>
                     <th className="py-3 px-3 text-start">{isEn ? 'Unit Cost' : 'فی یونٹ ریٹ'}</th>
@@ -401,8 +401,8 @@ export const RawMaterialInventoryView: React.FC = () => {
                       const isLow = item.currentStock <= item.minAlertStock;
                       return (
                         <tr key={item.id} className="hover:bg-stone-800/30 transition-colors">
-                          <td className="py-3 px-4">
-                            <div className="font-bold text-stone-100 flex items-center gap-1.5">
+                          <td className="py-3 px-4 sticky-col bg-stone-900">
+                            <div className="font-bold text-stone-100 flex items-center gap-1.5 min-w-[140px]">
                               {item.name}
                               {isLow && (
                                 <span className="px-1.5 py-0.5 rounded text-[10px] bg-rose-500/20 text-rose-400 font-bold border border-rose-500/40">
@@ -436,14 +436,14 @@ export const RawMaterialInventoryView: React.FC = () => {
                             <div className="flex items-center justify-end gap-2">
                               <button
                                 onClick={() => handleOpenRestock(item)}
-                                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-xs transition-colors cursor-pointer border border-amber-500/30"
+                                className="min-h-[40px] flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-xs transition-colors cursor-pointer border border-amber-500/30"
                               >
                                 <RefreshCw className="h-3.5 w-3.5" />
                                 {isEn ? 'Restock' : 'اسٹاک ڈالیں'}
                               </button>
                               <button
                                 onClick={() => handleDelete(item.id)}
-                                className="p-1.5 rounded-lg text-stone-500 hover:text-rose-400 hover:bg-stone-800 transition-colors cursor-pointer"
+                                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-stone-500 hover:text-rose-400 hover:bg-stone-800 transition-colors cursor-pointer"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </button>
@@ -537,12 +537,13 @@ export const RawMaterialInventoryView: React.FC = () => {
             </div>
           </div>
 
-          <div className="glass-card p-5 rounded-3xl border border-stone-800 bg-stone-900/70 space-y-3 overflow-x-auto">
+          <div className="glass-card p-4 sm:p-5 rounded-3xl border border-stone-800 bg-stone-900/70 space-y-3 overflow-hidden">
             <h3 className="font-black text-white text-sm">{isEn ? 'Standard vs Actual Dish Cost & Batch Margin' : 'معیاری بمقابلہ اصل ڈش لاگت و منافع'}</h3>
-            <table className="w-full text-start text-xs">
+            <div className="overflow-x-auto max-w-full">
+            <table className="w-full min-w-[560px] text-start text-xs">
               <thead>
                 <tr className="border-b border-stone-800 text-stone-400">
-                  <th className="pb-2 text-start">Dish Name</th>
+                  <th className="pb-2 pe-3 text-start sticky-col bg-stone-900 whitespace-nowrap">Dish Name</th>
                   <th className="pb-2 text-end">Sale Price</th>
                   <th className="pb-2 text-end">Standard Cost</th>
                   <th className="pb-2 text-end">Recipe BOM Cost</th>
@@ -559,7 +560,7 @@ export const RawMaterialInventoryView: React.FC = () => {
                   const marginPct = dish.price > 0 ? Math.round(((dish.price - effCost) / dish.price) * 100) : 0;
                   return (
                     <tr key={dish.id}>
-                      <td className="py-2 font-bold text-white">{dish.name}</td>
+                      <td className="py-2 pe-3 font-bold text-white sticky-col bg-stone-900">{dish.name}</td>
                       <td className="py-2 text-end money-num">{formatMoney(dish.price, settings)}</td>
                       <td className="py-2 text-end money-num text-stone-400">{formatMoney(dish.costPrice || effCost, settings)}</td>
                       <td className="py-2 text-end money-num text-amber-400">{bomCost > 0 ? formatMoney(Math.round(bomCost), settings) : 'Est. Standard'}</td>
@@ -569,6 +570,7 @@ export const RawMaterialInventoryView: React.FC = () => {
                 })}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       )}
@@ -778,8 +780,8 @@ export const RawMaterialInventoryView: React.FC = () => {
 
       {/* Restock Modal */}
       {restockModalOpen && selectedMaterial && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs">
-          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-xs">
+          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-md overflow-y-auto shadow-2xl max-h-[92dvh]">
             <div className="p-5 border-b border-stone-800 bg-stone-950/60 flex items-center justify-between">
               <div>
                 <h3 className="font-bold text-stone-100 text-sm">
@@ -867,8 +869,8 @@ export const RawMaterialInventoryView: React.FC = () => {
 
       {/* New Material Modal */}
       {newModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs">
-          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-xs">
+          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-lg overflow-y-auto shadow-2xl max-h-[92dvh]">
             <div className="p-5 border-b border-stone-800 bg-stone-950/60 flex items-center justify-between">
               <h3 className="font-bold text-stone-100 text-sm">
                 {isEn ? 'Register New Raw Material' : 'نیا خام مال / انگریڈینٹ درج کریں'}
