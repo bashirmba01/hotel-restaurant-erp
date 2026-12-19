@@ -203,14 +203,14 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
           <div className="flex items-center gap-2">
             <button
               onClick={() => setIsUrdu(u => !u)}
-              className="px-2.5 py-1.5 rounded-xl bg-stone-900 border border-stone-700 text-xs font-bold text-amber-300 cursor-pointer"
+              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-stone-900 border border-stone-700 text-xs font-bold text-amber-300 cursor-pointer"
             >
               {isUrdu ? 'EN' : 'اردو'}
             </button>
             {onExitQrMode && (
               <button
                 onClick={onExitQrMode}
-                className="px-2.5 py-1.5 rounded-xl bg-stone-800 text-xs font-bold text-stone-300 hover:text-white cursor-pointer"
+                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-stone-800 text-xs font-bold text-stone-300 hover:text-white cursor-pointer"
               >
                 Staff Portal
               </button>
@@ -219,7 +219,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
         </div>
       </header>
 
-      <div className="max-w-3xl mx-auto px-4 py-4 space-y-4">
+      <div className="max-w-3xl mx-auto px-3 sm:px-4 py-4 space-y-4 pb-28">
         {submittedOrderInfo && (
           <div className="p-4 rounded-3xl bg-emerald-500/15 border border-emerald-500/40 flex items-center gap-3">
             <CheckCircle2 className="h-8 w-8 text-emerald-400 shrink-0" />
@@ -245,7 +245,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
             value={search}
             onChange={e => setSearch(e.target.value)}
             placeholder={isUrdu ? 'پسندیدہ کھانا تلاش کریں...' : 'Search dishes, karahi, BBQ, drinks...'}
-            className="w-full bg-stone-900 border border-stone-800 rounded-2xl ps-10 pe-4 py-2.5 text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
+            className="w-full min-h-[48px] bg-stone-900 border border-stone-800 rounded-2xl ps-10 pe-4 py-2.5 text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
           />
         </div>
 
@@ -253,7 +253,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
           <button
             onClick={() => setActiveCategory('all')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black shrink-0 border cursor-pointer ${
+            className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-black shrink-0 border cursor-pointer ${
               activeCategory === 'all' ? 'bg-amber-500 text-black border-amber-400' : 'bg-stone-900 text-stone-300 border-stone-800'
             }`}
           >
@@ -263,7 +263,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
             <button
               key={cat.id}
               onClick={() => setActiveCategory(cat.id)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 border cursor-pointer ${
+              className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 border cursor-pointer ${
                 activeCategory === cat.id ? 'bg-amber-500 text-black border-amber-400' : 'bg-stone-900 text-stone-300 border-stone-800'
               }`}
             >
@@ -289,17 +289,17 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-start justify-between gap-1">
-                  <h3 className="font-black text-sm text-white truncate">{isUrdu ? item.nameUrdu : item.name}</h3>
+                  <h3 className="font-black text-sm text-white line-clamp-2 break-words">{isUrdu ? item.nameUrdu : item.name}</h3>
                   {item.spicyLevel && item.spicyLevel !== 'none' && <Flame className="h-3.5 w-3.5 text-rose-400 shrink-0" />}
                 </div>
-                <p className="text-[11px] text-stone-400 line-clamp-1">{item.description || (isUrdu ? item.name : item.nameUrdu)}</p>
+                <p className="text-[11px] text-stone-400 line-clamp-2 break-words">{item.description || (isUrdu ? item.name : item.nameUrdu)}</p>
                 <div className="flex items-center justify-between mt-2">
                   <span className="money-num font-black text-sm text-amber-400">
                     {item.variants && item.variants.length > 0
                       ? `From ${formatMoney(Math.min(...item.variants.map(v => v.price)), settings)}`
                       : formatMoney(item.price, settings)}
                   </span>
-                  <span className="px-2.5 py-1 rounded-lg bg-amber-500 text-black font-black text-xs">+ Add</span>
+                  <span className="min-h-[40px] inline-flex items-center px-3 py-1 rounded-lg bg-amber-500 text-black font-black text-xs shrink-0">+ Add</span>
                 </div>
               </div>
             </div>
@@ -309,10 +309,10 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
 
       {/* Bottom Floating Cart Bar */}
       {cart.length > 0 && (
-        <div className="fixed bottom-4 inset-x-4 z-40 max-w-3xl mx-auto">
+        <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] inset-x-3 sm:inset-x-4 z-40 max-w-3xl mx-auto">
           <button
             onClick={() => setCartDrawerOpen(true)}
-            className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-black font-black shadow-2xl flex items-center justify-between cursor-pointer"
+            className="w-full min-h-[56px] py-3.5 px-4 sm:px-5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-black font-black shadow-2xl flex items-center justify-between gap-2 cursor-pointer"
           >
             <span className="flex items-center gap-2 text-sm">
               <ShoppingBag className="h-5 w-5" />
@@ -325,7 +325,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
 
       {/* Customize Variant / Addon Modal */}
       {customModalItem && (
-        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4" onClick={() => setCustomModalItem(null)}>
+        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3 sm:p-4" onClick={() => setCustomModalItem(null)}>
           <div className="w-full max-w-md bg-stone-900 rounded-3xl border border-amber-500/40 p-5 space-y-4 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-stone-800 pb-3">
               <h3 className="font-black text-base text-white">{isUrdu ? customModalItem.nameUrdu : customModalItem.name}</h3>
@@ -375,7 +375,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
               onChange={e => setSpecialNote(e.target.value)}
               className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-xs text-white"
             />
-            <button onClick={handleConfirmCustomize} className="w-full py-3 rounded-xl bg-amber-500 text-black font-black text-xs cursor-pointer">
+            <button onClick={handleConfirmCustomize} className="w-full min-h-[48px] py-3 rounded-xl bg-amber-500 text-black font-black text-xs cursor-pointer">
               Add to Table Order
             </button>
           </div>
@@ -403,15 +403,15 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
                       <p className="text-amber-400 money-num">{formatMoney(p * c.qty, settings)}</p>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <button onClick={() => setCart(prev => prev.map(x => x.id === c.id ? { ...x, qty: x.qty - 1 } : x).filter(x => x.qty > 0))} className="p-1 rounded bg-stone-800"><Minus className="h-3 w-3" /></button>
+                      <button onClick={() => setCart(prev => prev.map(x => x.id === c.id ? { ...x, qty: x.qty - 1 } : x).filter(x => x.qty > 0))} className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded bg-stone-800 cursor-pointer"><Minus className="h-3 w-3" /></button>
                       <span className="font-mono font-bold w-5 text-center">{c.qty}</span>
-                      <button onClick={() => setCart(prev => prev.map(x => x.id === c.id ? { ...x, qty: x.qty + 1 } : x))} className="p-1 rounded bg-stone-800"><Plus className="h-3 w-3" /></button>
+                      <button onClick={() => setCart(prev => prev.map(x => x.id === c.id ? { ...x, qty: x.qty + 1 } : x))} className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded bg-stone-800 cursor-pointer"><Plus className="h-3 w-3" /></button>
                     </div>
                   </div>
                 );
               })}
             </div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2 text-xs">
               <div className="relative">
                 <User className="absolute start-2.5 top-2.5 h-3.5 w-3.5 text-stone-400" />
                 <input type="text" placeholder="Your Name (Optional)" value={guestName} onChange={e => setGuestName(e.target.value)} className="w-full bg-stone-950 border border-stone-700 rounded-xl ps-8 pe-2 py-2 text-white" />
@@ -429,7 +429,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
             <button
               onClick={handleSubmitQrOrder}
               disabled={submitting}
-              className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-black text-sm cursor-pointer disabled:opacity-50"
+              className="w-full min-h-[52px] py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-black text-sm cursor-pointer disabled:opacity-50"
             >
               {submitting ? 'Sending to Kitchen...' : `Send Order to Kitchen (Table ${tableNumber})`}
             </button>
