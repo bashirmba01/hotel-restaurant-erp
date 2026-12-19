@@ -325,11 +325,11 @@ export const BanquetBookingView: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-[10px] text-stone-400 block">{isEn ? 'Advance' : 'ایڈوانس'}</span>
-                    <span className="font-bold text-emerald-400 font-mono">{formatMoney(b.advancePaid, settings)}</span>
+                    <span className="font-bold text-emerald-400 money-num">{formatMoney(b.advancePaid, settings)}</span>
                   </div>
                   <div>
                     <span className="text-[10px] text-stone-400 block">{isEn ? 'Due Balance' : 'بقایا'}</span>
-                    <span className="font-black text-rose-400 font-mono">{formatMoney(b.remainingDue, settings)}</span>
+                    <span className="font-black text-rose-400 money-num">{formatMoney(b.remainingDue, settings)}</span>
                   </div>
                 </div>
 
