@@ -297,7 +297,9 @@ export const KitchenKdsView: React.FC = () => {
         <div className="space-y-1.5 max-h-48 overflow-y-auto pe-1 custom-scrollbar">
           {(selectedStation === 'all' ? order.items : order.items.filter(it => dataService.getDishStation(it.menuItem) === selectedStation)).map((item, idx) => {
             const itemKey = `${order.id}_${item.id || idx}`;
-            const isDone = !!checkedItems[itemKey];
+            // Round 15 (D13): served orders show every item struck through,
+            // consistently — not only items manually ticked earlier.
+            const isDone = !!checkedItems[itemKey] || currentColumn === 'served' || order.status === 'served';
 
             return (
               <div

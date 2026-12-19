@@ -577,9 +577,9 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
 
                 {/* Status + elapsed chips on their own row — always fully visible */}
                 <div className="flex items-center gap-2 flex-wrap mt-2.5">
-                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-black border flex items-center gap-1.5 shrink-0 whitespace-nowrap ${badge.color}`}>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black border flex items-center gap-1.5 shrink-0 max-w-[150px] ${badge.color}`} title={badge.label}>
                     <span className={`h-2 w-2 rounded-full shrink-0 ${badge.dot}`} />
-                    {badge.label}
+                    <span className="truncate">{badge.label}</span>
                   </span>
                   {(table.status === 'occupied' || table.status === 'billed') && (
                     <span className="elapsed-chip inline-flex items-center gap-1 font-mono font-black text-[11px] tracking-normal px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/40 tabular-nums whitespace-nowrap">
@@ -719,7 +719,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
       {/* Table Add / Edit Modal */}
       {tableModalOpen && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setTableModalOpen(false)}
         >
           <div 
@@ -829,7 +829,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
       {/* Floor / Hall Add / Edit Modal */}
       {floorModalOpen && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setFloorModalOpen(false)}
         >
           <div 
@@ -923,7 +923,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
       {/* Delete Confirmation Modal */}
       {deleteConfirm && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setDeleteConfirm(null)}
         >
           <div 
@@ -968,7 +968,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
       {/* Table Shift Modal */}
       {shiftModalOpen && sourceTable && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setShiftModalOpen(false)}
         >
           <div 
@@ -1034,7 +1034,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
       {/* Table Merge & Split Bill Modal */}
       {mergeSplitModalOpen && sourceTable && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setMergeSplitModalOpen(false)}
         >
           <div 
@@ -1290,7 +1290,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
 
       {/* Table QR Self-Order Code Modal */}
       {qrTableModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in print-reset" onClick={() => setQrTableModal(null)}>
+        <div className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in print-reset" onClick={() => setQrTableModal(null)}>
           <div className="w-full max-w-sm bg-stone-900 rounded-3xl border border-cyan-500/40 p-4 sm:p-6 shadow-2xl space-y-4 text-center print-area width-80mm max-h-[92dvh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-stone-800 pb-3">
               <div className="flex items-center gap-2">

@@ -1,4 +1,25 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
+
+/** Round 15 (D6): a crashing view must show a retry card, never a blank page. */
+class ViewErrorBoundary extends React.Component<{ children: React.ReactNode; resetKey: string }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidUpdate(prev: { resetKey: string }) {
+    if (prev.resetKey !== this.props.resetKey && this.state.failed) this.setState({ failed: false });
+  }
+  render() {
+    if (this.state.failed) {
+      return (
+        <div className="p-6 rounded-3xl border border-rose-500/40 bg-rose-500/10 text-center space-y-3" role="alert">
+          <p className="font-black text-rose-300">Is screen me masla aa gaya — data mehfooz hai.</p>
+          <p className="text-xs text-stone-400">Dobara try karein; masla barqarar rahe to doosri tab khol kar wapas aayein.</p>
+          <button type="button" onClick={() => this.setState({ failed: false })} className="px-5 py-2.5 rounded-xl bg-rose-600 text-white font-bold cursor-pointer">Dobara Try Karo</button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 import { ThemeProvider } from './context/ThemeContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { Sidebar } from './components/layout/Sidebar';
@@ -108,6 +129,7 @@ const AppContent: React.FC = () => {
   const [selectedTableId, setSelectedTableId] = useState<string | undefined>(undefined);
   const [khataSubTab, setKhataSubTab] = useState<'receivables' | 'payables' | 'riders'>('receivables');
   const [settingsVersion, setSettingsVersion] = useState(0);
+  const [cloudOk, setCloudOk] = useState<boolean>(() => dataService.getCloudStatus().connected);
   const [saasLocked, setSaasLocked] = useState<boolean>(() => restaurantSaasService.isPortalLocked());
   const [saasCache, setSaasCache] = useState(() => restaurantSaasService.getSaasCache());
 
@@ -141,13 +163,23 @@ const AppContent: React.FC = () => {
       }
     };
     const refreshCounts = () => setSettingsVersion(v => v + 1);
+    // Round 15 (D6): session restore — the first getCurrentUser() can run
+    // before IndexedDB hydration; re-check once the DB is ready so a
+    // reload keeps the user signed in.
+    const restoreSession = () => {
+      refreshCounts();
+      setCurrentUser(prev => prev ?? dataService.getCurrentUser());
+    };
+    const handleCloud = (e: any) => setCloudOk(e.detail?.connected ?? dataService.getCloudStatus().connected);
     window.addEventListener('restaurant_user_changed', handleUserChanged);
-    window.addEventListener('restaurant_db_ready', refreshCounts);
+    window.addEventListener('restaurant_db_ready', restoreSession);
     window.addEventListener('restaurant_data_updated', refreshCounts);
+    window.addEventListener('restaurant_cloud_synced', handleCloud);
     return () => {
       window.removeEventListener('restaurant_user_changed', handleUserChanged);
-      window.removeEventListener('restaurant_db_ready', refreshCounts);
+      window.removeEventListener('restaurant_db_ready', restoreSession);
       window.removeEventListener('restaurant_data_updated', refreshCounts);
+      window.removeEventListener('restaurant_cloud_synced', handleCloud);
     };
   }, []);
 
@@ -258,7 +290,7 @@ const AppContent: React.FC = () => {
 
       <div className="flex-1 min-w-0 flex flex-col">
       {/* Topbar: global search (Ctrl+K) */}
-      <div className="no-print sticky top-0 z-30 px-2 sm:px-6 2xl:px-10 pt-2 sm:pt-3">
+      <div className="no-print sticky top-0 z-40 px-2 sm:px-6 2xl:px-10 pt-2 sm:pt-3 pb-2 bg-stone-100/95 dark:bg-stone-950/95 backdrop-blur-md">
         <div className="glass-topbar rounded-3xl px-2 sm:px-3 py-2 flex items-center gap-2 sm:gap-3 min-w-0">
           <GlobalSearch
             canOpen={(tab) => isTabAllowedForRole(tab as ActiveTab, currentUser.role)}
@@ -274,6 +306,7 @@ const AppContent: React.FC = () => {
       {/* Main Viewport - Large Full Desktop ERP (overflow-x-clip keeps sticky cart drawer working) */}
       <main className="flex-1 w-full max-w-[1920px] 2xl:max-w-none mx-auto px-3 sm:px-6 2xl:px-10 py-3 sm:py-5 pb-24 lg:pb-8 overflow-x-clip">
       <div key={activeTab} className="page-enter">
+      <ViewErrorBoundary resetKey={activeTab}>
       <Suspense fallback={<ViewLoading />}>
         {activeTab === 'dashboard' && isTabAllowedForRole('dashboard', currentUser.role) && (
           <DashboardView onNavigateTab={handleTabChange} />
@@ -334,6 +367,7 @@ const AppContent: React.FC = () => {
           <RestaurantSettingsView onUpdateSettings={() => setSettingsVersion(v => v + 1)} />
         )}
       </Suspense>
+      </ViewErrorBoundary>
       </div>
       </main>
 
@@ -345,7 +379,8 @@ const AppContent: React.FC = () => {
       {/* Footer - Full Width Desktop */}
       <footer className="no-print py-3 border-t border-stone-900 text-center text-xs text-stone-600 flex flex-col sm:flex-row items-center justify-between gap-1 px-4 sm:px-6 2xl:px-10 w-full max-w-[1920px] 2xl:max-w-none mx-auto pb-20 lg:pb-3">
         <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 min-w-0">
-          <span className="break-words">{dataService.getSettings().businessName || 'Hospitality ERP Suite'} • All Systems Operational</span>
+          <span className="break-words">{dataService.getSettings().businessName || 'Hospitality ERP Suite'} • {cloudOk ? 'Cloud Connected' : 'Cloud Offline — data is device par mehfooz hai'}</span>
+          <span className={`h-2 w-2 rounded-full shrink-0 ${cloudOk ? 'bg-emerald-500' : 'bg-rose-500'}`} aria-hidden="true" />
           <span className="text-stone-700 hidden sm:inline">•</span>
           <span className="text-amber-500/80 font-bold capitalize break-words">
             {currentUser.name} ({currentUser.role})

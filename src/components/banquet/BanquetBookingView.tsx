@@ -385,7 +385,7 @@ export const BanquetBookingView: React.FC = () => {
 
       {/* Add / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-xs">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-xs">
           <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-xl overflow-hidden shadow-2xl max-h-[92vh] flex flex-col">
             <div className="p-5 border-b border-stone-800 bg-stone-950/60 flex items-center justify-between">
               <h3 className="font-bold text-stone-100 text-sm">
@@ -571,7 +571,7 @@ export const BanquetBookingView: React.FC = () => {
 
       {/* Printable Banquet Agreement & Voucher Modal */}
       {printBooking && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-xs print-reset">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-xs print-reset">
           <div className="bg-white text-stone-900 rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl max-h-[95vh] flex flex-col print-reset">
             <div className="p-4 bg-stone-100 border-b border-stone-200 flex items-center justify-between print:hidden">
               <span className="font-bold text-stone-700 text-xs">

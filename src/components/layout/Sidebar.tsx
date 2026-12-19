@@ -43,14 +43,17 @@ interface SidebarProps {
 }
 
 const LiveClock: React.FC = React.memo(() => {
-  const [timeStr, setTimeStr] = useState<string>(() =>
-    new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' })
-  );
+  const { language } = useLanguage();
+  // Round 15 (D8): clock follows the UI language, always 12-hour.
+  const locale = language === 'ar' ? 'ar' : language === 'ur' ? 'ur-PK' : 'en-PK';
+  const fmt = () => new Date().toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: true });
+  const [timeStr, setTimeStr] = useState<string>(fmt);
   useEffect(() => {
-    const timer = setInterval(() =>
-      setTimeStr(new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' })), 15000);
+    setTimeStr(fmt());
+    const timer = setInterval(() => setTimeStr(fmt()), 15000);
     return () => clearInterval(timer);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locale]);
   return (
     <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs font-mono text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0">
       <Clock className="h-3.5 w-3.5 shrink-0" />
@@ -393,7 +396,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </nav>
 
       {moreOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 lg:hidden" role="dialog" aria-modal="true" onClick={() => setMoreOpen(false)}>
+        <div className="fixed inset-0 z-[70] bg-black/70 lg:hidden" role="dialog" aria-modal="true" onClick={() => setMoreOpen(false)}>
           <div
             className="absolute bottom-0 inset-x-0 glass-sidebar rounded-t-3xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-h-[85dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}

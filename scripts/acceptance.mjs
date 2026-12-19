@@ -66,7 +66,7 @@ check('KDS toast fixed z-[200]', src('src/components/kitchen/KitchenKdsView.tsx'
 check('Waiter toast fixed z-[200]', src('src/components/waiter/WaiterMobileView.tsx').includes('fixed top-20 end-4 z-[200]'));
 // 4. Khata column padding separates Remaining/Proof
 const khata = src('src/components/khata/KhataLedgerView.tsx');
-check('khata cells padded', khata.includes('pb-2 px-2') && khata.includes('py-2.5 px-3">{proofThumbs'));
+check('khata cells padded', khata.includes('pb-2 px-2') && khata.includes('py-2.5 ps-4 pe-3">{proofThumbs'));
 // 5. Table card text wraps instead of truncating
 const floor = src('src/components/restaurant/FloorTableView.tsx');
 check('table title wraps', floor.includes('break-words leading-tight') && !floor.includes('block truncate'));
@@ -171,6 +171,46 @@ check('Waiter cart bar clears bottom nav', waiter.includes('bottom-[calc(4.5rem+
 check('QR guest cart bar >=56px', qrGuest.includes('min-h-[56px]'));
 check('no 9px body text in POS/KDS/Waiter/Dashboard', ![pos, kds, waiter, dash].some(s => s.includes('text-[9px]')));
 check('App main clips horizontal overflow', appSrc.includes('overflow-x-clip'));
+
+// Round 15 fixes
+// D1: two KOTs -> POS bill = combined total without navigation.
+// KOT#1 subtotal 120 (bill 132 @5/5), KOT#2 adds 90 -> combined bill 232.
+const kot1 = computeBill({ subtotal: 120, discount: 0, gstRate: 5, serviceChargeRate: 5, serviceApplies: true });
+const kot2combined = computeBill({ subtotal: 120 + 90, discount: 0, gstRate: 5, serviceChargeRate: 5, serviceApplies: true });
+check('D1 KOT1 bill 132', kot1.total === 132);
+check('D1 two-KOT combined bill 232 (not stale 132)', kot2combined.total === 232 && kot2combined.total !== kot1.total);
+check('D1 POS running bill recomputed from items', pos.includes('runningBill') && pos.includes('computeSubtotal(freshActiveOrder.items'));
+check('D1 POS refreshes orders after own KOT + modal close', pos.includes('refreshOrders()') && pos.includes("setActiveKot(null); refreshOrders()"));
+check('D1 cloud pull merges orders (no stale overwrite)', ds.includes('mergeOrdersForPull') && ds.includes("k === 'orders'"));
+// D2: real sync status
+check('D2 sync failure flips status + dispatches event', ds.includes("report(false, error)") && ds.includes('restaurant_cloud_synced'));
+check('D2 sync retries once with fresh auth', ds.includes('One retry with fresh tenant auth'));
+check('D2 footer shows real cloud state', appSrc.includes('Cloud Offline') && !appSrc.includes('All Systems Operational'));
+check('D2 backup toast fixed + restore button picker', settingsView.includes('fixed top-20 end-4 z-[200]') && settingsView.includes('backupFileInputRef.current?.click()'));
+// D3/D4 staff
+check('D3 staff delete uses in-app modal (no window.confirm)', staff.includes('deleteTarget') && staff.includes('confirmDelete') && !staff.includes('window.confirm'));
+check('D4 PIN optional on edit, blank keeps existing', staff.includes('required={!editingEmp}') && staff.includes('PIN set hai'));
+// D5 preview parity
+check('D5 preview shows Header Line 2 + logo + service + QR', settingsView.includes('receipt.customHeaderLine2') && settingsView.includes('receipt.showLogo && formData.logoUrl') && settingsView.includes('SERVICE CHARGES ({formData.serviceChargeRate}%)') && settingsView.includes('receipt.showQrCode'));
+// D6 session + error boundary
+check('D6 session not nuked before hydration', ds.includes('if (this.cacheReady) localStorage.removeItem(this.sessionKey())'));
+check('D6 session restored on db_ready + error boundary', appSrc.includes('restoreSession') && appSrc.includes('ViewErrorBoundary'));
+// D7 banner validation
+check('D7 banner URL https validation + broken fallback', settingsView.includes('validateBannerUrl') && settingsView.includes('setBannerBroken(true)'));
+// D8 Arabic fallback + clock
+check('D8 Arabic falls back to English', src('src/context/LanguageContext.tsx').includes("if (language === 'ar') return ar || en;"));
+check('D8 clock locale follows language', sidebar.includes("language === 'ar' ? 'ar'"));
+// D9/D10 khata spacing + money font
+check('D9 khata Remaining/Proof separated', khata.includes('ps-4 pe-3 text-start whitespace-nowrap'));
+check('D10 money-num forces proportional font', css.includes('font-family: ui-sans-serif') && css.includes('.money-num'));
+check('D10 reports money not font-mono', reports.includes('money-num tabular-nums tracking-normal font-black'));
+// D11 modals above header
+check('D11 modal overlays z-[70] + viewport cap', pos.includes('fixed inset-0 z-[70]') && css.includes('[class*="z-[70]"] > div'));
+// D12 grammar
+check('D12 singular entry grammar', reports.includes('entriesLabel') && reports.includes('openEntriesLabel'));
+// D13 KDS served strike + NTN hide
+check('D13 served items struck through', kds.includes("currentColumn === 'served'"));
+check('D13 preview hides empty NTN', settingsView.includes('receipt.showNtn && formData.ntnNumber'));
 
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

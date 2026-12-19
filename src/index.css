@@ -483,9 +483,19 @@ html:not(.dark) .tokari-wallet-card {
    the proportional UI font with tabular figures instead: digits stay
    aligned, punctuation sits tight. */
 .money-num {
+  /* Round 15 (D10): force the proportional UI font — money nested inside
+     font-mono containers (Reports/Khata dark) kept monospace spacing. */
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   font-variant-numeric: tabular-nums;
   letter-spacing: normal;
   unicode-bidi: isolate;
+}
+
+/* Round 15 (D11): modal panels (z-[70] overlays) can never exceed the
+   viewport — tops stay visible under the sticky header, content scrolls. */
+[class*="z-[70]"] > div {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
 }
 
 

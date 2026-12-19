@@ -110,7 +110,9 @@ export const StaffManagementView: React.FC = () => {
   const handleOpenEdit = (emp: Employee) => {
     setShowStaffPin(false);
     setEditingEmp(emp);
-    setFormData(emp);
+    // Round 15 (D4): PIN field starts blank on edit; blank keeps the
+    // existing PIN (saveEmployee preserves the stored verifier).
+    setFormData({ ...emp, loginPin: '', loginPassword: '' });
     setModalOpen(true);
   };
 
@@ -143,11 +145,15 @@ export const StaffManagementView: React.FC = () => {
     setModalOpen(false);
   };
 
-  const handleDelete = (id: string) => {
-    if (window.confirm(isEn ? 'Are you sure you want to delete this staff member?' : 'کیا آپ واقعی اس ملازم کو ڈیلیٹ کرنا چاہتے ہیں؟')) {
-      dataService.deleteEmployee(id);
-      setEmployees(dataService.getEmployees());
-    }
+  // Round 15 (D3): the native confirm dialog is silently blocked in
+  // embedded browsers, making Delete a no-op. Use an in-app modal.
+  const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
+  const handleDelete = (emp: Employee) => setDeleteTarget(emp);
+  const confirmDelete = () => {
+    if (!deleteTarget) return;
+    dataService.deleteEmployee(deleteTarget.id);
+    setEmployees(dataService.getEmployees());
+    setDeleteTarget(null);
   };
 
   // Staff calculations
@@ -362,7 +368,7 @@ export const StaffManagementView: React.FC = () => {
                     </button>
 
                     <button
-                      onClick={() => handleDelete(emp.id)}
+                      onClick={() => handleDelete(emp)}
                       className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 transition-colors cursor-pointer"
                       title={t('Delete Employee', 'ڈیلیٹ')}
                     >
@@ -379,7 +385,7 @@ export const StaffManagementView: React.FC = () => {
 
       {/* Modal: Add / Edit Staff */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
           <div className="w-full max-w-lg bg-stone-900 rounded-3xl border border-amber-500/30 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div className="flex items-center gap-2">
@@ -593,13 +599,13 @@ export const StaffManagementView: React.FC = () => {
                   <div>
                     <label className="text-[11px] font-bold text-stone-300 block mb-1 flex items-center gap-1">
                       <Lock className="h-3 w-3 text-stone-400" />
-                      {t('App Password / 4-Digit PIN', 'موبائل ایپ پاس ورڈ / پن')} *
+                      {t('App Password / 4-Digit PIN', 'موبائل ایپ پاس ورڈ / پن')}{editingEmp ? '' : ' *'}
                     </label>
                     <div className="relative">
                       <input
                         type={showStaffPin ? 'text' : 'password'}
-                        required
-                        placeholder="e.g. 1002"
+                        required={!editingEmp}
+                        placeholder={editingEmp ? t('PIN set hai — badalne ke liye naya likhein', 'پن سیٹ ہے — بدلنے کے لیے نیا لکھیں') : 'e.g. 1002'}
                         value={formData.loginPin || formData.loginPassword || ''}
                         onChange={e => setFormData({ ...formData, loginPin: e.target.value, loginPassword: e.target.value })}
                         className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 pe-10 py-1.5 text-xs font-mono font-bold text-amber-400"
@@ -635,9 +641,23 @@ export const StaffManagementView: React.FC = () => {
         </div>
       )}
 
+      {/* Delete confirm modal (Round 15 D3) */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in" onClick={() => setDeleteTarget(null)}>
+          <div className="w-full max-w-sm rounded-3xl bg-stone-900 border border-rose-500/40 p-5 space-y-4 shadow-2xl" onClick={e => e.stopPropagation()} role="alertdialog" aria-label={t('Delete Employee', 'ڈیلیٹ')}>
+            <h3 className="font-black text-white text-sm">{t('Delete this staff member?', 'کیا اس ملازم کو ڈیلیٹ کر دیں؟')}</h3>
+            <p className="text-xs text-stone-400">{deleteTarget.name} ({deleteTarget.employeeId}) — {t('this removes their login PIN and staff record. Past orders stay in reports.', 'ان کا لاگ ان پن اور ریکارڈ ختم ہو جائے گا۔ پرانے آرڈرز رپورٹس میں رہیں گے۔')}</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setDeleteTarget(null)} className="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold cursor-pointer">{t('Cancel', 'منسوخ')}</button>
+              <button type="button" onClick={confirmDelete} className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black cursor-pointer">{t('Delete', 'ڈیلیٹ کرو')}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Drawer: Detailed Orders Taken by Staff Member */}
       {selectedStaffForOrders && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
           <div className="w-full max-w-2xl bg-stone-900 rounded-3xl border border-amber-500/30 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div>
@@ -706,7 +726,7 @@ export const StaffManagementView: React.FC = () => {
 
       {/* Modal: Printable Salary & Commission Slip */}
       {salarySlipEmployee && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
           <div className="w-full max-w-sm bg-stone-900 rounded-3xl border border-amber-500/30 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center justify-between pb-2 border-b border-stone-800 no-print">
               <h3 className="font-bold text-xs text-white flex items-center gap-1.5">

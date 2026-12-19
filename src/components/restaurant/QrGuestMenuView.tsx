@@ -325,7 +325,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
 
       {/* Customize Variant / Addon Modal */}
       {customModalItem && (
-        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3 sm:p-4" onClick={() => setCustomModalItem(null)}>
+        <div className="fixed inset-0 z-[70] bg-black/85 flex items-center justify-center p-3 sm:p-4" onClick={() => setCustomModalItem(null)}>
           <div className="w-full max-w-md bg-stone-900 rounded-3xl border border-amber-500/40 p-5 space-y-4 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-stone-800 pb-3">
               <h3 className="font-black text-base text-white">{isUrdu ? customModalItem.nameUrdu : customModalItem.name}</h3>
@@ -384,7 +384,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
 
       {/* Checkout Drawer */}
       {cartDrawerOpen && (
-        <div className="fixed inset-0 z-50 bg-black/85 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => setCartDrawerOpen(false)}>
+        <div className="fixed inset-0 z-[70] bg-black/85 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => setCartDrawerOpen(false)}>
           <div className="w-full max-w-md bg-stone-900 rounded-t-3xl sm:rounded-3xl border border-amber-500/40 p-5 space-y-4 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-stone-800 pb-3">
               <h3 className="font-black text-base text-white flex items-center gap-2">

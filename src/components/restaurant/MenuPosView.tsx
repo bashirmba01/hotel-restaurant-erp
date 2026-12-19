@@ -217,11 +217,31 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     return orders.find(o => o.tableId === currentTableId && o.status !== 'completed' && o.status !== 'cancelled') || null;
   }, [currentTableId, orderType, tables, orders]);
 
+  // Round 15 (D1): POS must never show a stale running bill after its OWN
+  // KOT. Refresh orders from dataService after every KOT action and when
+  // the KOT modal closes, and derive the displayed bill from the fresh
+  // order's ITEMS (items are the truth, like the settle panel).
+  const refreshOrders = () => setOrders(dataService.getOrders());
+  const freshActiveOrder = activeTableOrder
+    ? (dataService.getOrders().find(o => o.id === activeTableOrder.id) || activeTableOrder)
+    : null;
+  const runningBill = freshActiveOrder ? computeBill({
+    subtotal: computeSubtotal(freshActiveOrder.items || []),
+    discount: freshActiveOrder.discount || 0,
+    gstRate: freshActiveOrder.gstRateSnapshot ?? settings.gstRate,
+    serviceChargeRate: freshActiveOrder.serviceRateSnapshot ?? settings.serviceChargeRate,
+    serviceApplies: freshActiveOrder.orderType === 'dine_in',
+    deliveryFee: freshActiveOrder.deliveryFee || 0,
+  }) : null;
+  const runningDishCount = freshActiveOrder ? (freshActiveOrder.items || []).reduce((s, it) => s + it.qty, 0) : 0;
+
   const handlePrintActiveTableBill = () => {
-    if (activeTableOrder) {
-      setActiveReceipt(activeTableOrder);
+    if (freshActiveOrder) {
+      setActiveReceipt(freshActiveOrder);
     }
   };
+
+  useEffect(() => { refreshOrders(); }, [currentTableId]);
 
   const handleSettleActiveTable = (method: 'cash' | 'card' | 'online' = 'cash') => {
     if (!activeTableOrder) return;
@@ -294,7 +314,10 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     dataService.deductRecipeInventoryForOrder({ ...updatedOrder, items: cart });
     dataService.saveKot(incrementalKot);
     dataService.saveOrder(updatedOrder);
+    // Round 15 (D1): reload from the store so Chalta Bill / Settle / Print
+    // show the combined total immediately, without navigation.
     setOrders(dataService.getOrders());
+    refreshOrders();
     setActiveKot(incrementalKot);
     setCart([]);
     setDiscountAmount(0);
@@ -1815,13 +1838,13 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
               </div>
 
               <div className="flex items-center justify-between text-stone-700 dark:text-stone-300 text-[11px]">
-                <span>{t('Staff / Waiter:', 'ویٹر:')} <strong className="text-stone-900 dark:text-white">{activeTableOrder.waiterName || 'Staff'}</strong></span>
-                <span>{t('Dishes on Table:', 'آئٹمز:')} <strong className="text-amber-900 dark:text-amber-300">{activeTableOrder.items.reduce((s, it) => s + it.qty, 0)}</strong></span>
+                <span>{t('Staff / Waiter:', 'ویٹر:')} <strong className="text-stone-900 dark:text-white">{(freshActiveOrder || activeTableOrder).waiterName || 'Staff'}</strong></span>
+                <span>{t('Dishes on Table:', 'آئٹمز:')} <strong className="text-amber-900 dark:text-amber-300">{runningDishCount}</strong></span>
               </div>
 
               <div className="flex items-center justify-between font-black text-stone-900 dark:text-white pt-1.5 border-t border-amber-200 dark:border-amber-500/20 text-xs">
                 <span className="text-stone-600 dark:text-stone-300">{t('Current Running Bill:', 'موجودہ بل:')}</span>
-                <span dir="ltr" className="money-num tracking-normal tabular-nums text-emerald-700 dark:text-emerald-400 text-sm">{formatMoney(activeTableOrder.totalAmount, settings)}</span>
+                <span dir="ltr" className="money-num tracking-normal tabular-nums text-emerald-700 dark:text-emerald-400 text-sm">{formatMoney(runningBill ? runningBill.total : activeTableOrder.totalAmount, settings)}</span>
               </div>
 
               {/* Table Bill Actions: Print Bill (کچا بل), Settle Table & Void (PIN) */}
@@ -2178,7 +2201,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       {/* Barcode Quick Scan Modal */}
       {barcodeModalOpen && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setBarcodeModalOpen(false)}
         >
           <div 
@@ -2237,7 +2260,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
       {/* Add / Edit Dish Modal */}
       {dishModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
           <div className="w-full max-w-lg bg-stone-900 rounded-3xl border border-amber-500/30 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div className="flex items-center gap-2">
@@ -2725,7 +2748,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
       {/* Item Customization & Variety Selection Modal */}
       {selectedItemForModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
           <div className="w-full max-w-xl bg-stone-900 rounded-3xl border border-amber-500/40 p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
             {/* Top Modal Header with Dish Photo & Info */}
             <div className="flex items-start justify-between pb-3 border-b border-stone-800 gap-3">
@@ -2929,7 +2952,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       {/* Category Manager Modal */}
       {categoryModalOpen && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setCategoryModalOpen(false)}
         >
           <div 
@@ -3045,15 +3068,15 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                       key={cat.id}
                       className="p-2.5 rounded-xl bg-stone-950/60 border border-stone-800/80 flex items-center justify-between gap-3"
                     >
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-lg">{cat.icon || '🍽️'}</span>
-                        <div>
-                          <span className="font-bold text-white text-xs block">{cat.name}</span>
-                          <span className="text-[10px] text-amber-500/80 block font-serif">{cat.nameUrdu}</span>
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <span className="text-lg shrink-0">{cat.icon || '🍽️'}</span>
+                        <div className="min-w-0">
+                          <span className="font-bold text-white text-xs block truncate" title={cat.name}>{cat.name}</span>
+                          <span className="text-[10px] text-amber-500/80 block font-serif truncate">{cat.nameUrdu}</span>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 shrink-0">
                         <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-stone-900 border border-stone-800 text-stone-400">
                           {itemCount} {t('items', 'آئٹمز')}
                         </span>
@@ -3086,7 +3109,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       {/* Delete Dish Confirm Modal */}
       {deleteConfirmDish && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setDeleteConfirmDish(null)}
         >
           <div 
@@ -3132,7 +3155,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       {/* Delete Category Confirm Modal */}
       {deleteConfirmCategory && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setDeleteConfirmCategory(null)}
         >
           <div 
@@ -3178,7 +3201,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       {/* Pending Waiter Orders Review & KOT Purchi Dispatch Modal */}
       {waiterOrderModalOpen && (
         <div 
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 animate-in fade-in"
           onClick={() => setWaiterOrderModalOpen(false)}
         >
           <div 
@@ -3348,7 +3371,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
       {/* Held / Parked Bills Modal */}
       {heldModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in" onClick={() => setHeldModalOpen(false)}>
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in" onClick={() => setHeldModalOpen(false)}>
           <div className="w-full max-w-md bg-stone-900 rounded-3xl border border-purple-500/40 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div className="flex items-center gap-2">
@@ -3393,7 +3416,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
       {/* Split Payment Checkout Modal (Cash + Card + Online) */}
       {splitModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in" onClick={() => setSplitModalOpen(false)}>
+        <div className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in" onClick={() => setSplitModalOpen(false)}>
           <div className="w-full max-w-md bg-stone-900 rounded-3xl border border-amber-500/40 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div className="flex items-center gap-2">
@@ -3449,7 +3472,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
       {/* Manager Void Order PIN Modal */}
       {voidTargetOrder && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in" onClick={() => setVoidTargetOrder(null)}>
+        <div className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in" onClick={() => setVoidTargetOrder(null)}>
           <form onSubmit={handleConfirmVoidOrder} className="w-full max-w-sm bg-stone-900 rounded-3xl border border-rose-500/40 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div className="flex items-center gap-2">
@@ -3480,7 +3503,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       )}
 
       {/* KOT Modal */}
-      <KotModal kot={activeKot} onClose={() => setActiveKot(null)} />
+      <KotModal kot={activeKot} onClose={() => { setActiveKot(null); refreshOrders(); }} />
 
       {/* Final Receipt Modal */}
       <ReceiptModal order={activeReceipt} onClose={() => setActiveReceipt(null)} />

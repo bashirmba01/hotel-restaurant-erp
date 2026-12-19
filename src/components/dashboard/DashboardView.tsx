@@ -764,7 +764,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               {formatMoney(totalPayables, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
-              <span className="truncate">{isUrdu ? 'گوشت، چکن و سبزی منڈی' : 'Meat, poultry & veg mandi'}</span>
+              <span className="break-words whitespace-normal">{isUrdu ? 'گوشت، چکن و سبزی منڈی' : 'Meat, poultry & veg mandi'}</span>
               <span className="font-bold text-rose-400 group-hover:underline whitespace-nowrap shrink-0">{isUrdu ? 'ادائیگی کریں ←' : 'Pay Vendors →'}</span>
             </div>
           </div>
@@ -788,7 +788,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               {formatMoney(rawStockValuation, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
-              <span className="truncate">{isUrdu ? 'چاول، گھی، آئل، مصالحہ جات' : 'Rice, oil, spices & packing'}</span>
+              <span className="break-words whitespace-normal">{isUrdu ? 'چاول، گھی، آئل، مصالحہ جات' : 'Rice, oil, spices & packing'}</span>
               <span className="font-bold text-amber-400 group-hover:underline whitespace-nowrap shrink-0">{isUrdu ? 'اسٹاک دیکھیں ←' : 'Inventory →'}</span>
             </div>
           </div>
@@ -812,7 +812,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               {netProfit < 0 ? '-' : ''}{formatMoney(Math.abs(netProfit), settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
-              <span className="truncate">{isUrdu ? `فوڈ کاسٹ ${formatMoney(expenseStats.todayFoodCost || 0, settings)} منہا` : `After ${formatMoney(expenseStats.todayFoodCost || 0, settings)} Food Cost & Exp`}</span>
+              <span className="break-words whitespace-normal">{isUrdu ? `فوڈ کاسٹ ${formatMoney(expenseStats.todayFoodCost || 0, settings)} منہا` : `After ${formatMoney(expenseStats.todayFoodCost || 0, settings)} Food Cost & Exp`}</span>
               <span className="font-bold text-cyan-400 group-hover:underline whitespace-nowrap shrink-0">{isUrdu ? 'اخراجات دیکھیں ←' : 'Expenses →'}</span>
             </div>
           </div>
@@ -836,7 +836,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               {formatMoney(expenseStats.todayExpenses, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
-              <span className="truncate">{isUrdu ? 'گیس، کوئلہ، یوٹیلیٹیز و دیہاڑی' : 'Gas, fuel, staff & utilities'}</span>
+              <span className="break-words whitespace-normal">{isUrdu ? 'گیس، کوئلہ، یوٹیلیٹیز و دیہاڑی' : 'Gas, fuel, staff & utilities'}</span>
               <span className="font-bold text-orange-400 group-hover:underline whitespace-nowrap shrink-0">{isUrdu ? 'خرچہ درج کریں ←' : 'Add Expense →'}</span>
             </div>
           </div>
@@ -860,7 +860,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
               {formatMoney(counterCash, settings)}
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400 pt-1 border-t border-stone-800 relative z-10">
-              <span className="truncate">{isUrdu ? 'کیشیئر دراز و رائیڈر وصولی' : 'Drawer cash & rider handover'}</span>
+              <span className="break-words whitespace-normal">{isUrdu ? 'کیشیئر دراز و رائیڈر وصولی' : 'Drawer cash & rider handover'}</span>
               <span className="font-bold text-teal-400 group-hover:underline whitespace-nowrap shrink-0">{isUrdu ? 'کاؤنٹر کھولیں ←' : 'Counter POS →'}</span>
             </div>
           </div>
