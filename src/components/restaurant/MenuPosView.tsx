@@ -217,11 +217,31 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     return orders.find(o => o.tableId === currentTableId && o.status !== 'completed' && o.status !== 'cancelled') || null;
   }, [currentTableId, orderType, tables, orders]);
 
+  // Round 15 (D1): POS must never show a stale running bill after its OWN
+  // KOT. Refresh orders from dataService after every KOT action and when
+  // the KOT modal closes, and derive the displayed bill from the fresh
+  // order's ITEMS (items are the truth, like the settle panel).
+  const refreshOrders = () => setOrders(dataService.getOrders());
+  const freshActiveOrder = activeTableOrder
+    ? (dataService.getOrders().find(o => o.id === activeTableOrder.id) || activeTableOrder)
+    : null;
+  const runningBill = freshActiveOrder ? computeBill({
+    subtotal: computeSubtotal(freshActiveOrder.items || []),
+    discount: freshActiveOrder.discount || 0,
+    gstRate: freshActiveOrder.gstRateSnapshot ?? settings.gstRate,
+    serviceChargeRate: freshActiveOrder.serviceRateSnapshot ?? settings.serviceChargeRate,
+    serviceApplies: freshActiveOrder.orderType === 'dine_in',
+    deliveryFee: freshActiveOrder.deliveryFee || 0,
+  }) : null;
+  const runningDishCount = freshActiveOrder ? (freshActiveOrder.items || []).reduce((s, it) => s + it.qty, 0) : 0;
+
   const handlePrintActiveTableBill = () => {
-    if (activeTableOrder) {
-      setActiveReceipt(activeTableOrder);
+    if (freshActiveOrder) {
+      setActiveReceipt(freshActiveOrder);
     }
   };
+
+  useEffect(() => { refreshOrders(); }, [currentTableId]);
 
   const handleSettleActiveTable = (method: 'cash' | 'card' | 'online' = 'cash') => {
     if (!activeTableOrder) return;
@@ -294,7 +314,10 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     dataService.deductRecipeInventoryForOrder({ ...updatedOrder, items: cart });
     dataService.saveKot(incrementalKot);
     dataService.saveOrder(updatedOrder);
+    // Round 15 (D1): reload from the store so Chalta Bill / Settle / Print
+    // show the combined total immediately, without navigation.
     setOrders(dataService.getOrders());
+    refreshOrders();
     setActiveKot(incrementalKot);
     setCart([]);
     setDiscountAmount(0);
@@ -1145,7 +1168,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
           <button
             type="button"
             onClick={() => setWaiterOrderModalOpen(true)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
               pendingWaiterOrders.length > 0
                 ? 'bg-rose-500/20 text-rose-600 dark:text-rose-300 border border-rose-500/50 animate-pulse'
                 : 'text-stone-600 dark:text-stone-400 hover:text-stone-950 dark:hover:text-white'
@@ -1163,7 +1186,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
           <button
             onClick={() => setOrderType('dine_in')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
               orderType === 'dine_in'
                 ? 'bg-amber-500 text-stone-950 font-black shadow-sm'
                 : 'text-stone-600 dark:text-stone-400 hover:text-stone-950 dark:hover:text-white hover:bg-white dark:hover:bg-stone-800'
@@ -1175,7 +1198,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
           <button
             onClick={() => setOrderType('takeaway')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
               orderType === 'takeaway'
                 ? 'bg-amber-500 text-stone-950 font-black shadow-sm'
                 : 'text-stone-600 dark:text-stone-400 hover:text-stone-950 dark:hover:text-white hover:bg-white dark:hover:bg-stone-800'
@@ -1187,7 +1210,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
           <button
             onClick={() => setOrderType('delivery')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
               orderType === 'delivery'
                 ? 'bg-amber-500 text-stone-950 font-black shadow-sm'
                 : 'text-stone-600 dark:text-stone-400 hover:text-stone-950 dark:hover:text-white hover:bg-white dark:hover:bg-stone-800'
@@ -1200,7 +1223,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
           {settings.activeMode === 'hotel_and_restaurant' && (
             <button
               onClick={() => setOrderType('room_service')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
                 orderType === 'room_service'
                   ? 'bg-amber-500 text-stone-950 font-black shadow-sm'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-950 dark:hover:text-white hover:bg-white dark:hover:bg-stone-800'
@@ -1304,7 +1327,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
               placeholder={t('Search dishes...', 'کھانا تلاش کریں...')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-40 sm:w-52 bg-stone-50 dark:bg-stone-900/90 border border-stone-200 dark:border-stone-700 rounded-xl ps-8 pe-3 py-1.5 text-xs text-stone-900 dark:text-stone-200 placeholder-stone-400 dark:placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full sm:w-52 bg-stone-50 dark:bg-stone-900/90 border border-stone-200 dark:border-stone-700 rounded-xl ps-8 pe-3 py-1.5 text-xs text-stone-900 dark:text-stone-200 placeholder-stone-400 dark:placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
         </div>
@@ -1536,17 +1559,17 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
           {/* Food Items Grid - Independently Scrollable Menu Cards */}
           <div className="w-full lg:flex-1 min-w-0 lg:max-h-[calc(100vh-11.5rem)] lg:overflow-y-auto lg:pe-1.5 custom-scrollbar">
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-3">
             {filteredItems.map(item => (
               <div
                 key={item.id}
-                className={`group p-3 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800/90 hover:border-amber-500/60 shadow-xs hover:shadow-md transition-all flex flex-col justify-between relative overflow-hidden min-h-[250px] min-w-0 w-full ${item.isAvailable === false ? 'opacity-65 grayscale-[40%]' : ''}`}
+                className={`group p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800/90 hover:border-amber-500/60 shadow-xs hover:shadow-md transition-all flex flex-col justify-between relative overflow-hidden min-h-[232px] sm:min-h-[250px] min-w-0 w-full ${item.isAvailable === false ? 'opacity-65 grayscale-[40%]' : ''}`}
               >
                 <div>
                   {/* Dish Photo */}
                   <div 
                     onClick={() => handleOpenItem(item)}
-                    className="relative h-28 w-full rounded-xl overflow-hidden mb-2 bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 cursor-pointer"
+                    className="relative h-20 sm:h-28 w-full rounded-xl overflow-hidden mb-2 bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 cursor-pointer"
                   >
                     {item.image ? (
                       <img
@@ -1569,18 +1592,18 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                     )}
 
                     {item.isPopular && item.isAvailable !== false && (
-                      <span className="absolute top-1.5 start-1.5 px-2 py-0.5 rounded-md bg-amber-500 text-stone-950 text-[9px] font-black uppercase shadow-xs">
+                      <span className="absolute top-1.5 start-1.5 px-2 py-0.5 rounded-md bg-amber-500 text-stone-950 text-[11px] font-black uppercase shadow-xs">
                         ★ POPULAR
                       </span>
                     )}
 
                     {item.spicyLevel && item.spicyLevel !== 'none' && (
-                      <span className="absolute top-1.5 end-1.5 px-1.5 py-0.5 rounded-md bg-black/75 backdrop-blur-xs text-[9px] font-bold text-rose-300 border border-rose-500/40">
+                      <span className="absolute top-1.5 end-1.5 px-1.5 py-0.5 rounded-md bg-black/75 backdrop-blur-xs text-[11px] font-bold text-rose-300 border border-rose-500/40">
                         {item.spicyLevel === 'extra_hot' ? '🌶️🌶️🌶️' : item.spicyLevel === 'hot' ? '🌶️🌶️' : '🌶️'}
                       </span>
                     )}
                     {item.variants && item.variants.length > 0 && (
-                      <span className="absolute bottom-1.5 start-1.5 px-2 py-0.5 rounded-md bg-white/95 dark:bg-stone-900/90 backdrop-blur-xs text-[9px] font-black text-amber-800 dark:text-amber-400 border border-amber-300 dark:border-amber-500/40 flex items-center gap-1 shadow-xs">
+                      <span className="absolute bottom-1.5 start-1.5 px-2 py-0.5 rounded-md bg-white/95 dark:bg-stone-900/90 backdrop-blur-xs text-[11px] font-black text-amber-800 dark:text-amber-400 border border-amber-300 dark:border-amber-500/40 flex items-center gap-1 shadow-xs">
                         <Sparkles className="h-2.5 w-2.5" />
                         {item.variants.length} {isEn ? 'Types' : 'اقسام دستیاب'}
                       </span>
@@ -1592,16 +1615,16 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                     <span
                       onClick={() => handleOpenItem(item)}
                       title={isEn ? item.name : item.nameUrdu}
-                      className="text-[11.5px] font-black text-stone-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors line-clamp-3 break-words leading-snug cursor-pointer min-w-0 w-full min-h-[2.6rem]"
+                      className="text-xs font-black text-stone-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors line-clamp-3 break-words leading-snug cursor-pointer min-w-0 w-full min-h-[2.6rem]"
                     >
                       {isEn ? item.name : item.nameUrdu}
                     </span>
                     {item.variants && item.variants.length > 0 ? (
-                      <span dir="ltr" className="text-[10.5px] font-black px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 money-num tracking-normal tabular-nums whitespace-nowrap">
+                      <span dir="ltr" className="text-[11px] font-black px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 money-num tracking-normal tabular-nums whitespace-nowrap">
                         {isEn ? 'From ' : 'شروع '}{formatMoney(Math.min(...item.variants.map(v => v.price)), settings)}
                       </span>
                     ) : (
-                      <span dir="ltr" className="text-[10.5px] font-black px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 money-num tracking-normal tabular-nums whitespace-nowrap">
+                      <span dir="ltr" className="text-[11px] font-black px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 money-num tracking-normal tabular-nums whitespace-nowrap">
                         {formatMoney(item.price, settings)}
                       </span>
                     )}
@@ -1612,7 +1635,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                       {isEn ? item.nameUrdu : item.name}
                     </p>
                     {item.barcode && (
-                      <span dir="ltr" className="text-[9px] font-mono tracking-normal tabular-nums px-1 py-0.2 rounded bg-stone-100 dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 flex items-center gap-0.5 shrink-0">
+                      <span dir="ltr" className="text-[11px] font-mono tracking-normal tabular-nums px-1 py-0.2 rounded bg-stone-100 dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-800 flex items-center gap-0.5 shrink-0">
                         <Barcode className="h-2.5 w-2.5 text-amber-600 dark:text-amber-400" />
                         {item.barcode}
                       </span>
@@ -1629,7 +1652,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                           </span>
                         ))}
                         {item.variants.length > 3 && (
-                          <span className="text-[9px] px-1 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold shrink-0">
+                          <span className="text-[11px] px-1 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold shrink-0">
                             +{item.variants.length - 3}
                           </span>
                         )}
@@ -1663,7 +1686,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                 </div>
 
                 {/* Bottom Bar: Prep Time, Edit & Quick Add */}
-                <div className="pt-2 mt-1.5 border-t border-stone-200 dark:border-stone-800/80 flex items-center justify-between gap-1 text-[11px] text-stone-600 dark:text-stone-300">
+                <div className="pt-2 mt-1.5 border-t border-stone-200 dark:border-stone-800/80 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-stone-600 dark:text-stone-300">
                   <div className="flex items-center gap-1 font-bold text-[11px] text-stone-600 dark:text-stone-300">
                     <Clock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                     <span dir="ltr" className="tracking-normal tabular-nums whitespace-nowrap">{item.prepTimeMins || 15} min{item.calories ? ` · ${item.calories} kcal` : ''}</span>
@@ -1675,7 +1698,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                         e.stopPropagation();
                         handleToggleAvailability(item);
                       }}
-                      className={`min-h-[40px] px-2.5 py-2 rounded-md text-[10px] font-black border transition-colors cursor-pointer inline-flex items-center justify-center ${
+                      className={`min-h-[40px] min-w-[36px] sm:min-w-[44px] px-1.5 sm:px-2.5 py-2 rounded-md text-[11px] font-black border transition-colors cursor-pointer inline-flex items-center justify-center ${
                         item.isAvailable === false
                           ? 'bg-rose-500/15 text-rose-500 border-rose-500/40 hover:bg-emerald-500 hover:text-white'
                           : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-rose-500 hover:text-white'
@@ -1690,7 +1713,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                         e.stopPropagation();
                         handleOpenEditDish(item);
                       }}
-                      className="min-h-[40px] min-w-[40px] p-2 rounded-lg text-stone-500 dark:text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors inline-flex items-center justify-center cursor-pointer"
+                      className="min-h-[40px] min-w-[36px] sm:min-w-[40px] p-1.5 sm:p-2 rounded-lg text-stone-500 dark:text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors inline-flex items-center justify-center cursor-pointer"
                       title={t('Edit Dish', 'ڈش ترمیم کریں')}
                     >
                       <Edit className="h-3 w-3" />
@@ -1701,7 +1724,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                         e.stopPropagation();
                         handleDeleteDish(item);
                       }}
-                      className="min-h-[40px] min-w-[40px] p-2 rounded-lg text-stone-500 dark:text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors inline-flex items-center justify-center cursor-pointer"
+                      className="min-h-[40px] min-w-[36px] sm:min-w-[40px] p-1.5 sm:p-2 rounded-lg text-stone-500 dark:text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors inline-flex items-center justify-center cursor-pointer"
                       title={t('Delete Dish', 'ڈش حذف کریں')}
                     >
                       <Trash2 className="h-3 w-3" />
@@ -1729,7 +1752,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
         </div>
 
         {/* Right Column: Fixed Ergonomic Cart Drawer */}
-        <div className="w-full md:w-[330px] lg:w-[380px] xl:w-[430px] 2xl:w-[460px] shrink-0 p-4 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-amber-500/30 shadow-lg space-y-3 md:sticky md:top-20 md:max-h-[calc(100vh-6.5rem)] md:overflow-y-auto custom-scrollbar z-10">
+        <div id="pos-cart" className="w-full md:w-[330px] lg:w-[380px] xl:w-[430px] 2xl:w-[460px] shrink-0 p-4 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-amber-500/30 shadow-lg space-y-3 scroll-mt-32 md:sticky md:top-20 md:max-h-[calc(100vh-6.5rem)] md:overflow-y-auto custom-scrollbar z-10">
           <div className="flex items-center justify-between pb-2.5 border-b border-stone-200 dark:border-stone-800">
             <div className="flex items-center gap-2">
               <div className="p-1.5 rounded-xl bg-amber-100 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400">
@@ -1815,13 +1838,13 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
               </div>
 
               <div className="flex items-center justify-between text-stone-700 dark:text-stone-300 text-[11px]">
-                <span>{t('Staff / Waiter:', 'ویٹر:')} <strong className="text-stone-900 dark:text-white">{activeTableOrder.waiterName || 'Staff'}</strong></span>
-                <span>{t('Dishes on Table:', 'آئٹمز:')} <strong className="text-amber-900 dark:text-amber-300">{activeTableOrder.items.reduce((s, it) => s + it.qty, 0)}</strong></span>
+                <span>{t('Staff / Waiter:', 'ویٹر:')} <strong className="text-stone-900 dark:text-white">{(freshActiveOrder || activeTableOrder).waiterName || 'Staff'}</strong></span>
+                <span>{t('Dishes on Table:', 'آئٹمز:')} <strong className="text-amber-900 dark:text-amber-300">{runningDishCount}</strong></span>
               </div>
 
               <div className="flex items-center justify-between font-black text-stone-900 dark:text-white pt-1.5 border-t border-amber-200 dark:border-amber-500/20 text-xs">
                 <span className="text-stone-600 dark:text-stone-300">{t('Current Running Bill:', 'موجودہ بل:')}</span>
-                <span dir="ltr" className="money-num tracking-normal tabular-nums text-emerald-700 dark:text-emerald-400 text-sm">{formatMoney(activeTableOrder.totalAmount, settings)}</span>
+                <span dir="ltr" className="money-num tracking-normal tabular-nums text-emerald-700 dark:text-emerald-400 text-sm">{formatMoney(runningBill ? runningBill.total : activeTableOrder.totalAmount, settings)}</span>
               </div>
 
               {/* Table Bill Actions: Print Bill (کچا بل), Settle Table & Void (PIN) */}
@@ -1887,9 +1910,9 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                     <div className="flex justify-between"><span>{t('Tax + Service', 'ٹیکس + سروس')}</span><span dir="ltr" className="money-num tabular-nums">{formatMoney(settleBill.taxAmount + settleBill.serviceCharges, settings)}</span></div>
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
-                    <button type="button" onClick={() => handleSettleActiveTable('cash')} className="py-1.5 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer">Cash</button>
-                    <button type="button" onClick={() => handleSettleActiveTable('card')} className="py-1.5 rounded-lg bg-blue-600 text-white font-bold cursor-pointer">Card</button>
-                    <button type="button" onClick={() => handleSettleActiveTable('online')} className="py-1.5 rounded-lg bg-purple-600 text-white font-bold cursor-pointer">Online</button>
+                    <button type="button" onClick={() => handleSettleActiveTable('cash')} className="min-h-[44px] py-2 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer">Cash</button>
+                    <button type="button" onClick={() => handleSettleActiveTable('card')} className="min-h-[44px] py-2 rounded-lg bg-blue-600 text-white font-bold cursor-pointer">Card</button>
+                    <button type="button" onClick={() => handleSettleActiveTable('online')} className="min-h-[44px] py-2 rounded-lg bg-purple-600 text-white font-bold cursor-pointer">Online</button>
                   </div>
                 </div>
                 );
@@ -1921,7 +1944,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                           {isEn ? item.menuItem.name : item.menuItem.nameUrdu}
                         </span>
                         {item.portionSelected && (
-                          <span className="text-[9px] px-1 py-0.2 rounded bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-400 font-mono font-bold uppercase">
+                          <span className="text-[11px] px-1 py-0.2 rounded bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-400 font-mono font-bold uppercase">
                             {item.portionSelected}
                           </span>
                         )}
@@ -1932,12 +1955,12 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                         </span>
                       )}
                       {item.selectedModifiers.length > 0 && (
-                        <span className="text-[9px] text-stone-500 dark:text-stone-400 block truncate">
+                        <span className="text-[11px] text-stone-500 dark:text-stone-400 block truncate">
                           + {item.selectedModifiers.map(m => m.name).join(', ')}
                         </span>
                       )}
                       {item.specialNotes && (
-                        <span className="text-[9px] text-rose-600 dark:text-rose-400 block truncate">
+                        <span className="text-[11px] text-rose-600 dark:text-rose-400 block truncate">
                           ★ {item.specialNotes}
                         </span>
                       )}
@@ -2053,7 +2076,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   <button
                     type="button"
                     onClick={handleAddIncrementalKotToTable}
-                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer"
+                    className="w-full min-h-[48px] flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer"
                   >
                     <Plus className="h-4 w-4" />
                     <span>{t('Send Extra Dishes (Incremental KOT) to Kitchen', 'اضافی کھانا کچن کو روانہ کریں (KOT)')}</span>
@@ -2061,7 +2084,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                 ) : (
                   <button
                     onClick={handleGenerateKot}
-                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer"
+                    className="w-full min-h-[48px] flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer"
                   >
                     <ChefHat className="h-4 w-4" />
                     {orderType === 'delivery' ? t('Send Delivery to Kitchen (KOT)', 'ڈلیوری آرڈر کچن کو روانہ کریں (KOT)') : t('Send Order to Kitchen (KOT)', 'KOT کچن کو روانہ کریں')}
@@ -2071,7 +2094,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() => handleSettleBill('cash')}
-                    className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                    className="min-h-[48px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
                   >
                     <Receipt className="h-3.5 w-3.5" />
                     {t('Cash Bill', 'کیش بل')}
@@ -2079,7 +2102,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
                   <button
                     onClick={() => handleSettleBill('card')}
-                    className="py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                    className="min-h-[48px] py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
                   >
                     <Receipt className="h-3.5 w-3.5" />
                     {t('Card POS', 'کارڈ POS')}
@@ -2093,7 +2116,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                       setSplitOnlineAmt(0);
                       setSplitModalOpen(true);
                     }}
-                    className="col-span-2 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500 text-amber-700 dark:text-amber-300 hover:text-black border border-amber-500/40 font-black text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                    className="col-span-2 min-h-[48px] py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500 text-amber-700 dark:text-amber-300 hover:text-black border border-amber-500/40 font-black text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
                   >
                     <Split className="h-3.5 w-3.5" />
                     {t('Split Payment (Cash + Card + Online)', 'مشترکہ ادائیگی (کیش + کارڈ + آن لائن)')}
@@ -2102,7 +2125,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   {orderType === 'room_service' && (
                     <button
                       onClick={() => handleSettleBill('room_folio')}
-                      className="col-span-2 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                      className="col-span-2 min-h-[48px] py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
                     >
                       <Building2 className="h-3.5 w-3.5" />
                       {t('Post to Room Folio', 'کمرے کے کھاتے میں شامل کریں')}
@@ -2115,14 +2138,74 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
         </div>
       </div>
 
+      {/* Mobile sticky checkout bar: total + KOT/Settle always reachable
+          above the bottom nav while the menu scrolls (cart sits below). */}
+      {(cart.length > 0 || activeTableOrder) && (
+        <>
+          <div className="h-20 lg:hidden" aria-hidden="true" />
+          <div
+            data-testid="pos-sticky-checkout"
+            className="lg:hidden fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 rounded-2xl bg-white/95 dark:bg-stone-900/95 backdrop-blur-md border border-amber-500/50 shadow-2xl p-2 flex items-center gap-2"
+          >
+            <button
+              type="button"
+              onClick={() => document.getElementById('pos-cart')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="min-w-0 flex-1 text-start px-1.5 py-1 rounded-xl cursor-pointer"
+              aria-label={t('View cart', 'کارٹ دیکھیں')}
+            >
+              <span className="block text-[11px] font-bold text-stone-500 dark:text-stone-400 truncate">
+                {cart.length > 0
+                  ? `${cart.reduce((s, i) => s + i.qty, 0)} ${t('Items', 'آئٹمز')} · ${t('View Cart', 'کارٹ دیکھیں')}`
+                  : t('Running Bill', 'موجودہ بل')}
+              </span>
+              <span dir="ltr" className="block money-num tabular-nums tracking-normal font-black text-base text-amber-700 dark:text-amber-400 truncate">
+                {formatMoney(cart.length > 0 ? grandTotal : (activeTableOrder?.totalAmount || 0), settings)}
+              </span>
+            </button>
+            {cart.length > 0 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={activeTableOrder ? handleAddIncrementalKotToTable : handleGenerateKot}
+                  className="min-h-[48px] shrink-0 px-3 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 text-white font-black text-xs flex items-center gap-1.5 cursor-pointer shadow-md active:scale-95"
+                >
+                  <ChefHat className="h-4 w-4 shrink-0" />
+                  <span>KOT</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSettleBill('cash')}
+                  className="min-h-[48px] shrink-0 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center gap-1.5 cursor-pointer shadow-md active:scale-95"
+                >
+                  <Receipt className="h-4 w-4 shrink-0" />
+                  <span>{t('Cash Bill', 'کیش بل')}</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setTableSettleModalOpen(true);
+                  document.getElementById('pos-cart')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="min-h-[48px] shrink-0 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-black text-xs flex items-center gap-1.5 cursor-pointer shadow-md active:scale-95"
+              >
+                <DollarSign className="h-4 w-4 shrink-0" />
+                <span>{t('Settle', 'بل وصولی')}</span>
+              </button>
+            )}
+          </div>
+        </>
+      )}
+
       {/* Barcode Quick Scan Modal */}
       {barcodeModalOpen && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setBarcodeModalOpen(false)}
         >
           <div 
-            className="w-full max-w-sm bg-stone-900 rounded-3xl border border-amber-500/30 p-6 shadow-2xl space-y-4"
+            className="w-full max-w-sm bg-stone-900 rounded-3xl border border-amber-500/30 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
@@ -2177,8 +2260,8 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
       {/* Add / Edit Dish Modal */}
       {dishModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-          <div className="w-full max-w-lg bg-stone-900 rounded-3xl border border-amber-500/30 p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+          <div className="w-full max-w-lg bg-stone-900 rounded-3xl border border-amber-500/30 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div className="flex items-center gap-2">
                 <UtensilsCrossed className="h-5 w-5 text-amber-400" />
@@ -2258,7 +2341,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
               </div>
 
               {/* Pricing: Half & Full */}
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-stone-300 font-bold mb-1">{t(`Base / Starting Price (${settings.currencySymbol || settings.defaultCurrency || 'Rs.'})`, `بنیادی قیمت (${settings.currencySymbol || settings.defaultCurrency || 'Rs.'})`)}</label>
                   <input
@@ -2325,13 +2408,13 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                 ) : (
                   <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                     {dishVariants.map((v, vIdx) => (
-                      <div key={v.id || vIdx} className="grid grid-cols-12 gap-1.5 items-center bg-stone-900 p-2 rounded-xl border border-stone-800">
+                      <div key={v.id || vIdx} className="grid grid-cols-2 sm:grid-cols-12 gap-1.5 items-center bg-stone-900 p-2 rounded-xl border border-stone-800">
                         <input
                           type="text"
                           placeholder={t('Type Name (e.g. Zinger)', 'قسم کا نام (انگریزی)')}
                           value={v.name}
                           onChange={e => handleUpdateVariantRow(vIdx, 'name', e.target.value)}
-                          className="col-span-5 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-white"
+                          className="col-span-2 sm:col-span-5 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-white"
                           required
                         />
                         <input
@@ -2339,7 +2422,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                           placeholder={t('Urdu Name', 'اردو نام')}
                           value={v.nameUrdu || ''}
                           onChange={e => handleUpdateVariantRow(vIdx, 'nameUrdu', e.target.value)}
-                          className="col-span-4 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-white font-serif"
+                          className="col-span-2 sm:col-span-4 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-white font-serif"
                         />
                         <input
                           type="number"
@@ -2347,13 +2430,13 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                           min={0}
                           value={v.price}
                           onChange={e => handleUpdateVariantRow(vIdx, 'price', Number(e.target.value))}
-                          className="col-span-2 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-amber-400 font-mono font-bold"
+                          className="col-span-1 sm:col-span-2 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-amber-400 font-mono font-bold"
                           required
                         />
                         <button
                           type="button"
                           onClick={() => handleRemoveVariantRow(vIdx)}
-                          className="col-span-1 p-1 text-stone-500 hover:text-rose-400 text-center transition-colors cursor-pointer"
+                          className="col-span-1 min-h-[40px] p-1 text-stone-500 hover:text-rose-400 text-center transition-colors cursor-pointer"
                           title="Remove"
                         >
                           <Trash2 className="h-3.5 w-3.5 mx-auto" />
@@ -2365,7 +2448,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
               </div>
 
               {/* Spicy Level & Prep Time */}
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-stone-300 font-bold mb-1">{t('Spicy Level', 'مرچ کی شدت')}</label>
                   <select
@@ -2457,25 +2540,25 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   </button>
                 </div>
                 {dishModifiers.map((mod, mIdx) => (
-                  <div key={mod.id || mIdx} className="grid grid-cols-12 gap-1.5 items-center bg-stone-900 p-2 rounded-xl border border-stone-800">
+                  <div key={mod.id || mIdx} className="grid grid-cols-2 sm:grid-cols-12 gap-1.5 items-center bg-stone-900 p-2 rounded-xl border border-stone-800">
                     <input
                       type="text"
                       placeholder="e.g. Extra Cheese"
                       value={mod.name}
                       onChange={e => setDishModifiers(prev => prev.map((x, idx) => idx === mIdx ? { ...x, name: e.target.value } : x))}
-                      className="col-span-7 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-white"
+                      className="col-span-2 sm:col-span-7 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-white"
                     />
                     <input
                       type="number"
                       min={0}
                       value={mod.price}
                       onChange={e => setDishModifiers(prev => prev.map((x, idx) => idx === mIdx ? { ...x, price: Number(e.target.value) || 0 } : x))}
-                      className="col-span-3 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-amber-400 font-mono font-bold"
+                      className="col-span-1 sm:col-span-3 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-amber-400 font-mono font-bold"
                     />
                     <button
                       type="button"
                       onClick={() => setDishModifiers(prev => prev.filter((_, idx) => idx !== mIdx))}
-                      className="col-span-2 p-1 text-stone-500 hover:text-rose-400 text-center cursor-pointer"
+                      className="col-span-1 sm:col-span-2 min-h-[40px] p-1 text-stone-500 hover:text-rose-400 text-center cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5 mx-auto" />
                     </button>
@@ -2521,7 +2604,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   </div>
                 </div>
                 {dishRecipeBom.map((bom, bIdx) => (
-                  <div key={bIdx} className="grid grid-cols-12 gap-1.5 items-center bg-stone-900 p-2 rounded-xl border border-stone-800">
+                  <div key={bIdx} className="grid grid-cols-2 sm:grid-cols-12 gap-1.5 items-center bg-stone-900 p-2 rounded-xl border border-stone-800">
                     <select
                       value={bom.rawMaterialId}
                       onChange={e => {
@@ -2529,7 +2612,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                         if (!rm) return;
                         setDishRecipeBom(prev => prev.map((x, idx) => idx === bIdx ? { ...x, rawMaterialId: rm.id, rawMaterialName: rm.name, unit: rm.unit } : x));
                       }}
-                      className="col-span-6 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-white"
+                      className="col-span-2 sm:col-span-6 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-white"
                     >
                       {rawMaterialsList.map(rm => (
                         <option key={rm.id} value={rm.id}>{rm.name} ({rm.unit})</option>
@@ -2541,13 +2624,13 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                       min={0}
                       value={bom.qtyRequired}
                       onChange={e => setDishRecipeBom(prev => prev.map((x, idx) => idx === bIdx ? { ...x, qtyRequired: Number(e.target.value) || 0 } : x))}
-                      className="col-span-3 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-emerald-400 font-mono font-bold"
+                      className="col-span-1 sm:col-span-3 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1 text-xs text-emerald-400 font-mono font-bold"
                     />
-                    <span className="col-span-2 text-[10px] text-stone-400 text-center">{bom.unit}</span>
+                    <span className="col-span-1 sm:col-span-2 text-[11px] text-stone-400 text-center">{bom.unit}</span>
                     <button
                       type="button"
                       onClick={() => setDishRecipeBom(prev => prev.filter((_, idx) => idx !== bIdx))}
-                      className="col-span-1 p-1 text-stone-500 hover:text-rose-400 text-center cursor-pointer"
+                      className="col-span-1 min-h-[40px] p-1 text-stone-500 hover:text-rose-400 text-center cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5 mx-auto" />
                     </button>
@@ -2665,7 +2748,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
       {/* Item Customization & Variety Selection Modal */}
       {selectedItemForModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
           <div className="w-full max-w-xl bg-stone-900 rounded-3xl border border-amber-500/40 p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
             {/* Top Modal Header with Dish Photo & Info */}
             <div className="flex items-start justify-between pb-3 border-b border-stone-800 gap-3">
@@ -2869,11 +2952,11 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       {/* Category Manager Modal */}
       {categoryModalOpen && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setCategoryModalOpen(false)}
         >
           <div 
-            className="w-full max-w-lg bg-stone-900 rounded-3xl border border-amber-500/40 p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-lg bg-stone-900 rounded-3xl border border-amber-500/40 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
@@ -2985,15 +3068,15 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                       key={cat.id}
                       className="p-2.5 rounded-xl bg-stone-950/60 border border-stone-800/80 flex items-center justify-between gap-3"
                     >
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-lg">{cat.icon || '🍽️'}</span>
-                        <div>
-                          <span className="font-bold text-white text-xs block">{cat.name}</span>
-                          <span className="text-[10px] text-amber-500/80 block font-serif">{cat.nameUrdu}</span>
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <span className="text-lg shrink-0">{cat.icon || '🍽️'}</span>
+                        <div className="min-w-0">
+                          <span className="font-bold text-white text-xs block truncate" title={cat.name}>{cat.name}</span>
+                          <span className="text-[10px] text-amber-500/80 block font-serif truncate">{cat.nameUrdu}</span>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 shrink-0">
                         <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-stone-900 border border-stone-800 text-stone-400">
                           {itemCount} {t('items', 'آئٹمز')}
                         </span>
@@ -3026,11 +3109,11 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       {/* Delete Dish Confirm Modal */}
       {deleteConfirmDish && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setDeleteConfirmDish(null)}
         >
           <div 
-            className="w-full max-w-sm bg-stone-900 rounded-3xl border border-rose-500/50 p-6 shadow-2xl space-y-4 text-center"
+            className="w-full max-w-sm bg-stone-900 rounded-3xl border border-rose-500/50 p-4 sm:p-6 shadow-2xl space-y-4 text-center max-h-[92dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 border border-rose-500/40 flex items-center justify-center mx-auto">
@@ -3072,11 +3155,11 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       {/* Delete Category Confirm Modal */}
       {deleteConfirmCategory && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setDeleteConfirmCategory(null)}
         >
           <div 
-            className="w-full max-w-sm bg-stone-900 rounded-3xl border border-rose-500/50 p-6 shadow-2xl space-y-4 text-center"
+            className="w-full max-w-sm bg-stone-900 rounded-3xl border border-rose-500/50 p-4 sm:p-6 shadow-2xl space-y-4 text-center max-h-[92dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 border border-rose-500/40 flex items-center justify-center mx-auto">
@@ -3118,7 +3201,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       {/* Pending Waiter Orders Review & KOT Purchi Dispatch Modal */}
       {waiterOrderModalOpen && (
         <div 
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 animate-in fade-in"
           onClick={() => setWaiterOrderModalOpen(false)}
         >
           <div 
@@ -3288,8 +3371,8 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
       {/* Held / Parked Bills Modal */}
       {heldModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in" onClick={() => setHeldModalOpen(false)}>
-          <div className="w-full max-w-md bg-stone-900 rounded-3xl border border-purple-500/40 p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in" onClick={() => setHeldModalOpen(false)}>
+          <div className="w-full max-w-md bg-stone-900 rounded-3xl border border-purple-500/40 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div className="flex items-center gap-2">
                 <PauseCircle className="h-5 w-5 text-purple-400" />
@@ -3333,8 +3416,8 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
       {/* Split Payment Checkout Modal (Cash + Card + Online) */}
       {splitModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in" onClick={() => setSplitModalOpen(false)}>
-          <div className="w-full max-w-md bg-stone-900 rounded-3xl border border-amber-500/40 p-6 shadow-2xl space-y-4" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in" onClick={() => setSplitModalOpen(false)}>
+          <div className="w-full max-w-md bg-stone-900 rounded-3xl border border-amber-500/40 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div className="flex items-center gap-2">
                 <Split className="h-5 w-5 text-amber-400" />
@@ -3389,8 +3472,8 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
       {/* Manager Void Order PIN Modal */}
       {voidTargetOrder && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in" onClick={() => setVoidTargetOrder(null)}>
-          <form onSubmit={handleConfirmVoidOrder} className="w-full max-w-sm bg-stone-900 rounded-3xl border border-rose-500/40 p-6 shadow-2xl space-y-4" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in" onClick={() => setVoidTargetOrder(null)}>
+          <form onSubmit={handleConfirmVoidOrder} className="w-full max-w-sm bg-stone-900 rounded-3xl border border-rose-500/40 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div className="flex items-center gap-2">
                 <ShieldAlert className="h-5 w-5 text-rose-400" />
@@ -3420,7 +3503,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       )}
 
       {/* KOT Modal */}
-      <KotModal kot={activeKot} onClose={() => setActiveKot(null)} />
+      <KotModal kot={activeKot} onClose={() => { setActiveKot(null); refreshOrders(); }} />
 
       {/* Final Receipt Modal */}
       <ReceiptModal order={activeReceipt} onClose={() => setActiveReceipt(null)} />
