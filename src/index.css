@@ -521,6 +521,69 @@ html:not(.dark) .kpi-card {
   border-radius: 6px;
 }
 
+/* ─── Round 8 polish: page transitions, skeletons, charts, floor/KOT motion ─── */
+.glass-topbar {
+  background: linear-gradient(180deg, rgba(13, 22, 19, 0.88), rgba(9, 13, 12, 0.94));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--awais-border);
+  box-shadow: 0 14px 30px -18px rgba(0, 0, 0, 0.65);
+}
+html:not(.dark) .glass-topbar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(240, 253, 249, 0.95));
+  border-color: #d1fae5;
+  box-shadow: 0 14px 30px -20px rgba(4, 120, 87, 0.25);
+}
+
+@keyframes pageEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.page-enter { animation: pageEnter 0.28s ease both; }
+
+@keyframes skeletonShimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, rgba(16,185,129,0.08) 25%, rgba(212,175,55,0.14) 50%, rgba(16,185,129,0.08) 75%);
+  background-size: 800px 100%;
+  animation: skeletonShimmer 1.4s linear infinite;
+  border: 1px solid var(--awais-border);
+}
+
+@keyframes barGrow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.chart-bar-grow { transform-origin: left center; animation: barGrow 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
+[dir="rtl"] .chart-bar-grow { transform-origin: right center; }
+
+.donut-seg { transition: stroke-dasharray 0.7s ease, stroke-dashoffset 0.7s ease; }
+
+@keyframes cardEnter {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.table-card-enter { animation: cardEnter 0.35s ease both; }
+.kot-card-enter { animation: cardEnter 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@keyframes glowOccupied {
+  0%, 100% { box-shadow: 0 0 22px rgba(244, 63, 94, 0.18); }
+  50% { box-shadow: 0 0 34px rgba(244, 63, 94, 0.32); }
+}
+.table-glow-occupied { animation: glowOccupied 2.6s ease-in-out infinite; }
+@keyframes glowBilled {
+  0%, 100% { box-shadow: 0 0 22px rgba(59, 130, 246, 0.18); }
+  50% { box-shadow: 0 0 32px rgba(59, 130, 246, 0.3); }
+}
+.table-glow-billed { animation: glowBilled 2.6s ease-in-out infinite; }
+
+.kot-column { transition: border-color 0.25s ease, box-shadow 0.25s ease; }
+.kot-column:hover { box-shadow: 0 16px 34px -18px rgba(16, 185, 129, 0.35); }
+
+.elapsed-chip { font-variant-numeric: tabular-nums; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -528,4 +591,5 @@ html:not(.dark) .kpi-card {
     transition-duration: 0.01ms !important;
   }
   .sidebar-item:hover, .kpi-card:hover, .staff-tile:hover { transform: none; }
+  .page-enter, .table-card-enter, .kot-card-enter, .chart-bar-grow { animation: none; }
 }
