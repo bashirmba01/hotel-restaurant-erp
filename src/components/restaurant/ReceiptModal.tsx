@@ -281,7 +281,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
                     )}
                   </div>
                   <span className="w-8 text-center font-bold">{item.qty}</span>
-                  <span className="w-16 text-right font-bold">{formatMoney(lineTotal, settings)}</span>
+                  <span dir="ltr" className="w-16 text-right font-bold tracking-normal tabular-nums">{formatMoney(lineTotal, settings)}</span>
                 </div>
               );
             })}
@@ -291,35 +291,35 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
           <div className="space-y-1 text-xs border-b border-black pb-2">
             <div className="flex justify-between">
               <span>SUBTOTAL:</span>
-              <span>{formatMoney(order.subtotal, settings)}</span>
+              <span dir="ltr" className="tracking-normal tabular-nums">{formatMoney(order.subtotal, settings)}</span>
             </div>
             {order.discount > 0 && (
               <div className="flex justify-between text-red-600 font-bold">
                 <span>DISCOUNT:</span>
-                <span>-{formatMoney(order.discount, settings)}</span>
+                <span dir="ltr" className="tracking-normal tabular-nums">-{formatMoney(order.discount, settings)}</span>
               </div>
             )}
             {order.taxAmount > 0 && (
               <div className="flex justify-between">
                 <span>GST / SALES TAX ({order.gstRateSnapshot ?? settings.gstRate}%):</span>
-                <span>{formatMoney(order.taxAmount, settings)}</span>
+                <span dir="ltr" className="tracking-normal tabular-nums">{formatMoney(order.taxAmount, settings)}</span>
               </div>
             )}
             {order.serviceCharges > 0 && (
               <div className="flex justify-between">
                 <span>SERVICE CHARGES ({order.serviceRateSnapshot ?? settings.serviceChargeRate}%):</span>
-                <span>{formatMoney(order.serviceCharges, settings)}</span>
+                <span dir="ltr" className="tracking-normal tabular-nums">{formatMoney(order.serviceCharges, settings)}</span>
               </div>
             )}
             {order.deliveryFee > 0 && (
               <div className="flex justify-between">
                 <span>DELIVERY CHARGES:</span>
-                <span>{formatMoney(order.deliveryFee, settings)}</span>
+                <span dir="ltr" className="tracking-normal tabular-nums">{formatMoney(order.deliveryFee, settings)}</span>
               </div>
             )}
             <div className="flex justify-between text-sm font-black pt-1.5 border-t border-dashed border-black">
               <span>NET PAYABLE:</span>
-              <span className="text-base">{formatMoney(order.totalAmount, settings)}</span>
+              <span dir="ltr" className="text-base tracking-normal tabular-nums">{formatMoney(order.totalAmount, settings)}</span>
             </div>
           </div>
 
@@ -329,7 +329,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
               PAYMENT METHOD: {order.paymentMethod ? order.paymentMethod.toUpperCase() : 'CASH'}
             </div>
             {order.paymentMethod === 'split' && order.splitPayments && (
-              <div className="text-[9px] text-gray-600 font-mono">
+              <div dir="ltr" className="text-[9px] text-gray-700 font-mono tracking-normal tabular-nums">
                 {[
                   order.splitPayments.cash ? `Cash: ${order.splitPayments.cash}` : '',
                   order.splitPayments.card ? `Card: ${order.splitPayments.card}` : '',
@@ -415,30 +415,32 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
         </div>
 
         {/* Action Buttons */}
-        <div className="sticky -bottom-5 z-20 -mx-5 px-5 py-3.5 bg-stone-900/95 backdrop-blur-md border-t border-stone-800 rounded-b-3xl flex gap-2 no-print flex-wrap">
+        <div className="sticky -bottom-5 z-20 -mx-5 px-5 py-3.5 bg-stone-900/95 backdrop-blur-md border-t border-stone-800 rounded-b-3xl flex flex-col gap-2 no-print">
           <button
             onClick={handlePrint}
-            className="flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-black font-bold text-xs shadow-md cursor-pointer transition-all active:scale-95"
+            className="w-full min-h-[44px] flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-black font-bold text-xs shadow-md cursor-pointer transition-all active:scale-95 whitespace-normal"
           >
-            <Printer className="h-4 w-4" />
-            {t('Print Receipt', 'پرنٹ رسید')} ({activeWidth.toUpperCase()})
+            <Printer className="h-4 w-4 shrink-0" />
+            <span className="whitespace-normal">{t('Print Receipt', 'پرنٹ رسید')} ({activeWidth.toUpperCase()})</span>
           </button>
+          <div className="flex gap-2 w-full">
           {order.customerPhone && (
             <button
               onClick={handleWhatsAppShare}
-              className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md cursor-pointer transition-all active:scale-95 shrink-0"
+              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md cursor-pointer transition-all active:scale-95 whitespace-normal"
               title={t('Send Receipt via WhatsApp', 'رسید واٹس ایپ پر بھیجیں')}
             >
-              <Send className="h-3.5 w-3.5" />
-              <span>WhatsApp</span>
+              <Send className="h-3.5 w-3.5 shrink-0" />
+              <span className="whitespace-normal">WhatsApp</span>
             </button>
           )}
           <button
             onClick={onClose}
-            className="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs cursor-pointer transition-colors"
+            className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold text-xs cursor-pointer transition-colors whitespace-normal"
           >
             {t('Close', 'بند کریں')}
           </button>
+          </div>
         </div>
       </div>
     </div>
