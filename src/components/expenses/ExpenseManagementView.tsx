@@ -448,7 +448,7 @@ export const ExpenseManagementView: React.FC = () => {
       {/* Add / Edit Expense Modal */}
       {modalOpen && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setModalOpen(false)}
         >
           <div 
@@ -612,7 +612,7 @@ export const ExpenseManagementView: React.FC = () => {
       {/* Delete Confirm Modal */}
       {deleteConfirm && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setDeleteConfirm(null)}
         >
           <div 
