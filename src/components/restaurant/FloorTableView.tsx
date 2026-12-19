@@ -396,7 +396,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
             <div key={floor.id} className="relative group shrink-0">
               <button
                 onClick={() => setActiveFloorId(floor.id)}
-                className={`px-4 py-2.5 rounded-2xl text-xs transition-all cursor-pointer flex items-center gap-2 ${
+                className={`min-h-[48px] px-4 py-2.5 rounded-2xl text-xs transition-all cursor-pointer flex items-center gap-2 ${
                   activeFloorId === floor.id
                     ? 'bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 font-black shadow-lg shadow-amber-500/25'
                     : 'bg-stone-900 border border-stone-800 text-stone-400 font-bold hover:text-white hover:border-amber-500/40'
@@ -413,7 +413,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
               </button>
 
               {/* Quick Edit/Delete on Hover for Floor */}
-              <div className="absolute -top-2 -end-1 hidden group-hover:flex items-center gap-1 z-10 bg-stone-900/90 rounded-lg p-0.5 border border-stone-700 shadow-md">
+              <div className="absolute -top-2 -end-1 flex lg:hidden lg:group-hover:flex items-center gap-1 z-10 bg-stone-900/90 rounded-lg p-0.5 border border-stone-700 shadow-md">
                 <button
                   type="button"
                   onClick={(e) => {
@@ -445,7 +445,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
           {/* Add Floor Button */}
           <button
             onClick={handleOpenAddFloor}
-            className="px-3 py-2.5 rounded-2xl bg-stone-900 hover:bg-stone-800 border border-dashed border-stone-700 hover:border-amber-500/60 text-stone-400 hover:text-amber-400 text-xs font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5"
+            className="min-h-[48px] px-3 py-2.5 rounded-2xl bg-stone-900 hover:bg-stone-800 border border-dashed border-stone-700 hover:border-amber-500/60 text-stone-400 hover:text-amber-400 text-xs font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5"
             title={t('Add Dining Section / Floor', 'نیا سیکشن / ہال شامل کریں')}
           >
             <Plus className="h-3.5 w-3.5" />
@@ -478,7 +478,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
           {/* Add Table Button */}
           <button
             onClick={handleOpenAddTable}
-            className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-xs transition-all flex items-center gap-2 shadow-md shadow-amber-500/20 cursor-pointer shrink-0"
+            className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-xs transition-all flex items-center gap-2 shadow-md shadow-amber-500/20 cursor-pointer shrink-0"
           >
             <Plus className="h-4 w-4 stroke-[3]" />
             <span>{t('Add New Table', 'نئی ٹیبل شامل کریں')}</span>
@@ -505,7 +505,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-5">
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-5">
           {filteredTables.map((table, tableIdx) => {
             const badge = getStatusBadge(table.status);
             const elapsed = elapsedForTable(table);
@@ -517,7 +517,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
               <div
                 key={table.id}
                 style={{ animationDelay: `${Math.min(tableIdx, 12) * 45}ms` }}
-                className={`table-card-enter p-4 rounded-3xl glass-card neon-card border transition-all duration-300 hover:-translate-y-1 relative overflow-hidden flex flex-col min-h-[205px] shadow-lg group ${
+                className={`table-card-enter p-3 sm:p-4 rounded-3xl glass-card neon-card border transition-all duration-300 hover:-translate-y-1 relative overflow-hidden flex flex-col min-h-[196px] sm:min-h-[205px] min-w-0 shadow-lg group ${
                   table.status === 'occupied'
                     ? 'table-glow-occupied border-rose-500/50 bg-rose-950/15'
                     : table.status === 'billed'
@@ -528,7 +528,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                 }`}
               >
                 {/* Card Header: title + in-flow QR/Edit/Delete cluster (never overlaps the status chip) */}
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="h-10 w-10 rounded-2xl bg-stone-900 border-2 border-stone-800 flex items-center justify-center font-mono font-black text-base text-white shadow-inner shrink-0 group-hover:border-amber-500/40 transition-colors">
                       {table.tableNumber}
@@ -537,7 +537,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                       <span className="text-[13px] font-black text-white block break-words leading-tight">
                         {t('Table', 'ٹیبل')} {table.tableNumber}
                       </span>
-                      <span className="text-xs text-stone-400 flex items-center gap-1 font-semibold mt-0.5 whitespace-nowrap">
+                      <span className="text-[11px] sm:text-xs text-stone-400 flex items-center gap-1 font-semibold mt-0.5">
                         <Users className="h-3.5 w-3.5 text-stone-400 shrink-0" />
                         {table.capacity} {t('Persons', 'افراد')}
                       </span>
@@ -545,7 +545,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                   </div>
 
                   {/* Quick QR, Edit & Delete Controls */}
-                  <div className="flex items-center gap-0.5 shrink-0 opacity-85 group-hover:opacity-100 transition-opacity bg-stone-900/90 rounded-xl p-1 border border-stone-800 shadow-md">
+                  <div className="flex items-center gap-0.5 shrink-0 self-end sm:self-auto opacity-85 group-hover:opacity-100 transition-opacity bg-stone-900/90 rounded-xl p-1 border border-stone-800 shadow-md">
                     <button
                       onClick={async () => {
                         const baseUrl = `${window.location.origin}${window.location.pathname}`;
@@ -553,21 +553,21 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                         const dataUrl = await QRCode.toDataURL(url, { width: 280, margin: 2 });
                         setQrTableModal({ table, dataUrl, url });
                       }}
-                      className="p-1 rounded-lg text-stone-400 hover:text-cyan-400 hover:bg-stone-800 transition-colors cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-stone-400 hover:text-cyan-400 hover:bg-stone-800 transition-colors cursor-pointer"
                       title={t('Table QR Self-Order Code', 'ٹیبل QR مینیو کارڈ')}
                     >
                       <QrCode className="h-3.5 w-3.5" />
                     </button>
                     <button
                       onClick={() => handleOpenEditTable(table)}
-                      className="p-1 rounded-lg text-stone-400 hover:text-amber-400 hover:bg-stone-800 transition-colors cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-stone-400 hover:text-amber-400 hover:bg-stone-800 transition-colors cursor-pointer"
                       title={t('Edit Table', 'ٹیبل ترمیم کریں')}
                     >
                       <Edit className="h-3.5 w-3.5" />
                     </button>
                     <button
                       onClick={() => handleDeleteTable(table)}
-                      className="p-1 rounded-lg text-stone-400 hover:text-rose-400 hover:bg-stone-800 transition-colors cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-stone-400 hover:text-rose-400 hover:bg-stone-800 transition-colors cursor-pointer"
                       title={t('Delete Table', 'ٹیبل حذف کریں')}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -635,7 +635,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                 <div className="pt-3 border-t border-stone-800/90 space-y-2">
                   <button
                     onClick={() => onSelectTableForOrder(table.id)}
-                    className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                    className="w-full min-h-[48px] py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
                   >
                     <UtensilsCrossed className="h-4 w-4" />
                     {t('Take Order (POS)', 'آرڈر درج کریں')}
@@ -645,7 +645,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                     {table.status === 'occupied' && (
                       <button
                         onClick={() => handleOpenShift(table)}
-                        className="py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold cursor-pointer flex items-center justify-center gap-1.5 border border-stone-700"
+                        className="min-h-[44px] py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold cursor-pointer flex items-center justify-center gap-1.5 border border-stone-700"
                         title={t('Shift Table', 'ٹیبل شفٹ کریں')}
                       >
                         <ArrowRightLeft className="h-3.5 w-3.5" />
@@ -656,7 +656,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                     {(table.status === 'occupied' || table.status === 'billed') && (
                       <button
                         onClick={() => handlePrintTableBill(table)}
-                        className="py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 font-bold border border-blue-500/40 cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
+                        className="min-h-[44px] py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 font-bold border border-blue-500/40 cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
                         title={t('Print Customer Bill / Slip', 'کسٹمر بل پرنٹ کریں')}
                       >
                         <Printer className="h-3.5 w-3.5" />
@@ -673,7 +673,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                           setOrphanManagerPin('');
                           setSettleTableConfirm({ table, order: getActiveOrderForTable(table) || null });
                         }}
-                        className="col-span-2 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 font-bold border border-emerald-500/40 cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
+                        className="col-span-2 min-h-[44px] py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 font-bold border border-emerald-500/40 cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
                         title={t('Settle Table Payment & Free Table', 'بل وصول کریں اور ٹیبل خالی کریں')}
                       >
                         <DollarSign className="h-3.5 w-3.5" />
@@ -684,7 +684,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                     {table.status === 'occupied' && (
                       <button
                         onClick={() => handleOpenMergeSplit(table)}
-                        className="col-span-2 py-2 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 font-bold border border-purple-500/40 cursor-pointer flex items-center justify-center gap-1.5"
+                        className="col-span-2 min-h-[44px] py-2 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 font-bold border border-purple-500/40 cursor-pointer flex items-center justify-center gap-1.5"
                       >
                         <Layers className="h-3.5 w-3.5" />
                         {t('Merge / Split Bill', 'ٹیبل مرج و بل تقسیم')}
@@ -694,7 +694,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                     {table.status === 'vacant' && (
                       <button
                         onClick={() => handleToggleStatus(table, 'reserved')}
-                        className="col-span-2 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-amber-400 font-bold cursor-pointer"
+                        className="col-span-2 min-h-[44px] py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-amber-400 font-bold cursor-pointer"
                       >
                         {t('Mark Reserved', 'ریزرو کریں')}
                       </button>
@@ -703,7 +703,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                     {table.status === 'reserved' && (
                       <button
                         onClick={() => handleToggleStatus(table, 'vacant')}
-                        className="col-span-2 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold cursor-pointer"
+                        className="col-span-2 min-h-[44px] py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold cursor-pointer"
                       >
                         {t('Cancel Reservation', 'ریزرویشن منسوخ کریں')}
                       </button>
@@ -719,11 +719,11 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
       {/* Table Add / Edit Modal */}
       {tableModalOpen && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setTableModalOpen(false)}
         >
           <div 
-            className="w-full max-w-md bg-stone-900 rounded-3xl border border-amber-500/40 p-6 shadow-2xl space-y-4"
+            className="w-full max-w-md bg-stone-900 rounded-3xl border border-amber-500/40 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
@@ -829,11 +829,11 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
       {/* Floor / Hall Add / Edit Modal */}
       {floorModalOpen && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setFloorModalOpen(false)}
         >
           <div 
-            className="w-full max-w-md bg-stone-900 rounded-3xl border border-amber-500/40 p-6 shadow-2xl space-y-4"
+            className="w-full max-w-md bg-stone-900 rounded-3xl border border-amber-500/40 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
@@ -923,11 +923,11 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
       {/* Delete Confirmation Modal */}
       {deleteConfirm && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setDeleteConfirm(null)}
         >
           <div 
-            className="w-full max-w-sm bg-stone-900 rounded-3xl border border-rose-500/50 p-6 shadow-2xl space-y-4 text-center"
+            className="w-full max-w-sm bg-stone-900 rounded-3xl border border-rose-500/50 p-4 sm:p-6 shadow-2xl space-y-4 text-center max-h-[92dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 border border-rose-500/40 flex items-center justify-center mx-auto">
@@ -968,11 +968,11 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
       {/* Table Shift Modal */}
       {shiftModalOpen && sourceTable && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setShiftModalOpen(false)}
         >
           <div 
-            className="w-full max-w-sm bg-stone-900 rounded-3xl border border-amber-500/30 p-6 shadow-2xl space-y-4"
+            className="w-full max-w-sm bg-stone-900 rounded-3xl border border-amber-500/30 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
@@ -1034,11 +1034,11 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
       {/* Table Merge & Split Bill Modal */}
       {mergeSplitModalOpen && sourceTable && (
         <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
           onClick={() => setMergeSplitModalOpen(false)}
         >
           <div 
-            className="w-full max-w-md bg-stone-900 rounded-3xl border border-purple-500/40 p-6 shadow-2xl space-y-4"
+            className="w-full max-w-md bg-stone-900 rounded-3xl border border-purple-500/40 p-4 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
@@ -1191,8 +1191,8 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
 
       {/* Table Settle Payment Modal */}
       {settleTableConfirm && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-stone-900 border border-emerald-500/50 rounded-3xl p-6 w-full max-w-md shadow-2xl space-y-4 animate-in fade-in">
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-stone-900 border border-emerald-500/50 rounded-3xl p-4 sm:p-6 w-full max-w-md shadow-2xl space-y-4 animate-in fade-in max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div className="flex items-center gap-2">
                 <DollarSign className="h-5 w-5 text-emerald-400" />
@@ -1290,8 +1290,8 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
 
       {/* Table QR Self-Order Code Modal */}
       {qrTableModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in print-reset" onClick={() => setQrTableModal(null)}>
-          <div className="w-full max-w-sm bg-stone-900 rounded-3xl border border-cyan-500/40 p-6 shadow-2xl space-y-4 text-center print-area width-80mm" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in print-reset" onClick={() => setQrTableModal(null)}>
+          <div className="w-full max-w-sm bg-stone-900 rounded-3xl border border-cyan-500/40 p-4 sm:p-6 shadow-2xl space-y-4 text-center print-area width-80mm max-h-[92dvh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-stone-800 pb-3">
               <div className="flex items-center gap-2">
                 <QrCode className="h-5 w-5 text-cyan-400" />
