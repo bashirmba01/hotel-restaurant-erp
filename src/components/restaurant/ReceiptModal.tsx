@@ -92,7 +92,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
   const printWidthClass = activeWidth === 'a4' ? 'width-a4' : activeWidth === '58mm' ? 'width-58mm' : 'width-80mm';
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in print-reset">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in print-reset">
       <div className={`w-full ${modalMaxWidth} bg-stone-900 rounded-3xl border border-amber-500/30 p-5 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto print-reset`}>
         {/* Modal Top Bar */}
         <div className="flex items-center justify-between pb-3 border-b border-stone-800 no-print">
