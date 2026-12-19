@@ -1,24 +1,32 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { ThemeProvider } from './context/ThemeContext';
 import { LanguageProvider } from './context/LanguageContext';
-import { Navbar } from './components/layout/Navbar';
-import { DashboardView } from './components/dashboard/DashboardView';
-import { MenuPosView } from './components/restaurant/MenuPosView';
-import { FloorTableView } from './components/restaurant/FloorTableView';
-import { KitchenKdsView } from './components/kitchen/KitchenKdsView';
-import { StaffManagementView } from './components/staff/StaffManagementView';
-import { HotelRoomsView } from './components/hotel/HotelRoomsView';
-import { WaiterMobileView } from './components/waiter/WaiterMobileView';
-import { RiderPortalView } from './components/rider/RiderPortalView';
-import { ExpenseManagementView } from './components/expenses/ExpenseManagementView';
-import { RestaurantSettingsView } from './components/settings/RestaurantSettingsView';
-import { RawMaterialInventoryView } from './components/inventory/RawMaterialInventoryView';
-import { BanquetBookingView } from './components/banquet/BanquetBookingView';
-import { KhataLedgerView } from './components/khata/KhataLedgerView';
-import { HotelAIAssistantWidget } from './components/ai/HotelAIAssistantWidget';
+import { Sidebar } from './components/layout/Sidebar';
 import { RestaurantLoginView } from './components/auth/RestaurantLoginView';
 import { SaasSubscriptionLockScreen } from './components/auth/SaasSubscriptionLockScreen';
-import { QrGuestMenuView } from './components/restaurant/QrGuestMenuView';
+
+// Code-split heavy views so the counter terminal loads fast on low-end PCs.
+const DashboardView = lazy(() => import('./components/dashboard/DashboardView').then(m => ({ default: m.DashboardView })));
+const MenuPosView = lazy(() => import('./components/restaurant/MenuPosView').then(m => ({ default: m.MenuPosView })));
+const FloorTableView = lazy(() => import('./components/restaurant/FloorTableView').then(m => ({ default: m.FloorTableView })));
+const KitchenKdsView = lazy(() => import('./components/kitchen/KitchenKdsView').then(m => ({ default: m.KitchenKdsView })));
+const StaffManagementView = lazy(() => import('./components/staff/StaffManagementView').then(m => ({ default: m.StaffManagementView })));
+const HotelRoomsView = lazy(() => import('./components/hotel/HotelRoomsView').then(m => ({ default: m.HotelRoomsView })));
+const WaiterMobileView = lazy(() => import('./components/waiter/WaiterMobileView').then(m => ({ default: m.WaiterMobileView })));
+const RiderPortalView = lazy(() => import('./components/rider/RiderPortalView').then(m => ({ default: m.RiderPortalView })));
+const ExpenseManagementView = lazy(() => import('./components/expenses/ExpenseManagementView').then(m => ({ default: m.ExpenseManagementView })));
+const RestaurantSettingsView = lazy(() => import('./components/settings/RestaurantSettingsView').then(m => ({ default: m.RestaurantSettingsView })));
+const RawMaterialInventoryView = lazy(() => import('./components/inventory/RawMaterialInventoryView').then(m => ({ default: m.RawMaterialInventoryView })));
+const BanquetBookingView = lazy(() => import('./components/banquet/BanquetBookingView').then(m => ({ default: m.BanquetBookingView })));
+const KhataLedgerView = lazy(() => import('./components/khata/KhataLedgerView').then(m => ({ default: m.KhataLedgerView })));
+const HotelAIAssistantWidget = lazy(() => import('./components/ai/HotelAIAssistantWidget').then(m => ({ default: m.HotelAIAssistantWidget })));
+const QrGuestMenuView = lazy(() => import('./components/restaurant/QrGuestMenuView').then(m => ({ default: m.QrGuestMenuView })));
+
+const ViewLoading: React.FC = () => (
+  <div className="flex items-center justify-center py-16" role="status" aria-label="Loading">
+    <span className="w-8 h-8 border-[3px] border-emerald-500 border-t-transparent rounded-full animate-spin" />
+  </div>
+);
 import { isRestaurantCloudSaasMode, restaurantSaasService } from './services/saasSubscriptionService';
 import { dataService } from './services/dataService';
 import { Employee } from './types';
@@ -57,9 +65,12 @@ const getInitialTabForRole = (role?: string): ActiveTab => {
 };
 
 const isTabAllowedForRole = (tab: ActiveTab, role?: string): boolean => {
-  if (!role || role === 'admin' || role === 'manager') return true;
+  // Default-deny: a missing/unknown role gets NO tabs, never full access.
+  if (!role) return false;
+  if (role === 'admin' || role === 'manager') return true;
   if (role === 'captain' || role === 'waiter') {
-    return tab === 'waiter' || tab === 'pos' || tab === 'tables' || tab === 'hotel';
+    // Hotel folios hold guest personal data — not waiter scope.
+    return tab === 'waiter' || tab === 'pos' || tab === 'tables';
   }
   if (role === 'chef') {
     return tab === 'kitchen';
@@ -173,15 +184,17 @@ const AppContent: React.FC = () => {
   // Public Guest Table QR Self-Ordering Mode (e.g., ?qr_table=T-2)
   if (qrTableParam) {
     return (
-      <QrGuestMenuView
-        tableNumber={qrTableParam}
-        onExitQrMode={() => {
-          const url = new URL(window.location.href);
-          url.searchParams.delete('qr_table');
-          window.history.replaceState({}, '', url.toString());
-          setQrTableParam(null);
-        }}
-      />
+      <Suspense fallback={<ViewLoading />}>
+        <QrGuestMenuView
+          tableNumber={qrTableParam}
+          onExitQrMode={() => {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('qr_table');
+            window.history.replaceState({}, '', url.toString());
+            setQrTableParam(null);
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -199,9 +212,9 @@ const AppContent: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 dark:bg-stone-950 text-stone-900 dark:text-stone-100 flex flex-col font-['Outfit',sans-serif] transition-colors">
-      {/* Top Navbar */}
-      <Navbar
+    <div className="min-h-screen bg-slate-100 dark:bg-stone-950 text-stone-900 dark:text-stone-100 flex flex-col lg:flex-row font-['Outfit',sans-serif] transition-colors">
+      {/* Glass sidebar shell (mobile: top bar + bottom nav inside Sidebar) */}
+      <Sidebar
         activeTab={activeTab}
         onTabChange={handleTabChange}
         occupiedTableCount={occupiedTableCount}
@@ -213,8 +226,10 @@ const AppContent: React.FC = () => {
         onLogout={handleLogout}
       />
 
+      <div className="flex-1 min-w-0 flex flex-col">
       {/* Main Viewport - Large Full Desktop ERP (overflow-x-clip keeps sticky cart drawer working) */}
-      <main className="flex-1 w-full max-w-[1920px] 2xl:max-w-none mx-auto px-3 sm:px-6 2xl:px-10 py-3 sm:py-5 pb-24 overflow-x-clip">
+      <main className="flex-1 w-full max-w-[1920px] 2xl:max-w-none mx-auto px-3 sm:px-6 2xl:px-10 py-3 sm:py-5 pb-24 lg:pb-8 overflow-x-clip">
+      <Suspense fallback={<ViewLoading />}>
         {activeTab === 'dashboard' && isTabAllowedForRole('dashboard', currentUser.role) && (
           <DashboardView onNavigateTab={handleTabChange} />
         )}
@@ -269,10 +284,13 @@ const AppContent: React.FC = () => {
         {activeTab === 'settings' && isTabAllowedForRole('settings', currentUser.role) && (
           <RestaurantSettingsView onUpdateSettings={() => setSettingsVersion(v => v + 1)} />
         )}
+      </Suspense>
       </main>
 
       {/* Global Hotel & Restaurant AI Copilot Widget */}
-      <HotelAIAssistantWidget onNavigateTab={handleTabChange} />
+      <Suspense fallback={null}>
+        <HotelAIAssistantWidget onNavigateTab={handleTabChange} />
+      </Suspense>
 
       {/* Footer - Full Width Desktop */}
       <footer className="no-print py-3 border-t border-stone-900 text-center text-xs text-stone-600 flex flex-col sm:flex-row items-center justify-between px-4 sm:px-6 2xl:px-10 w-full max-w-[1920px] 2xl:max-w-none mx-auto">
@@ -285,6 +303,7 @@ const AppContent: React.FC = () => {
         </div>
         <span className="mt-1 sm:mt-0">Restaurant &amp; Hotel Management System</span>
       </footer>
+      </div>
     </div>
   );
 };
