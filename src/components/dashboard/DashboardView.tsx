@@ -496,6 +496,43 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
         </div>
       </div>
 
+      {/* ─── AWAIS KPI STRIP — every number reconciles to its detail list ─── */}
+      {(() => {
+        const localDay = (iso?: string) => {
+          if (!iso) return '';
+          const d = new Date(iso);
+          return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        };
+        const todayLocal = localDay(new Date().toISOString());
+        const settledToday = orders.filter(o => o.status !== 'cancelled' && o.paymentStatus === 'paid' && localDay(o.settledAt || o.timestamp) === todayLocal);
+        const aajKiSale = settledToday.reduce((s, o) => s + (o.totalAmount || 0), 0);
+        const kpis = [
+          { label: t('Aaj ki Sale', 'آج کی سیل', 'مبيعات اليوم'), value: formatMoney(aajKiSale, settings), sub: `${settledToday.length} ${t('settled bills', 'مکمل بل', 'فواتير')}`, icon: <TrendingUp className="h-5 w-5 text-emerald-400" />, tab: 'pos' },
+          { label: t('Occupied Tables', 'بھرے ٹیبلز', 'الطاولات المشغولة'), value: `${occupiedTables}/${tables.length}`, sub: `${availableTables} ${t('Available', 'خالی', 'متاح')}`, icon: <LayoutGrid className="h-5 w-5 text-amber-400" />, tab: 'tables' },
+          { label: t('Pending Orders', 'زیرِ تکمیل آرڈرز', 'طلبات معلقة'), value: pendingOrders.length, sub: t('Kitchen Queue', 'کچن قطار', 'قائمة المطبخ'), icon: <ChefHat className="h-5 w-5 text-rose-400" />, tab: 'kitchen' },
+          { label: t('Cash Rokar', 'کیش روکر', 'النقدية'), value: formatMoney(counterCash, settings), sub: t('Cash received today', 'آج کی نقد وصولی', 'نقد اليوم'), icon: <Wallet className="h-5 w-5 text-emerald-400" />, tab: 'khata' },
+        ];
+        return (
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+            {kpis.map(k => (
+              <button
+                key={k.label}
+                type="button"
+                onClick={() => onNavigateTab && onNavigateTab(k.tab)}
+                className="kpi-card rounded-3xl p-4 sm:p-5 text-start cursor-pointer flex items-start justify-between gap-3"
+              >
+                <span>
+                  <span className="block text-[11px] font-black uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{k.label}</span>
+                  <span className="block text-2xl sm:text-3xl font-black text-stone-900 dark:text-white font-mono tabular-nums my-1">{k.value}</span>
+                  <span className="block text-[11px] text-stone-500 dark:text-stone-400 font-medium">{k.sub}</span>
+                </span>
+                <span className="p-2.5 rounded-2xl bg-stone-900/90 border border-emerald-500/25 shrink-0">{k.icon}</span>
+              </button>
+            ))}
+          </div>
+        );
+      })()}
+
       {/* Quick Desktop Operations Navigation Bar */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs custom-scrollbar">
         <button
