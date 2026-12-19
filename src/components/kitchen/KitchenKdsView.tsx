@@ -201,8 +201,8 @@ export const KitchenKdsView: React.FC = () => {
 
     return (
       <div
-        key={order.id}
-        className="p-4 rounded-2xl glass-card neon-card border border-stone-800 shadow-xl space-y-3 relative overflow-hidden transition-all hover:border-amber-500/50"
+        key={`${order.id}-${currentColumn}`}
+        className="kot-card-enter p-4 rounded-2xl glass-card neon-card border border-stone-800 shadow-xl space-y-3 relative overflow-hidden transition-all duration-300 hover:border-amber-500/50 hover:-translate-y-0.5"
       >
         {/* Header: Table / Destination & Timer */}
         <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-stone-800">
@@ -553,7 +553,7 @@ export const KitchenKdsView: React.FC = () => {
       {/* 4-Stage Kanban Pipeline */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
         {/* Column 1: New Orders (Booked / KOT Generated) */}
-        <div className="space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-amber-500/30 min-h-[500px]">
+        <div className="kot-column space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-amber-500/30 min-h-[500px] shadow-[inset_0_1px_0_rgba(245,158,11,0.15)]">
           <div className="flex items-center justify-between pb-2 border-b border-stone-800">
             <div className="flex items-center gap-2">
               <span className="h-2.5 w-2.5 rounded-full bg-amber-500 animate-ping" />
@@ -579,7 +579,7 @@ export const KitchenKdsView: React.FC = () => {
         </div>
 
         {/* Column 2: In Kitchen / Preparing */}
-        <div className="space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-orange-500/30 min-h-[500px]">
+        <div className="kot-column space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-orange-500/30 min-h-[500px] shadow-[inset_0_1px_0_rgba(249,115,22,0.15)]">
           <div className="flex items-center justify-between pb-2 border-b border-stone-800">
             <div className="flex items-center gap-2">
               <Flame className="h-4 w-4 text-orange-400 animate-bounce" />
@@ -605,7 +605,7 @@ export const KitchenKdsView: React.FC = () => {
         </div>
 
         {/* Column 3: Ready for Serving */}
-        <div className="space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-emerald-500/30 min-h-[500px]">
+        <div className="kot-column space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-emerald-500/30 min-h-[500px] shadow-[inset_0_1px_0_rgba(16,185,129,0.15)]">
           <div className="flex items-center justify-between pb-2 border-b border-stone-800">
             <div className="flex items-center gap-2">
               <Bell className="h-4 w-4 text-emerald-400 animate-pulse" />
@@ -631,7 +631,7 @@ export const KitchenKdsView: React.FC = () => {
         </div>
 
         {/* Column 4: Served / Completed */}
-        <div className="space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-blue-500/30 min-h-[500px]">
+        <div className="kot-column space-y-3 p-3.5 rounded-3xl bg-stone-900/60 border border-blue-500/30 min-h-[500px] shadow-[inset_0_1px_0_rgba(59,130,246,0.15)]">
           <div className="flex items-center justify-between pb-2 border-b border-stone-800">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-blue-400" />

@@ -19,6 +19,8 @@ import {
   LogOut,
   MoreHorizontal,
   X,
+  ChevronsLeft,
+  ChevronsRight,
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage, Language } from '../../context/LanguageContext';
@@ -74,6 +76,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { isDark, toggleTheme } = useTheme();
   const { language, isEn, setLanguage, t } = useLanguage();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try { return localStorage.getItem('mba_sidebar_collapsed') === '1'; } catch { return false; }
+  });
+  const toggleCollapsed = () => setCollapsed(prev => {
+    const next = !prev;
+    try { localStorage.setItem('mba_sidebar_collapsed', next ? '1' : '0'); } catch { /* storage unavailable */ }
+    return next;
+  });
   const settings = dataService.getSettings();
 
   const userRole = currentUser?.role || '';
@@ -126,21 +136,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const tabButton = (tab: typeof tabs[number], mobile = false) => {
     const isActive = activeTab === tab.id;
+    const rail = !mobile && collapsed;
     return (
       <button
         key={tab.id}
         type="button"
         aria-current={isActive ? 'page' : undefined}
+        aria-label={rail ? tab.label : undefined}
+        title={rail ? tab.label : undefined}
         onClick={() => { onTabChange(tab.id); setMoreOpen(false); }}
         className={mobile
           ? `flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-bold cursor-pointer min-w-[56px] ${isActive ? 'text-emerald-600 dark:text-emerald-300 bg-emerald-500/15' : 'text-stone-500 dark:text-stone-400'}`
-          : `sidebar-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-bold cursor-pointer border border-transparent ${isActive ? 'sidebar-item-active' : 'text-stone-600 dark:text-stone-300 hover:bg-emerald-500/10 hover:text-stone-900 dark:hover:text-white'}`
+          : `sidebar-item group relative w-full flex items-center ${rail ? 'justify-center px-0 py-2.5' : 'gap-2.5 px-3 py-2.5'} rounded-xl text-[13px] font-bold cursor-pointer border border-transparent ${isActive ? 'sidebar-item-active' : 'text-stone-600 dark:text-stone-300 hover:bg-emerald-500/10 hover:text-stone-900 dark:hover:text-white'}`
         }
       >
         <span className={isActive ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-400'}>{tab.icon}</span>
-        <span className={mobile ? 'truncate max-w-[64px]' : 'flex-1 text-start truncate'}>{tab.label}</span>
-        {tab.badge && !mobile && (
+        {!rail && <span className={mobile ? 'truncate max-w-[64px]' : 'flex-1 text-start truncate'}>{tab.label}</span>}
+        {tab.badge && !mobile && !rail && (
           <span className="text-[10px] px-1.5 py-0.5 rounded-full font-mono font-black bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">{tab.badge}</span>
+        )}
+        {tab.badge && rail && (
+          <span className="absolute top-1 end-1 text-[9px] px-1 rounded-full font-mono font-black bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">{tab.badge}</span>
+        )}
+        {rail && (
+          <span className="rail-tooltip pointer-events-none absolute start-full ms-3 top-1/2 -translate-y-1/2 z-50 whitespace-nowrap px-2.5 py-1.5 rounded-xl text-xs font-bold bg-stone-900 text-emerald-200 border border-emerald-500/40 shadow-xl opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
+            {tab.label}{tab.badge ? ` · ${tab.badge}` : ''}
+          </span>
         )}
       </button>
     );
@@ -148,15 +169,36 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      {/* Desktop / tablet glass sidebar */}
-      <aside className="glass-sidebar no-print hidden lg:flex flex-col w-60 xl:w-64 shrink-0 sticky top-0 h-screen z-40">
-        <div className="p-4 border-b border-emerald-500/15">{brand}</div>
-        <nav className="flex-1 overflow-y-auto p-3 space-y-1" aria-label="Main">
+      {/* Desktop / tablet glass sidebar (collapsible icon-rail) */}
+      <aside className={`glass-sidebar no-print hidden lg:flex flex-col ${collapsed ? 'w-[76px]' : 'w-60 xl:w-64'} shrink-0 sticky top-0 h-screen z-40 transition-[width] duration-300`}>
+        <div className={`border-b border-emerald-500/15 ${collapsed ? 'p-3 flex flex-col items-center gap-2' : 'p-4 flex items-start justify-between gap-2'}`}>
+          {collapsed ? (
+            <div className="h-10 w-10 rounded-2xl bg-gradient-to-tr from-emerald-600 via-emerald-500 to-amber-400 p-[2px] shadow-md shadow-emerald-500/25 overflow-hidden shrink-0">
+              {settings.logoUrl ? (
+                <img src={settings.logoUrl} alt="Logo" className="h-full w-full rounded-2xl object-cover" />
+              ) : (
+                <div className="h-full w-full rounded-2xl bg-stone-900 flex items-center justify-center">
+                  <UtensilsCrossed className="h-5 w-5 text-emerald-400" />
+                </div>
+              )}
+            </div>
+          ) : brand}
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label={collapsed ? t('Expand sidebar', 'سائیڈ بار کھولیں', 'توسيع الشريط') : t('Collapse sidebar', 'سائیڈ بار سکیڑیں', 'طي الشريط')}
+            title={collapsed ? t('Expand sidebar', 'سائیڈ بار کھولیں', 'توسيع الشريط') : t('Collapse sidebar', 'سائیڈ بار سکیڑیں', 'طي الشريط')}
+            className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 hover:text-amber-500 cursor-pointer shrink-0"
+          >
+            {collapsed ? <ChevronsRight className="h-4 w-4 rtl:rotate-180" /> : <ChevronsLeft className="h-4 w-4 rtl:rotate-180" />}
+          </button>
+        </div>
+        <nav className="flex-1 overflow-y-auto overflow-x-visible p-3 space-y-1" aria-label="Main">
           {tabs.map(tab => tabButton(tab))}
         </nav>
         <div className="p-3 border-t border-emerald-500/15 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <LiveClock />
+          <div className={`flex items-center gap-2 ${collapsed ? 'flex-col' : 'justify-between'}`}>
+            {!collapsed && <LiveClock />}
             <button
               type="button"
               onClick={toggleTheme}
@@ -166,25 +208,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
             </button>
           </div>
-          <label className="block">
-            <span className="sr-only">{t('Select Language', 'زبان منتخب کریں', 'اختر اللغة')}</span>
-            <select
-              value={language}
-              onChange={(e) => setLanguage(e.target.value as Language)}
-              className="w-full px-2.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs font-bold text-stone-700 dark:text-stone-200 cursor-pointer outline-none"
-            >
-              {LANGS.map(l => <option key={l.id} value={l.id} className="bg-white dark:bg-stone-900">{l.label}</option>)}
-            </select>
-          </label>
+          {!collapsed && (
+            <label className="block">
+              <span className="sr-only">{t('Select Language', 'زبان منتخب کریں', 'اختر اللغة')}</span>
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value as Language)}
+                className="w-full px-2.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs font-bold text-stone-700 dark:text-stone-200 cursor-pointer outline-none"
+              >
+                {LANGS.map(l => <option key={l.id} value={l.id} className="bg-white dark:bg-stone-900">{l.label}</option>)}
+              </select>
+            </label>
+          )}
           {currentUser && (
-            <div className="flex items-center gap-2 px-2 py-2 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
-              <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-amber-500 flex items-center justify-center text-white font-black text-sm shrink-0" aria-hidden="true">
+            <div className={`flex items-center gap-2 px-2 py-2 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 ${collapsed ? 'flex-col' : ''}`}>
+              <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-amber-500 flex items-center justify-center text-white font-black text-sm shrink-0" title={collapsed ? `${currentUser.name} (${currentUser.role})` : undefined} aria-hidden="true">
                 {currentUser.name?.trim()?.charAt(0)?.toUpperCase() || '?'}
               </div>
-              <div className="min-w-0 flex-1 leading-tight">
-                <div className="text-xs font-black text-stone-900 dark:text-white truncate">{currentUser.name}</div>
-                <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{currentUser.role} · {currentUser.employeeId}</div>
-              </div>
+              {!collapsed && (
+                <div className="min-w-0 flex-1 leading-tight">
+                  <div className="text-xs font-black text-stone-900 dark:text-white truncate">{currentUser.name}</div>
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{currentUser.role} · {currentUser.employeeId}</div>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={onLogout}

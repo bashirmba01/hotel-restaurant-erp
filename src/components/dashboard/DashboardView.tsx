@@ -29,6 +29,7 @@ import { dataService } from '../../services/dataService';
 import { restaurantSaasService } from '../../services/saasSubscriptionService';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
+import { Sparkline, OccupancyDonut, TopItemsBars, HourlyBars } from './AnalyticsCharts';
 
 interface DashboardViewProps {
   onNavigateTab?: (tab: string, subTab?: string) => void;
@@ -506,11 +507,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
         const todayLocal = localDay(new Date().toISOString());
         const settledToday = orders.filter(o => o.status !== 'cancelled' && o.paymentStatus === 'paid' && localDay(o.settledAt || o.timestamp) === todayLocal);
         const aajKiSale = settledToday.reduce((s, o) => s + (o.totalAmount || 0), 0);
+        const dailyCash = weeklyTrendData.map((_, i) => {
+          const d = new Date();
+          d.setDate(d.getDate() - (6 - i));
+          const key = localDay(d.toISOString());
+          return orders
+            .filter(o => o.status !== 'cancelled' && o.paymentStatus === 'paid' && localDay(o.settledAt || o.timestamp) === key)
+            .reduce((s, o) => s + (o.paymentMethod === 'cash' ? (o.totalAmount || 0) : o.paymentMethod === 'split' ? Number(o.splitPayments?.cash || 0) : 0), 0);
+        });
         const kpis = [
-          { label: t('Aaj ki Sale', 'آج کی سیل', 'مبيعات اليوم'), value: formatMoney(aajKiSale, settings), sub: `${settledToday.length} ${t('settled bills', 'مکمل بل', 'فواتير')}`, icon: <TrendingUp className="h-5 w-5 text-emerald-400" />, tab: 'pos' },
-          { label: t('Occupied Tables', 'بھرے ٹیبلز', 'الطاولات المشغولة'), value: `${occupiedTables}/${tables.length}`, sub: `${availableTables} ${t('Available', 'خالی', 'متاح')}`, icon: <LayoutGrid className="h-5 w-5 text-amber-400" />, tab: 'tables' },
-          { label: t('Pending Orders', 'زیرِ تکمیل آرڈرز', 'طلبات معلقة'), value: pendingOrders.length, sub: t('Kitchen Queue', 'کچن قطار', 'قائمة المطبخ'), icon: <ChefHat className="h-5 w-5 text-rose-400" />, tab: 'kitchen' },
-          { label: t('Cash Rokar', 'کیش روکر', 'النقدية'), value: formatMoney(counterCash, settings), sub: t('Cash received today', 'آج کی نقد وصولی', 'نقد اليوم'), icon: <Wallet className="h-5 w-5 text-emerald-400" />, tab: 'khata' },
+          { label: t('Aaj ki Sale', 'آج کی سیل', 'مبيعات اليوم'), value: formatMoney(aajKiSale, settings), sub: `${settledToday.length} ${t('settled bills', 'مکمل بل', 'فواتير')}`, icon: <TrendingUp className="h-5 w-5 text-emerald-400" />, tab: 'pos', spark: weeklyTrendData.map(d => d.sales), stroke: '#10b981' },
+          { label: t('Occupied Tables', 'بھرے ٹیبلز', 'الطاولات المشغولة'), value: `${occupiedTables}/${tables.length}`, sub: `${availableTables} ${t('Available', 'خالی', 'متاح')}`, icon: <LayoutGrid className="h-5 w-5 text-amber-400" />, tab: 'tables', spark: hourlyData.map(h => h.orders), stroke: '#f59e0b' },
+          { label: t('Pending Orders', 'زیرِ تکمیل آرڈرز', 'طلبات معلقة'), value: pendingOrders.length, sub: t('Kitchen Queue', 'کچن قطار', 'قائمة المطبخ'), icon: <ChefHat className="h-5 w-5 text-rose-400" />, tab: 'kitchen', spark: weeklyTrendData.map(d => d.orders), stroke: '#fb7185' },
+          { label: t('Cash Rokar', 'کیش روکر', 'النقدية'), value: formatMoney(counterCash, settings), sub: t('Cash received today', 'آج کی نقد وصولی', 'نقد اليوم'), icon: <Wallet className="h-5 w-5 text-emerald-400" />, tab: 'khata', spark: dailyCash, stroke: '#d4af37' },
         ];
         return (
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
@@ -521,10 +530,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
                 onClick={() => onNavigateTab && onNavigateTab(k.tab)}
                 className="kpi-card rounded-3xl p-4 sm:p-5 text-start cursor-pointer flex items-start justify-between gap-3"
               >
-                <span>
+                <span className="min-w-0">
                   <span className="block text-[11px] font-black uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{k.label}</span>
                   <span className="block text-2xl sm:text-3xl font-black text-stone-900 dark:text-white font-mono tabular-nums my-1">{k.value}</span>
                   <span className="block text-[11px] text-stone-500 dark:text-stone-400 font-medium">{k.sub}</span>
+                  <Sparkline values={k.spark} stroke={k.stroke} fill={`${k.stroke}2e`} />
                 </span>
                 <span className="p-2.5 rounded-2xl bg-stone-900/90 border border-emerald-500/25 shrink-0">{k.icon}</span>
               </button>
@@ -532,6 +542,42 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
           </div>
         );
       })()}
+
+      {/* ─── ANALYTICS ROW: occupancy donut + top items + hourly bars (all real data) ─── */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+        <section className="kpi-card rounded-3xl p-4 sm:p-5" aria-label={t('Table Occupancy', 'ٹیبل مصروفیت', 'إشغال الطاولات')}>
+          <h3 className="text-sm font-black text-stone-900 dark:text-white mb-3 flex items-center gap-2">
+            <LayoutGrid className="h-4 w-4 text-amber-500" />
+            {t('Table Occupancy', 'ٹیبل مصروفیت', 'إشغال الطاولات')}
+          </h3>
+          <OccupancyDonut
+            slices={[
+              { label: t('Dining', 'کھانا جاری', 'مشغولة'), count: tables.filter(x => x.status === 'occupied').length, color: '#f43f5e' },
+              { label: t('Billed', 'بل تیار', 'تمت فوترتها'), count: tables.filter(x => x.status === 'billed').length, color: '#3b82f6' },
+              { label: t('Reserved', 'بک', 'محجوزة'), count: tables.filter(x => x.status === 'reserved').length, color: '#f59e0b' },
+              { label: t('Available', 'خالی', 'متاحة'), count: tables.filter(x => x.status === 'vacant').length, color: '#10b981' },
+            ]}
+            centerValue={`${occupiedTables}/${tables.length}`}
+            centerLabel={t('tables busy now', 'ٹیبل اس وقت مصروف', 'طاولات مشغولة الآن')}
+          />
+        </section>
+
+        <section className="kpi-card rounded-3xl p-4 sm:p-5" aria-label={t('Top Selling Items', 'سب سے زیادہ بکنے والے آئٹمز', 'الأصناف الأكثر مبيعا')}>
+          <h3 className="text-sm font-black text-stone-900 dark:text-white mb-3 flex items-center gap-2">
+            <Flame className="h-4 w-4 text-rose-500" />
+            {t('Top Selling Items', 'سب سے زیادہ بکنے والے آئٹمز', 'الأصناف الأكثر مبيعا')}
+          </h3>
+          <TopItemsBars items={topDishesData} formatMoney={(n) => formatMoney(n, settings)} />
+        </section>
+
+        <section className="kpi-card rounded-3xl p-4 sm:p-5" aria-label={t('Peak Hours — Orders by Hour', 'پیک اوقات — فی گھنٹہ آرڈرز', 'ساعات الذروة')}>
+          <h3 className="text-sm font-black text-stone-900 dark:text-white mb-3 flex items-center gap-2">
+            <BarChart3 className="h-4 w-4 text-emerald-500" />
+            {t('Peak Hours — Orders by Hour', 'پیک اوقات — فی گھنٹہ آرڈرز', 'ساعات الذروة — الطلبات بالساعة')}
+          </h3>
+          <HourlyBars buckets={hourlyData} />
+        </section>
+      </div>
 
       {/* Quick Desktop Operations Navigation Bar */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs custom-scrollbar">

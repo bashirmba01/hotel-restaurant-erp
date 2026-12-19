@@ -2,6 +2,7 @@ import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { ThemeProvider } from './context/ThemeContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { Sidebar } from './components/layout/Sidebar';
+import { GlobalSearch } from './components/layout/GlobalSearch';
 import { RestaurantLoginView } from './components/auth/RestaurantLoginView';
 import { SaasSubscriptionLockScreen } from './components/auth/SaasSubscriptionLockScreen';
 
@@ -23,8 +24,15 @@ const HotelAIAssistantWidget = lazy(() => import('./components/ai/HotelAIAssista
 const QrGuestMenuView = lazy(() => import('./components/restaurant/QrGuestMenuView').then(m => ({ default: m.QrGuestMenuView })));
 
 const ViewLoading: React.FC = () => (
-  <div className="flex items-center justify-center py-16" role="status" aria-label="Loading">
-    <span className="w-8 h-8 border-[3px] border-emerald-500 border-t-transparent rounded-full animate-spin" />
+  <div className="space-y-4 py-2" role="status" aria-label="Loading">
+    <div className="skeleton h-8 w-56 rounded-2xl" />
+    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+      {[0, 1, 2, 3].map(i => <div key={i} className="skeleton h-28 rounded-3xl" />)}
+    </div>
+    <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+      <div className="skeleton h-64 rounded-3xl" />
+      <div className="skeleton h-64 rounded-3xl" />
+    </div>
   </div>
 );
 import { isRestaurantCloudSaasMode, restaurantSaasService } from './services/saasSubscriptionService';
@@ -227,8 +235,23 @@ const AppContent: React.FC = () => {
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
+      {/* Topbar: global search (Ctrl+K) */}
+      <div className="no-print sticky top-0 z-30 px-3 sm:px-6 2xl:px-10 pt-3">
+        <div className="glass-topbar rounded-3xl px-3 py-2 flex items-center gap-3">
+          <GlobalSearch
+            canOpen={(tab) => isTabAllowedForRole(tab as ActiveTab, currentUser.role)}
+            onNavigateTab={handleTabChange}
+            onSelectTableForOrder={handleSelectTableForOrder}
+            refreshKey={settingsVersion}
+          />
+          <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+            {occupiedTableCount}/{tables.length} {occupiedTableCount === 1 ? 'Table' : 'Tables'}
+          </span>
+        </div>
+      </div>
       {/* Main Viewport - Large Full Desktop ERP (overflow-x-clip keeps sticky cart drawer working) */}
       <main className="flex-1 w-full max-w-[1920px] 2xl:max-w-none mx-auto px-3 sm:px-6 2xl:px-10 py-3 sm:py-5 pb-24 lg:pb-8 overflow-x-clip">
+      <div key={activeTab} className="page-enter">
       <Suspense fallback={<ViewLoading />}>
         {activeTab === 'dashboard' && isTabAllowedForRole('dashboard', currentUser.role) && (
           <DashboardView onNavigateTab={handleTabChange} />
@@ -285,6 +308,7 @@ const AppContent: React.FC = () => {
           <RestaurantSettingsView onUpdateSettings={() => setSettingsVersion(v => v + 1)} />
         )}
       </Suspense>
+      </div>
       </main>
 
       {/* Global Hotel & Restaurant AI Copilot Widget */}
