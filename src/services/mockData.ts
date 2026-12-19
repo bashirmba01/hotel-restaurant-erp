@@ -54,8 +54,7 @@ export const INITIAL_EMPLOYEES: Employee[] = [
     role: 'admin',
     phone: '0303-7700067',
     email: 'admin@dineflow.com',
-    loginPin: '1234',
-    loginPassword: 'admin123',
+    mustChangePin: true, // no shipped credential — owner/staff set their own PIN at first login
     cnic: '37405-0000000-1',
     baseSalary: 150000,
     commissionRate: 0,
@@ -71,8 +70,7 @@ export const INITIAL_EMPLOYEES: Employee[] = [
     role: 'captain',
     phone: '0300-1122334',
     email: 'tariq.captain@dineflow.com',
-    loginPin: '1001',
-    loginPassword: '1001',
+    mustChangePin: true, // no shipped credential — owner/staff set their own PIN at first login
     cnic: '37405-1234567-1',
     baseSalary: 45000,
     commissionRate: 3.0,
@@ -88,8 +86,7 @@ export const INITIAL_EMPLOYEES: Employee[] = [
     role: 'waiter',
     phone: '0301-2233445',
     email: 'kamran.waiter@dineflow.com',
-    loginPin: '1002',
-    loginPassword: '1002',
+    mustChangePin: true, // no shipped credential — owner/staff set their own PIN at first login
     cnic: '37405-2345678-3',
     baseSalary: 28000,
     commissionRate: 2.5,
@@ -105,8 +102,7 @@ export const INITIAL_EMPLOYEES: Employee[] = [
     role: 'waiter',
     phone: '0302-3344556',
     email: 'asad.waiter@dineflow.com',
-    loginPin: '1003',
-    loginPassword: '1003',
+    mustChangePin: true, // no shipped credential — owner/staff set their own PIN at first login
     cnic: '37405-3456789-5',
     baseSalary: 25000,
     commissionRate: 2.0,
@@ -122,8 +118,7 @@ export const INITIAL_EMPLOYEES: Employee[] = [
     role: 'chef',
     phone: '0303-4455667',
     email: 'bilal.chef@dineflow.com',
-    loginPin: '1004',
-    loginPassword: '1004',
+    mustChangePin: true, // no shipped credential — owner/staff set their own PIN at first login
     cnic: '37405-4567890-7',
     baseSalary: 60000,
     commissionRate: 1.0,
@@ -139,8 +134,7 @@ export const INITIAL_EMPLOYEES: Employee[] = [
     role: 'cashier',
     phone: '0304-5566778',
     email: 'hamza.cashier@dineflow.com',
-    loginPin: '1005',
-    loginPassword: '1005',
+    mustChangePin: true, // no shipped credential — owner/staff set their own PIN at first login
     cnic: '37405-5678901-9',
     baseSalary: 35000,
     commissionRate: 0.5,
@@ -156,8 +150,7 @@ export const INITIAL_EMPLOYEES: Employee[] = [
     role: 'rider',
     phone: '0305-6677889',
     email: 'rider@dineflow.com',
-    loginPin: '1006',
-    loginPassword: '1006',
+    mustChangePin: true, // no shipped credential — owner/staff set their own PIN at first login
     cnic: '37405-6789012-3',
     baseSalary: 30000,
     commissionRate: 5.0,
