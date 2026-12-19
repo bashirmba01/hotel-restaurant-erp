@@ -424,3 +424,108 @@ html:not(.dark) .tokari-wallet-card {
   font-variant-numeric: tabular-nums;
 }
 
+
+/* ==================================================== */
+/* AWAIS DESIGN SYSTEM (Phase 3) — dark premium charcoal */
+/* emerald + gold, glass sidebar, KPI cards, PIN pad.    */
+/* Generator: UI UX Pro Max (App Shell pattern, navy+gold*/
+/* reconciled to Awais emerald/gold base).               */
+/* ==================================================== */
+:root {
+  --awais-emerald: #10b981;
+  --awais-emerald-deep: #047857;
+  --awais-gold: #d4af37;
+  --awais-gold-bright: #f59e0b;
+  --awais-charcoal: #0b0f0e;
+  --awais-panel: rgba(16, 24, 21, 0.72);
+  --awais-border: rgba(16, 185, 129, 0.22);
+}
+
+.glass-sidebar {
+  background: linear-gradient(180deg, rgba(13, 22, 19, 0.92), rgba(9, 13, 12, 0.96));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-inline-end: 1px solid var(--awais-border);
+  box-shadow: 12px 0 32px -18px rgba(0, 0, 0, 0.65);
+}
+html:not(.dark) .glass-sidebar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(240, 253, 249, 0.96));
+  border-inline-end-color: #d1fae5;
+  box-shadow: 12px 0 32px -20px rgba(4, 120, 87, 0.25);
+}
+
+.sidebar-item {
+  position: relative;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+.sidebar-item:hover { transform: translateX(2px); }
+[dir="rtl"] .sidebar-item:hover { transform: translateX(-2px); }
+.sidebar-item-active {
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.22), rgba(212, 175, 55, 0.10));
+  color: #ecfdf5;
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.35), 0 6px 18px -8px rgba(16, 185, 129, 0.55);
+}
+html:not(.dark) .sidebar-item-active { color: #064e3b; }
+.sidebar-item-active::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 18%;
+  bottom: 18%;
+  width: 3px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, var(--awais-emerald), var(--awais-gold));
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.8);
+  animation: sidebarGlow 2.4s ease-in-out infinite;
+}
+@keyframes sidebarGlow {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 1; }
+}
+
+.kpi-card {
+  background: linear-gradient(150deg, rgba(16, 185, 129, 0.10), rgba(255, 255, 255, 0.02) 55%, rgba(212, 175, 55, 0.08));
+  border: 1px solid var(--awais-border);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.kpi-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(16, 185, 129, 0.45);
+  box-shadow: 0 14px 30px -14px rgba(16, 185, 129, 0.45);
+}
+html:not(.dark) .kpi-card {
+  background: linear-gradient(150deg, #ecfdf5, #ffffff 60%, #fffbeb);
+  border-color: #d1fae5;
+}
+
+.pinpad-key {
+  transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.pinpad-key:hover { border-color: rgba(16, 185, 129, 0.5); }
+.pinpad-key:active { transform: scale(0.96); background: rgba(16, 185, 129, 0.18); }
+
+.staff-tile { transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; }
+.staff-tile:hover { transform: translateY(-2px); border-color: rgba(212, 175, 55, 0.55); box-shadow: 0 12px 26px -14px rgba(212, 175, 55, 0.5); }
+.staff-tile-selected { border-color: var(--awais-emerald) !important; box-shadow: 0 0 0 1px var(--awais-emerald), 0 12px 26px -14px rgba(16, 185, 129, 0.6); }
+
+.ageing-chip { font-variant-numeric: tabular-nums; }
+
+/* Visible keyboard focus everywhere (UI UX Pro Max checklist) */
+:focus-visible {
+  outline: 2px solid var(--awais-emerald);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .sidebar-item:hover, .kpi-card:hover, .staff-tile:hover { transform: none; }
+}

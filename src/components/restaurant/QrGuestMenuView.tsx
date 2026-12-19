@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { MenuItem, MenuCategory, CartItem, MenuItemVariant, MenuItemModifier, HotelRestaurantSettings } from '../../types';
 import { dataService } from '../../services/dataService';
 import { formatMoney } from '../../utils/money';
+import { computeBill } from '../../utils/billing';
 import {
   UtensilsCrossed,
   Search,
@@ -80,9 +81,17 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
     }, 0);
   }, [cart]);
 
-  const taxAmount = Math.round((subtotal * (settings.gstRate || 0)) / 100);
-  const serviceCharges = Math.round((subtotal * (settings.serviceChargeRate || 0)) / 100);
-  const totalAmount = subtotal + taxAmount + serviceCharges;
+  // Same billing engine as POS (dine-in QR orders carry service charges).
+  const bill = computeBill({
+    subtotal,
+    discount: 0,
+    gstRate: settings.gstRate || 0,
+    serviceChargeRate: settings.serviceChargeRate || 0,
+    serviceApplies: true,
+  });
+  const taxAmount = bill.taxAmount;
+  const serviceCharges = bill.serviceCharges;
+  const totalAmount = bill.total;
 
   const handleTapItem = (item: MenuItem) => {
     if ((item.variants && item.variants.length > 0) || (item.modifiers && item.modifiers.length > 0)) {
@@ -119,11 +128,31 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
     if (cart.length === 0 || submitting) return;
     setSubmitting(true);
     const orderNumber = `QR-${Date.now().toString().slice(-4)}`;
-    const kotNumber = Math.floor(300 + Math.random() * 600);
     const tables = dataService.getTables();
     const matchedTbl = tables.find(t => t.tableNumber.toLowerCase() === tableNumber.toLowerCase() || t.id === tableNumber);
 
     try {
+      // Create locally first so the guest sees the REAL KOT number.
+      // Status counter_review: stock/table/KOT only move on counter approval.
+      const { order } = dataService.createOrder({
+        orderNumber,
+        orderType: 'dine_in',
+        tableId: matchedTbl?.id,
+        tableNumber: matchedTbl?.tableNumber || tableNumber,
+        customerName: guestName.trim() || `Table ${tableNumber} Guest`,
+        customerPhone: guestPhone.trim() || undefined,
+        items: cart,
+        subtotal,
+        discount: 0,
+        taxAmount,
+        serviceCharges,
+        deliveryFee: 0,
+        totalAmount,
+        paymentStatus: 'pending',
+        status: 'counter_review',
+        source: 'qr_guest',
+      });
+      const kotNumber = order.kotNumber;
       const host = window.location.hostname;
       if (host !== 'localhost' && host !== '127.0.0.1') {
         await fetch(`https://api.mbasofthub.com/api/restaurant/qr-order?tenant=${encodeURIComponent(host.toLowerCase())}`, {
@@ -142,26 +171,8 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
             serviceCharges,
             totalAmount,
           }),
-        });
+        }).catch(() => {});
       }
-      dataService.createOrder({
-        orderNumber,
-        orderType: 'dine_in',
-        tableId: matchedTbl?.id,
-        tableNumber: matchedTbl?.tableNumber || tableNumber,
-        customerName: guestName.trim() || `Table ${tableNumber} Guest`,
-        customerPhone: guestPhone.trim() || undefined,
-        items: cart,
-        subtotal,
-        discount: 0,
-        taxAmount,
-        serviceCharges,
-        deliveryFee: 0,
-        totalAmount,
-        paymentStatus: 'pending',
-        status: 'counter_review',
-        source: 'qr_guest',
-      });
       setSubmittedOrderInfo({ orderNumber, kotNumber });
       setCart([]);
       setCartDrawerOpen(false);

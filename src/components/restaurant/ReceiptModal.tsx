@@ -301,13 +301,13 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
             )}
             {order.taxAmount > 0 && (
               <div className="flex justify-between">
-                <span>GST / SALES TAX ({settings.gstRate}%):</span>
+                <span>GST / SALES TAX ({order.gstRateSnapshot ?? settings.gstRate}%):</span>
                 <span>{formatMoney(order.taxAmount, settings)}</span>
               </div>
             )}
             {order.serviceCharges > 0 && (
               <div className="flex justify-between">
-                <span>SERVICE CHARGES ({settings.serviceChargeRate}%):</span>
+                <span>SERVICE CHARGES ({order.serviceRateSnapshot ?? settings.serviceChargeRate}%):</span>
                 <span>{formatMoney(order.serviceCharges, settings)}</span>
               </div>
             )}

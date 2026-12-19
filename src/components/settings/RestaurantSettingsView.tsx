@@ -1093,7 +1093,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
           </span>
         </div>
         <div className="flex gap-1.5">
-          {(['en', 'ur', 'ar'] as const).map(lang => (
+          {(['ru', 'en', 'ur', 'ar'] as const).map(lang => (
             <button
               key={lang}
               type="button"
@@ -1107,7 +1107,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
                   : 'bg-stone-800 text-stone-400 hover:bg-stone-700'
               }`}
             >
-              {lang === 'en' ? 'English' : lang === 'ur' ? 'اردو' : 'العربية'}
+              {lang === 'ru' ? 'Roman Urdu' : lang === 'en' ? 'English' : lang === 'ur' ? 'اردو' : 'العربية'}
             </button>
           ))}
         </div>

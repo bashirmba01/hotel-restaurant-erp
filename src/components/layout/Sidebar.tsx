@@ -1,0 +1,255 @@
+import React, { useState, useEffect } from 'react';
+import {
+  UtensilsCrossed,
+  LayoutGrid,
+  Building2,
+  Smartphone,
+  Settings,
+  Moon,
+  Sun,
+  Clock,
+  LayoutDashboard,
+  ChefHat,
+  Users,
+  Wallet,
+  BookOpen,
+  Boxes,
+  Sparkles,
+  Bike,
+  LogOut,
+  MoreHorizontal,
+  X,
+} from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext';
+import { useLanguage, Language } from '../../context/LanguageContext';
+import { dataService } from '../../services/dataService';
+import { Employee } from '../../types';
+
+interface SidebarProps {
+  activeTab: string;
+  onTabChange: (tab: string) => void;
+  occupiedTableCount: number;
+  totalTableCount: number;
+  occupiedRoomCount: number;
+  totalRoomCount: number;
+  settingsVersion?: number;
+  currentUser: Employee | null;
+  onLogout: () => void;
+}
+
+const LiveClock: React.FC = React.memo(() => {
+  const [timeStr, setTimeStr] = useState<string>(() =>
+    new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' })
+  );
+  useEffect(() => {
+    const timer = setInterval(() =>
+      setTimeStr(new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' })), 15000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs font-mono text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0">
+      <Clock className="h-3.5 w-3.5 shrink-0" />
+      <span className="font-bold">{timeStr}</span>
+    </div>
+  );
+});
+
+const LANGS: { id: Language; label: string }[] = [
+  { id: 'ru', label: 'Roman Urdu' },
+  { id: 'en', label: 'English' },
+  { id: 'ur', label: 'اردو' },
+  { id: 'ar', label: 'العربية' },
+];
+
+export const Sidebar: React.FC<SidebarProps> = ({
+  activeTab,
+  onTabChange,
+  occupiedTableCount,
+  totalTableCount,
+  occupiedRoomCount,
+  totalRoomCount,
+  currentUser,
+  onLogout,
+}) => {
+  const { isDark, toggleTheme } = useTheme();
+  const { language, isEn, setLanguage, t } = useLanguage();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const settings = dataService.getSettings();
+
+  const userRole = currentUser?.role || '';
+  const isWaiter = userRole === 'waiter' || userRole === 'captain';
+  const isRider = userRole === 'rider';
+
+  const allTabs = [
+    { id: 'dashboard', label: t('Dashboard', 'ڈیش بورڈ', 'لوحة التحكم'), icon: <LayoutDashboard className="h-4 w-4" />, badge: null as string | null, roles: ['admin', 'manager'] },
+    { id: 'pos', label: t('POS Menu', 'مینیو و آرڈر', 'نقطة البيع'), icon: <UtensilsCrossed className="h-4 w-4" />, badge: null, roles: ['admin', 'manager', 'captain', 'waiter', 'cashier'] },
+    { id: 'kitchen', label: t('Kitchen KDS', 'باورچی خانہ', 'شاشة المطبخ'), icon: <ChefHat className="h-4 w-4" />, badge: null, roles: ['admin', 'manager', 'chef'] },
+    { id: 'tables', label: t('Tables', 'ٹیبلز', 'الطاولات'), icon: <LayoutGrid className="h-4 w-4" />, badge: `${occupiedTableCount}/${totalTableCount}`, roles: ['admin', 'manager', 'captain', 'waiter', 'cashier'] },
+    { id: 'inventory', label: t('Raw Stock & BOM', 'را میٹریل و ریسیپی', 'المخزون والوصفات'), icon: <Boxes className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
+    { id: 'banquet', label: t('Banquets & Events', 'بینکوئٹ ہال بکنگ', 'الحفلات والفعاليات'), icon: <Sparkles className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
+    { id: 'khata', label: t('Khata & Vendors', 'کھاتہ و سپلائرز', 'الحسابات والموردين'), icon: <BookOpen className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
+    { id: 'staff', label: t('Staff & Waiters', 'اسٹاف و ویٹرز', 'الموظفون'), icon: <Users className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
+    { id: 'expenses', label: t('Expenses', 'اخراجات', 'المصروفات'), icon: <Wallet className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
+    ...(settings.activeMode === 'hotel_and_restaurant'
+      ? [{ id: 'hotel', label: t('Hotel Rooms', 'ہوٹل رومز', 'الغرف'), icon: <Building2 className="h-4 w-4" />, badge: `${occupiedRoomCount}/${totalRoomCount}`, roles: ['admin', 'manager'] }]
+      : []),
+    { id: 'waiter', label: isWaiter ? t('My Orders & Comm.', 'میرے آرڈرز و کمیشن', 'طلباتي وعمولتي') : t('Waiter App', 'ویٹر ایپ', 'تطبيق النادل'), icon: <Smartphone className="h-4 w-4" />, badge: null, roles: ['admin', 'manager', 'captain', 'waiter'] },
+    { id: 'rider', label: isRider ? t('My Deliveries', 'میری ڈیلیوریز', 'توصيلاتي') : t('Rider Portal', 'رائیڈر پورٹل', 'بوابة التوصيل'), icon: <Bike className="h-4 w-4" />, badge: null, roles: ['rider'] },
+    { id: 'settings', label: t('Settings', 'سیٹنگز', 'الإعدادات'), icon: <Settings className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
+  ];
+
+  const tabs = allTabs.filter(tab => tab.roles.includes(userRole));
+  const mobilePrimary = tabs.slice(0, 4);
+  const mobileRest = tabs.slice(4);
+
+  const brand = (
+    <div className="flex items-center gap-2.5 min-w-0">
+      <div className="h-10 w-10 rounded-2xl bg-gradient-to-tr from-emerald-600 via-emerald-500 to-amber-400 p-[2px] shadow-md shadow-emerald-500/25 overflow-hidden shrink-0">
+        {settings.logoUrl ? (
+          <img src={settings.logoUrl} alt="Logo" className="h-full w-full rounded-2xl object-cover" />
+        ) : (
+          <div className="h-full w-full rounded-2xl bg-stone-900 flex items-center justify-center">
+            <UtensilsCrossed className="h-5 w-5 text-emerald-400" />
+          </div>
+        )}
+      </div>
+      <div className="min-w-0">
+        <h1 className="text-sm font-black tracking-tight text-stone-900 dark:text-white truncate max-w-[150px]">
+          {isEn ? (settings.businessName || 'Hospitality Cloud ERP') : (settings.businessNameUrdu || settings.businessName || 'ریسٹورنٹ ای آر پی')}
+        </h1>
+        <p className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400/90 truncate">
+          {t('Hotel & Restaurant Management', 'ہوٹل و ریسٹورنٹ مینجمنٹ', 'إدارة الفنادق والمطاعم')}
+        </p>
+      </div>
+    </div>
+  );
+
+  const tabButton = (tab: typeof tabs[number], mobile = false) => {
+    const isActive = activeTab === tab.id;
+    return (
+      <button
+        key={tab.id}
+        type="button"
+        aria-current={isActive ? 'page' : undefined}
+        onClick={() => { onTabChange(tab.id); setMoreOpen(false); }}
+        className={mobile
+          ? `flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-bold cursor-pointer min-w-[56px] ${isActive ? 'text-emerald-600 dark:text-emerald-300 bg-emerald-500/15' : 'text-stone-500 dark:text-stone-400'}`
+          : `sidebar-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-bold cursor-pointer border border-transparent ${isActive ? 'sidebar-item-active' : 'text-stone-600 dark:text-stone-300 hover:bg-emerald-500/10 hover:text-stone-900 dark:hover:text-white'}`
+        }
+      >
+        <span className={isActive ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-400'}>{tab.icon}</span>
+        <span className={mobile ? 'truncate max-w-[64px]' : 'flex-1 text-start truncate'}>{tab.label}</span>
+        {tab.badge && !mobile && (
+          <span className="text-[10px] px-1.5 py-0.5 rounded-full font-mono font-black bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">{tab.badge}</span>
+        )}
+      </button>
+    );
+  };
+
+  return (
+    <>
+      {/* Desktop / tablet glass sidebar */}
+      <aside className="glass-sidebar no-print hidden lg:flex flex-col w-60 xl:w-64 shrink-0 sticky top-0 h-screen z-40">
+        <div className="p-4 border-b border-emerald-500/15">{brand}</div>
+        <nav className="flex-1 overflow-y-auto p-3 space-y-1" aria-label="Main">
+          {tabs.map(tab => tabButton(tab))}
+        </nav>
+        <div className="p-3 border-t border-emerald-500/15 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <LiveClock />
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Light Mode' : 'Dark Mode'}
+              className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-stone-600 dark:text-stone-300 hover:text-amber-500 cursor-pointer"
+            >
+              {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+            </button>
+          </div>
+          <label className="block">
+            <span className="sr-only">{t('Select Language', 'زبان منتخب کریں', 'اختر اللغة')}</span>
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as Language)}
+              className="w-full px-2.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs font-bold text-stone-700 dark:text-stone-200 cursor-pointer outline-none"
+            >
+              {LANGS.map(l => <option key={l.id} value={l.id} className="bg-white dark:bg-stone-900">{l.label}</option>)}
+            </select>
+          </label>
+          {currentUser && (
+            <div className="flex items-center gap-2 px-2 py-2 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
+              <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-amber-500 flex items-center justify-center text-white font-black text-sm shrink-0" aria-hidden="true">
+                {currentUser.name?.trim()?.charAt(0)?.toUpperCase() || '?'}
+              </div>
+              <div className="min-w-0 flex-1 leading-tight">
+                <div className="text-xs font-black text-stone-900 dark:text-white truncate">{currentUser.name}</div>
+                <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{currentUser.role} · {currentUser.employeeId}</div>
+              </div>
+              <button
+                type="button"
+                onClick={onLogout}
+                aria-label={t('Switch', 'اسٹاف بدلیں', 'تبديل')}
+                title={t('Switch', 'اسٹاف بدلیں', 'تبديل')}
+                className="p-2 rounded-xl text-rose-500 hover:bg-rose-500/15 cursor-pointer shrink-0"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* Mobile top bar */}
+      <header className="glass-sidebar no-print lg:hidden sticky top-0 z-40 border-b border-emerald-500/20 px-3 py-2 flex items-center justify-between gap-2">
+        {brand}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button type="button" onClick={toggleTheme} aria-label={isDark ? 'Light Mode' : 'Dark Mode'} className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 cursor-pointer">
+            {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+          </button>
+          <select
+            value={language}
+            onChange={(e) => setLanguage(e.target.value as Language)}
+            aria-label={t('Select Language', 'زبان منتخب کریں', 'اختر اللغة')}
+            className="px-1.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-bold cursor-pointer outline-none max-w-[104px]"
+          >
+            {LANGS.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
+          </select>
+          {currentUser && (
+            <button type="button" onClick={onLogout} aria-label={t('Switch', 'اسٹاف بدلیں', 'تبديل')} className="p-2 rounded-xl text-rose-500 hover:bg-rose-500/15 cursor-pointer">
+              <LogOut className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Mobile bottom nav */}
+      <nav className="glass-sidebar no-print lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-emerald-500/25 px-2 py-1.5 flex items-stretch justify-around" aria-label="Main">
+        {mobilePrimary.map(tab => tabButton(tab, true))}
+        {mobileRest.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            className="flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-bold cursor-pointer min-w-[56px] text-stone-500 dark:text-stone-400"
+          >
+            <MoreHorizontal className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+            <span>{t('More', 'مزید', 'المزيد')}</span>
+          </button>
+        )}
+      </nav>
+
+      {moreOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 lg:hidden" role="dialog" aria-modal="true">
+          <div className="absolute bottom-0 inset-x-0 glass-sidebar rounded-t-3xl p-4 max-h-[75vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-3">
+              <span className="font-black text-sm">{t('More', 'مزید', 'المزيد')}</span>
+              <button type="button" onClick={() => setMoreOpen(false)} aria-label={t('Close', 'بند کریں', 'إغلاق')} className="p-2 rounded-xl hover:bg-emerald-500/15 cursor-pointer">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-1">{mobileRest.map(tab => tabButton(tab))}</div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};

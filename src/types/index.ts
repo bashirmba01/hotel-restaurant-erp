@@ -123,6 +123,12 @@ export interface RestaurantOrder {
   };
   voidReason?: string;
   voidedBy?: string;
+  settledAt?: string; // set exactly once by settleOrder — double-settle guard
+  changeReturned?: number; // cash change handed back (split excess is rejected, never recorded as revenue)
+  loyaltyAwarded?: boolean; // loyalty points are awarded at most once per order
+  stockDeducted?: boolean; // BOM stock deducted (only after counter approval for QR/waiter-review orders)
+  gstRateSnapshot?: number; // rates at order time — reprints must not use today's rates
+  serviceRateSnapshot?: number;
   customerId?: string;
   loyaltyPointsEarned?: number;
   source?: 'pos' | 'waiter' | 'qr_guest';
@@ -146,6 +152,15 @@ export interface CustomerRecord {
   notes?: string;
 }
 
+export interface KhataProof {
+  id: string;
+  name: string;
+  /** Downscaled JPEG data URL (cheque / bill photo). Stored tenant-scoped with the khata ledger. */
+  dataUrl: string;
+  at: string;
+  amount?: number;
+}
+
 export interface KhataTransaction {
   id: string;
   type: 'receivable' | 'payable';
@@ -157,6 +172,7 @@ export interface KhataTransaction {
   date: string;
   status: 'open' | 'settled';
   paymentMethod?: 'cash' | 'card' | 'online';
+  proofs?: KhataProof[];
 }
 
 export interface HeldBill {
@@ -211,8 +227,11 @@ export interface Employee {
   phone: string;
   email?: string;
   cnic?: string;
-  loginPin?: string; // 4-digit PIN for waiter app
-  loginPassword?: string; // Waiter app password
+  loginPin?: string; // legacy plaintext — migrated to pinHash on load, never persisted/synced
+  loginPassword?: string; // legacy plaintext — migrated to passwordHash on load, never persisted/synced
+  pinHash?: string; // salted SHA-256 verifier (sha256$salt$digest)
+  passwordHash?: string; // salted SHA-256 verifier
+  mustChangePin?: boolean; // true until the employee/owner sets their own credential
   baseSalary: number; // e.g. 25000
   commissionRate: number; // percentage, e.g. 3%
   isActive: boolean;
@@ -302,7 +321,7 @@ export interface HotelRestaurantSettings {
   tagline?: string;
   taglineUrdu?: string;
   email?: string;
-  language?: 'en' | 'ur' | 'ar';
+  language?: 'ru' | 'en' | 'ur' | 'ar';
   showSalesOnDashboard?: boolean;
   receiptCustom?: ReceiptCustomSettings;
   taxName?: string;

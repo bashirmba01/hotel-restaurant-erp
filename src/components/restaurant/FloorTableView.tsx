@@ -105,7 +105,9 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
 
   // Table Bill & Settle State
   const [activeReceiptTable, setActiveReceiptTable] = useState<RestaurantOrder | null>(null);
-  const [settleTableConfirm, setSettleTableConfirm] = useState<{ table: RestaurantTable; order: RestaurantOrder } | null>(null);
+  const [settleTableConfirm, setSettleTableConfirm] = useState<{ table: RestaurantTable; order: RestaurantOrder | null } | null>(null);
+  const [orphanManagerPin, setOrphanManagerPin] = useState('');
+  const [settleError, setSettleError] = useState('');
 
   const getActiveOrderForTable = (table: RestaurantTable): RestaurantOrder | undefined => {
     const allOrders = dataService.getOrders();
@@ -121,39 +123,38 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
     if (order) {
       setActiveReceiptTable(order);
     } else {
-      const dummyOrder: RestaurantOrder = {
-        id: `ord_${Date.now()}`,
-        orderNumber: `TBL-${table.tableNumber}`,
-        kotNumber: 101,
-        orderType: 'dine_in',
-        tableId: table.id,
-        tableNumber: table.tableNumber,
-        customerName: `Table ${table.tableNumber} Dining`,
-        waiterName: table.waiterName || 'Staff',
-        items: [],
-        subtotal: 0,
-        discount: 0,
-        taxAmount: 0,
-        serviceCharges: 0,
-        deliveryFee: 0,
-        totalAmount: 0,
-        paymentStatus: 'pending',
-        status: 'served',
-        timestamp: new Date().toISOString()
-      };
-      setActiveReceiptTable(dummyOrder);
+      // No fabricated Rs 0 bill: an occupied table without an order is an
+      // error state that needs manager resolution (see settle flow).
+      setSettleError('');
+      setOrphanManagerPin('');
+      setSettleTableConfirm({ table, order: null });
     }
   };
 
   const handleSettleTable = (table: RestaurantTable, method: 'cash' | 'card' | 'online' = 'cash') => {
     const order = getActiveOrderForTable(table);
-    if (order) {
-      dataService.settleOrder(order.id, method);
-    } else {
-      dataService.updateTableStatus(table.id, 'vacant');
+    if (!order) return; // orphaned table: manager-PIN path only
+    const settled = dataService.settleOrder(order.id, method);
+    if (!settled) {
+      setSettleError(t('Settlement rejected — order already settled or cancelled.', 'ادائیگی مسترد — آرڈر پہلے ہی مکمل/منسوخ ہے۔'));
+      setTables(dataService.getTables());
+      return;
     }
     setTables(dataService.getTables());
     setSettleTableConfirm(null);
+  };
+
+  const handleForceFreeOrphanedTable = () => {
+    if (!settleTableConfirm) return;
+    const res = dataService.forceFreeOrphanedTable(settleTableConfirm.table.id, orphanManagerPin);
+    if (!res.ok) {
+      setSettleError(res.error || 'Manager PIN required.');
+      return;
+    }
+    setTables(dataService.getTables());
+    setSettleTableConfirm(null);
+    setOrphanManagerPin('');
+    setSettleError('');
   };
 
   const filteredTables = tables.filter(t => t.floorId === activeFloorId);
@@ -621,27 +622,11 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                     {(table.status === 'occupied' || table.status === 'billed') && (
                       <button
                         onClick={() => {
-                          const order = getActiveOrderForTable(table);
-                          const settleOrderTarget: RestaurantOrder = order || {
-                            id: `tbl_${table.id}`,
-                            orderNumber: `TBL-${table.tableNumber}`,
-                            orderType: 'dine_in',
-                            tableId: table.id,
-                            tableNumber: table.tableNumber,
-                            waiterName: table.waiterName || 'Staff',
-                            items: [],
-                            subtotal: 0,
-                            discount: 0,
-                            taxAmount: 0,
-                            serviceCharges: 0,
-                            deliveryFee: 0,
-                            totalAmount: 0,
-                            paymentStatus: 'pending',
-                            status: 'served',
-                            kotNumber: 0,
-                            timestamp: new Date().toISOString(),
-                          };
-                          setSettleTableConfirm({ table, order: settleOrderTarget });
+                          // Never fabricate a Rs 0 order: a missing order opens
+                          // the manager-resolution (orphaned table) path instead.
+                          setSettleError('');
+                          setOrphanManagerPin('');
+                          setSettleTableConfirm({ table, order: getActiveOrderForTable(table) || null });
                         }}
                         className="col-span-2 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 font-bold border border-emerald-500/40 cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
                         title={t('Settle Table Payment & Free Table', 'بل وصول کریں اور ٹیبل خالی کریں')}
@@ -1178,6 +1163,8 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
               </button>
             </div>
 
+            {settleTableConfirm.order ? (
+              <>
             <div className="p-3.5 rounded-2xl bg-stone-950 border border-stone-800 space-y-2 text-xs">
               <div className="flex justify-between text-stone-400">
                 <span>{t('Order Number:', 'آرڈر نمبر:')}</span>
@@ -1196,6 +1183,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
             <p className="text-xs text-stone-400">
               {t('Select payment method to mark order as paid and make table vacant immediately:', 'ادائیگی کا طریقہ منتخب کر کے ٹیبل کو فوری خالی کریں:')}
             </p>
+            {settleError && <p className="text-xs font-bold text-rose-400">{settleError}</p>}
 
             <div className="grid grid-cols-3 gap-2 pt-1">
               <button
@@ -1225,6 +1213,32 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                 <span>{t('Online / Jazz', 'آن لائن')}</span>
               </button>
             </div>
+              </>
+            ) : (
+              <div className="space-y-3">
+                <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/40 text-xs space-y-1">
+                  <p className="font-black text-rose-300">{t('Orphaned table — no live order record', 'ٹیبل کا آرڈر ریکارڈ موجود نہیں')}</p>
+                  <p className="text-stone-300">
+                    {t('This table is marked occupied but no open order exists. It cannot be settled for Rs 0. A manager must clear it; the clearance is written to the audit log.', 'یہ ٹیبل occupied ہے مگر کوئی کھلا آرڈر نہیں۔ اسے صفر بل پر خالی نہیں کیا جا سکتا — منیجر پن سے صاف کریں، ریکارڈ آڈٹ لاگ میں جائے گا۔')}
+                  </p>
+                </div>
+                <input
+                  type="password"
+                  value={orphanManagerPin}
+                  onChange={(e) => setOrphanManagerPin(e.target.value)}
+                  placeholder={t('Manager / Admin PIN', 'منیجر پن')}
+                  className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2.5 text-white text-sm"
+                />
+                {settleError && <p className="text-xs font-bold text-rose-400">{settleError}</p>}
+                <button
+                  type="button"
+                  onClick={handleForceFreeOrphanedTable}
+                  className="w-full py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs cursor-pointer"
+                >
+                  {t('Manager: Clear Table (audited)', 'منیجر: ٹیبل صاف کریں')}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

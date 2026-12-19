@@ -1,27 +1,19 @@
-import React, { useState } from 'react';
-import { 
-  UtensilsCrossed, 
-  Lock, 
-  User as UserIcon, 
-  Eye, 
-  EyeOff, 
-  ShieldCheck, 
-  ArrowRight, 
-  Sparkles, 
-  ChefHat, 
-  Bike, 
-  Building2, 
-  MapPin, 
-  Phone, 
-  Mail, 
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  UtensilsCrossed,
+  Eye,
+  EyeOff,
+  ShieldCheck,
+  ArrowRight,
   AlertCircle,
   KeyRound,
   Languages,
-  CheckCircle2,
-  Award,
-  Clock,
   Sun,
-  Moon
+  Moon,
+  Delete,
+  ArrowLeft,
+  Crown,
+  Users,
 } from 'lucide-react';
 import { Employee } from '../../types';
 import { dataService } from '../../services/dataService';
@@ -33,8 +25,10 @@ interface RestaurantLoginViewProps {
   onLoginSuccess: (user: Employee) => void;
 }
 
+const LAST_STAFF_KEY = 'df_last_staff_id';
+
 export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLoginSuccess }) => {
-  const { language, isEn, setLanguage, t } = useLanguage();
+  const { language, isEn, isRoman, setLanguage, t } = useLanguage();
   const fontCls = isEn ? '' : 'font-urdu';
   const { isDark, toggleTheme } = useTheme();
   const settings = dataService.getSettings();
@@ -51,6 +45,68 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
   const [recoveryNewPwd, setRecoveryNewPwd] = useState<string>('');
   const [recoveryMsg, setRecoveryMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [recoveryBusy, setRecoveryBusy] = useState<boolean>(false);
+  const [needsSetup, setNeedsSetup] = useState<boolean>(() => dataService.needsOwnerSetup());
+  const [setupPassword, setSetupPassword] = useState<string>('');
+  const [setupConfirm, setSetupConfirm] = useState<string>('');
+  const [setupMsg, setSetupMsg] = useState<string>('');
+
+  // Smart staff login: tiles for staff who have a PIN verifier set.
+  const staffWithPin = useMemo(
+    () => dataService.getEmployees().filter(e => e.isActive && e.pinHash),
+    []
+  );
+  const [mode, setMode] = useState<'staff' | 'owner'>(() => (staffWithPin.length > 0 ? 'staff' : 'owner'));
+  const [selectedStaff, setSelectedStaff] = useState<Employee | null>(() => {
+    try {
+      const last = localStorage.getItem(LAST_STAFF_KEY);
+      return staffWithPin.find(e => e.employeeId === last) || null;
+    } catch {
+      return null;
+    }
+  });
+  const [pin, setPin] = useState<string>('');
+  const [lockRemaining, setLockRemaining] = useState<number>(0);
+
+  // Lockout countdown for the selected staff / owner ID.
+  const activeLockId = mode === 'staff' ? (selectedStaff?.employeeId || '') : loginId.trim();
+  useEffect(() => {
+    if (!activeLockId) { setLockRemaining(0); return; }
+    const tick = () => {
+      try {
+        const lock = JSON.parse(localStorage.getItem(`df_login_lock_${activeLockId.toLowerCase()}`) || 'null') as { until: number } | null;
+        setLockRemaining(lock && lock.until > Date.now() ? Math.ceil((lock.until - Date.now()) / 1000) : 0);
+      } catch {
+        setLockRemaining(0);
+      }
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [activeLockId, isLoading]);
+
+  const handleOwnerSetup = (e: React.FormEvent) => {
+    e.preventDefault();
+    const pwd = setupPassword.trim();
+    if (pwd.length < 6) {
+      setSetupMsg(isRoman ? 'Password kam az kam 6 haroof ka ho.' : isEn ? 'Password must be at least 6 characters.' : 'پاس ورڈ کم از کم 6 حروف کا ہو۔');
+      return;
+    }
+    if (pwd !== setupConfirm.trim()) {
+      setSetupMsg(isRoman ? 'Password apas me nahi miltay.' : isEn ? 'Passwords do not match.' : 'پاس ورڈ آپس میں نہیں ملتے۔');
+      return;
+    }
+    const res = dataService.setupOwnerCredential(pwd);
+    if (!res.success) {
+      setSetupMsg(res.message || 'Setup failed.');
+      return;
+    }
+    setSetupPassword('');
+    setSetupConfirm('');
+    setNeedsSetup(false);
+    setSetupMsg('');
+    setMode('owner');
+    setErrorMessage(isRoman ? 'Owner password set ho gaya — ab login karo.' : isEn ? 'Owner password set. Please sign in.' : 'مالک کا پاس ورڈ سیٹ ہو گیا — اب لاگ ان کریں۔');
+  };
 
   const handleVerifyRecovery = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,30 +146,40 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
       return;
     }
     setLoginId(res.username || 'admin');
-    setPassword(np);
+    // Never echo a recovered password back into the login form state.
+    setPassword('');
+    setRecoveryNewPwd('');
     setRecoveryToken('');
     setShowRecovery(false);
+    setMode('owner');
     setErrorMessage('');
   };
 
-  // Fallback high-resolution fine-dining & luxury hotel ambient banner
-  const bannerImage = settings.brandBannerUrl || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=1200&auto=format&fit=crop&q=80';
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  // Shared login attempt (cloud SaaS verify first, then local verifier).
+  // Used by both the owner form and the staff PIN pad — same lockout rules.
+  const attemptLogin = (cleanId: string, cleanPass: string) => {
     setErrorMessage('');
-
-    const cleanId = loginId.trim();
-    const cleanPass = password.trim();
-
     if (!cleanId || !cleanPass) {
       setErrorMessage(
-        isEn 
-          ? 'Please enter your User ID / Email and Password or PIN.' 
-          : 'براہ کرم اپنی یوزر آئی ڈی / ای میل اور پاس ورڈ یا پن درج کریں۔'
+        isRoman
+          ? 'Pehle staff chuno aur PIN dalo.'
+          : isEn
+            ? 'Please enter your User ID / Email and Password or PIN.'
+            : 'براہ کرم اپنی یوزر آئی ڈی / ای میل اور پاس ورڈ یا پن درج کریں۔'
       );
       return;
     }
+
+    // Brute-force lockout: 5 failures lock this login ID for 5 minutes.
+    const lockKey = `df_login_lock_${cleanId.toLowerCase()}`;
+    try {
+      const lock = JSON.parse(localStorage.getItem(lockKey) || 'null') as { fails: number; until: number } | null;
+      if (lock && lock.until > Date.now()) {
+        const mins = Math.ceil((lock.until - Date.now()) / 60000);
+        setErrorMessage(isRoman ? `Bohat zyada ghalat koshishain — ${mins} minute baad try karo.` : isEn ? `Too many failed attempts. Try again in ${mins} minute(s).` : `بہت زیادہ ناکام کوششیں — ${mins} منٹ بعد کوشش کریں۔`);
+        return;
+      }
+    } catch {}
 
     setIsLoading(true);
 
@@ -167,39 +233,82 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
       setIsLoading(false);
 
       if (user) {
+        try { localStorage.removeItem(lockKey); } catch {}
+        try { localStorage.setItem(LAST_STAFF_KEY, user.employeeId); } catch {}
         onLoginSuccess(user);
       } else {
+        try {
+          const lock = JSON.parse(localStorage.getItem(lockKey) || '{"fails":0,"until":0}') as { fails: number; until: number };
+          lock.fails = (lock.fails || 0) + 1;
+          if (lock.fails >= 5) {
+            lock.until = Date.now() + 5 * 60 * 1000;
+            lock.fails = 0;
+          }
+          localStorage.setItem(lockKey, JSON.stringify(lock));
+        } catch {}
+        setPin('');
         setErrorMessage(
-          isEn 
-            ? 'Invalid login credentials! Please check your ID, Email or PIN.' 
-            : 'غلط لاگ ان تفصیلات! براہ کرم اپنی آئی ڈی یا پاس ورڈ دوبارہ چیک کریں۔'
+          mode === 'staff'
+            ? t('Wrong PIN, try again', 'پن غلط ہے — دوبارہ کوشش کریں', 'رقم PIN خاطئ')
+            : isRoman
+              ? 'Login ghalat hai — ID ya password dobara check karo.'
+              : isEn
+                ? 'Invalid login credentials! Please check your ID, Email or PIN.'
+                : 'غلط لاگ ان تفصیلات! براہ کرم اپنی آئی ڈی یا پاس ورڈ دوبارہ چیک کریں۔'
         );
       }
     }, 150);
   };
 
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    attemptLogin(loginId.trim(), password.trim());
+  };
+
+  const handlePinKey = (key: string) => {
+    if (isLoading || lockRemaining > 0 || !selectedStaff) return;
+    if (key === 'back') {
+      setPin(p => p.slice(0, -1));
+      return;
+    }
+    if (key === 'clear') {
+      setPin('');
+      return;
+    }
+    const next = (pin + key).slice(0, 4);
+    setPin(next);
+    if (next.length === 4) {
+      attemptLogin(selectedStaff.employeeId, next);
+    }
+  };
+
+  const cachedSaas = restaurantSaasService.getSaasCache();
+  const domain = getRestaurantTenantDomain();
+  const isTrialLink = Boolean(cachedSaas?.isTrial || (domain && domain !== 'restaurant.mbasofthub.com'));
+
+  const initials = (name: string) =>
+    name.trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0).toUpperCase()).join('') || '?';
+
   return (
-    <div className="min-h-screen bg-stone-950 text-stone-100 flex flex-col justify-between selection:bg-amber-500 selection:text-black font-['Outfit',sans-serif] relative overflow-x-hidden">
-      {/* Top Header Bar */}
-      <header className="p-3 sm:px-8 border-b border-stone-900 bg-stone-950/90 flex items-center justify-between gap-2 z-10">
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+    <div className="preserve-dark min-h-screen bg-stone-950 text-stone-100 flex flex-col selection:bg-emerald-500 selection:text-black font-['Outfit',sans-serif] relative overflow-x-hidden">
+      {/* Ambient Awais gradient backdrop (no external images) */}
+      <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+        <div className="absolute -top-32 -start-32 w-96 h-96 rounded-full bg-emerald-500/15 blur-3xl" />
+        <div className="absolute -bottom-40 -end-24 w-[28rem] h-[28rem] rounded-full bg-amber-500/10 blur-3xl" />
+      </div>
+
+      <header className="relative p-3 sm:px-8 flex items-center justify-between gap-2 z-10">
+        <div className="flex items-center gap-2.5 min-w-0">
           {settings.logoUrl ? (
-            <img 
-              src={settings.logoUrl} 
-              alt="Logo" 
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl object-cover border border-amber-500/40 shadow-lg shadow-amber-500/20 shrink-0"
-            />
+            <img src={settings.logoUrl} alt="Logo" className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl object-cover border border-emerald-500/40 shadow-lg shadow-emerald-500/20 shrink-0" />
           ) : (
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-300 flex items-center justify-center text-stone-950 shadow-lg shadow-amber-500/20 font-black shrink-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-tr from-emerald-600 to-amber-400 flex items-center justify-center text-stone-950 shadow-lg shadow-emerald-500/20 font-black shrink-0">
               <UtensilsCrossed className="w-5 h-5 stroke-[2.5]" />
             </div>
           )}
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-lg font-black tracking-tight text-white flex items-center gap-2 flex-wrap">
-              <span className="truncate max-w-[200px] sm:max-w-none">{settings.businessName || 'DineFlow & GrandStay'}</span>
-              <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-[10px] font-bold text-amber-400 shrink-0">
-                ERP Suite v1.0
-              </span>
+            <h1 className="text-sm sm:text-lg font-black tracking-tight text-white truncate max-w-[220px] sm:max-w-none">
+              {settings.businessName || 'DineFlow & GrandStay'}
             </h1>
             <p className={`hidden sm:block text-[11px] text-stone-400 truncate ${fontCls}`}>
               {t('Hotel & Restaurant Management System', settings.businessNameUrdu || 'ہوٹل و ریسٹورنٹ مینجمنٹ سسٹم', 'نظام إدارة الفنادق والمطاعم')}
@@ -207,25 +316,25 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
           </div>
         </div>
 
-        {/* Controls: Theme & Language */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={toggleTheme}
             className="p-2 rounded-xl bg-stone-900 hover:bg-stone-800 border border-stone-800 text-stone-300 hover:text-amber-400 transition-colors cursor-pointer"
             title={isDark ? t('Switch to Light Mode', 'روشن موڈ آن کریں') : t('Switch to Dark Mode', 'ڈارک موڈ آن کریں')}
+            aria-label={isDark ? 'Light Mode' : 'Dark Mode'}
           >
             {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-stone-600" />}
           </button>
-
           <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 border border-stone-800 text-xs font-bold text-stone-300 transition-colors cursor-pointer whitespace-nowrap">
-            <Languages className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <Languages className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <select
               aria-label={t('Select Language', 'زبان منتخب کریں', 'اختر اللغة')}
               value={language}
               onChange={(e) => setLanguage(e.target.value as Language)}
               className="bg-transparent text-xs font-bold text-stone-200 outline-none cursor-pointer"
             >
+              <option value="ru" className="bg-stone-900 text-white">Roman Urdu</option>
               <option value="en" className="bg-stone-900 text-white">English</option>
               <option value="ur" className="bg-stone-900 text-white">اردو</option>
               <option value="ar" className="bg-stone-900 text-white">العربية</option>
@@ -234,318 +343,252 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
         </div>
       </header>
 
-      {/* Main Login Canvas */}
-      <main className="flex-1 flex items-center justify-center p-3 sm:p-6 lg:p-8 z-10">
-        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-stretch">
-          
-          {/* LEFT COLUMN: Hotel / Restaurant Custom Branding Showcase */}
-          <div className="preserve-dark lg:col-span-6 bg-gradient-to-b from-stone-900/95 via-stone-900/90 to-stone-950/95 border border-amber-500/30 rounded-3xl p-4 sm:p-7 flex flex-col justify-between shadow-2xl relative overflow-hidden group">
-
-            <div className="space-y-3 sm:space-y-4">
-              {/* Hotel Showcase Cover Picture Banner (always preserve-dark over cover photo) */}
-              <div className="relative w-full h-32 sm:h-52 rounded-2xl overflow-hidden border border-amber-500/40 shadow-xl bg-gradient-to-br from-amber-950 via-stone-900 to-stone-950 group-hover:border-amber-400/60 transition-all">
-                <img 
-                  src={bannerImage} 
-                  alt={settings.businessName}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-stone-950 via-stone-950/55 to-transparent" />
-                
-                {/* Live Status Badge */}
-                <div className="absolute top-2.5 start-2.5 px-2.5 py-0.5 rounded-full bg-black/75 border border-emerald-500/40 flex items-center gap-1.5 text-[10px] sm:text-[11px] font-bold text-emerald-300">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>{isEn ? 'Open & Ready to Serve' : 'فعال و برسرِ خدمت'}</span>
+      <main className="relative flex-1 flex items-center justify-center p-3 sm:p-6 z-10">
+        <div className="w-full max-w-md rounded-3xl bg-stone-900/80 border border-emerald-500/25 backdrop-blur-md shadow-2xl p-5 sm:p-7">
+          {isTrialLink && (
+            <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-400/15 to-amber-400/15 border border-emerald-400/35 text-xs flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className={`text-[10px] font-black uppercase tracking-wider text-emerald-300 ${fontCls}`}>
+                  {t('1-Month Restaurant Trial Workspace', '1 ماہ کا ریسٹورنٹ ٹرائل ورک اسپیس', 'مساحة تجربة المطعم لمدة شهر')}
                 </div>
-
-                {/* Hotel Logo & Title Overlay */}
-                <div className="absolute bottom-2.5 start-2.5 end-2.5 flex items-center gap-2.5 sm:gap-3">
-                  {settings.logoUrl ? (
-                    <img 
-                      src={settings.logoUrl} 
-                      alt="Brand Logo" 
-                      className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-cover border-2 border-amber-400 shadow-lg bg-black/60 flex-shrink-0"
-                    />
-                  ) : (
-                    <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-amber-500 text-stone-950 flex items-center justify-center font-black shadow-lg flex-shrink-0">
-                      <UtensilsCrossed className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.5]" />
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-sm sm:text-lg font-black text-white leading-snug line-clamp-2 drop-shadow-md">
-                      {isEn ? (settings.businessName || 'DineFlow & GrandStay') : (settings.businessNameUrdu || settings.businessName || 'ڈائن فلو و گرینڈ اسٹے')}
-                    </h2>
-                    <p className={`text-[11px] sm:text-xs text-amber-300 truncate drop-shadow-xs ${fontCls}`}>
-                      {t('Hospitality & Culinary Suite', 'ہوٹل و ریسٹورنٹ مینجمنٹ سسٹم', 'إدارة الفنادق والمطاعم')}
-                    </p>
-                  </div>
-                </div>
+                <div className="font-bold text-white truncate">{cachedSaas?.clientName || settings.businessName || 'Hospitality Cloud Trial'}</div>
               </div>
-
-              {/* Taglines & About */}
-              <div className="space-y-1 pt-0.5">
-                <h3 className={`text-xs sm:text-sm font-bold text-amber-400 ${fontCls}`}>
-                  {isEn
-                    ? (settings.tagline || 'Luxury Dining, Gourmet Flavors & Grand Hospitality')
-                    : (settings.taglineUrdu || t('Luxury Dining, Gourmet Flavors & Grand Hospitality', 'عمدہ ذائقہ، شاہانہ ماحول اور شاندار میزبانی', 'ضيافة فاخرة ومذاق رفيع'))}
-                </h3>
-              </div>
-
-              {/* ERP Operations Capabilities Badges (Desktop) */}
-              <div className="hidden lg:grid grid-cols-2 gap-2 pt-2">
-                <div className="p-2.5 rounded-xl bg-stone-950/60 border border-stone-800 flex items-center gap-2">
-                  <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-400">
-                    <UtensilsCrossed className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h5 className="text-[11px] font-bold text-white">{isEn ? 'Fine Dining & POS' : 'ڈائن اِن و ٹیبلز'}</h5>
-                    <p className="text-[9px] text-stone-400">{isEn ? 'Table floor billing' : 'کاؤنٹر بلنگ سسٹم'}</p>
-                  </div>
-                </div>
-
-                <div className="p-2.5 rounded-xl bg-stone-950/60 border border-stone-800 flex items-center gap-2">
-                  <div className="p-1.5 rounded-lg bg-rose-500/10 text-rose-400">
-                    <ChefHat className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h5 className="text-[11px] font-bold text-white">{isEn ? 'Kitchen KDS Display' : 'کچن اسکرین (KDS)'}</h5>
-                    <p className="text-[9px] text-stone-400">{isEn ? 'Live cooking queue' : 'لائیو آرڈر پرچی'}</p>
-                  </div>
-                </div>
-
-                <div className="p-2.5 rounded-xl bg-stone-950/60 border border-stone-800 flex items-center gap-2">
-                  <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400">
-                    <Building2 className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h5 className="text-[11px] font-bold text-white">{isEn ? 'Rooms & Guest Folio' : 'ہوٹل روم سروس'}</h5>
-                    <p className="text-[9px] text-stone-400">{isEn ? 'Room billing & check-in' : 'گیسٹ فولیو کھاتہ'}</p>
-                  </div>
-                </div>
-
-                <div className="p-2.5 rounded-xl bg-stone-950/60 border border-stone-800 flex items-center gap-2">
-                  <div className="p-1.5 rounded-lg bg-purple-500/10 text-purple-400">
-                    <Bike className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h5 className="text-[11px] font-bold text-white">{isEn ? 'Delivery Dispatch' : 'ہوم ڈلیوری رائڈر'}</h5>
-                    <p className="text-[9px] text-stone-400">{isEn ? 'Rider app & tracking' : 'رائڈر آرڈر روانگی'}</p>
-                  </div>
-                </div>
-              </div>
+              <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-emerald-400 to-amber-300 text-stone-950 font-black text-[10px] shrink-0">
+                {cachedSaas?.daysRemaining !== undefined
+                  ? `${cachedSaas.daysRemaining}D ${cachedSaas.daysRemaining > 0 ? 'ACTIVE' : 'EXPIRED'}`
+                  : t('TRIAL ACTIVE', 'ٹرائل فعال', 'تجربة نشطة')}
+              </span>
             </div>
+          )}
 
-            {/* Hotel Contact & Location Info Footer */}
-            <div className="mt-5 pt-3 border-t border-stone-800 space-y-1.5 text-[11px] text-stone-400">
-              {settings.address && (
-                <div className="flex items-center gap-2 truncate">
-                  <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span className="truncate">{settings.address}</span>
-                </div>
-              )}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                {settings.phone && (
-                  <div className="flex items-center gap-1.5">
-                    <Phone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span>{settings.phone}</span>
-                  </div>
-                )}
-                {settings.email && (
-                  <div className="flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                    <span>{settings.email}</span>
-                  </div>
-                )}
-              </div>
+          <div className="flex items-center gap-2.5 pb-4 border-b border-stone-800 mb-5">
+            <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-400">
+              <ShieldCheck className="w-5 h-5" />
             </div>
-
-          </div>
-
-          {/* RIGHT COLUMN: Clean, Secure Unified Login Interface */}
-          <div className="lg:col-span-6 bg-stone-900/90 border border-stone-800 rounded-3xl p-6 sm:p-8 flex flex-col justify-between backdrop-blur-md shadow-2xl relative">
             <div>
-              {(() => {
-                const cachedSaas = restaurantSaasService.getSaasCache();
-                const domain = getRestaurantTenantDomain();
-                const isTrialLink = Boolean(cachedSaas?.isTrial || (domain && domain !== 'restaurant.mbasofthub.com'));
-                if (!isTrialLink) return null;
-                return (
-                  <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-400/15 to-lime-400/15 border border-amber-400/35 text-xs flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className={`text-[10px] font-black uppercase tracking-wider text-amber-300 ${fontCls}`}>
-                        ⚡ {t('1-Month Restaurant Trial Workspace', '1 ماہ کا ریسٹورنٹ ٹرائل ورک اسپیس', 'مساحة تجربة المطعم لمدة شهر')}
-                      </div>
-                      <div className="font-bold text-white truncate">
-                        {cachedSaas?.clientName || settings.businessName || 'Hospitality Cloud Trial'}
-                      </div>
-                      <div className="text-[10px] font-mono text-amber-200/90 mt-0.5">
-                        {t('Sign in with the Admin credentials created during trial setup', 'ٹرائل سیٹ اپ کے وقت بنائی گئی ایڈمن تفصیلات سے لاگ ان کریں', 'سجل الدخول ببيانات المدير المنشأة عند التسجيل')}
-                      </div>
-                    </div>
-                    <span className={`px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-lime-300 text-stone-950 font-black text-[10px] shrink-0 ${fontCls}`}>
-                      {cachedSaas?.daysRemaining !== undefined
-                        ? `${cachedSaas.daysRemaining}D ${cachedSaas.daysRemaining > 0 ? 'ACTIVE' : 'EXPIRED'}`
-                        : t('TRIAL ACTIVE', 'ٹرائل فعال', 'تجربة نشطة')}
-                    </span>
-                  </div>
-                );
-              })()}
-              {/* Form Title & Subtitle */}
-              <div className="pb-5 border-b border-stone-800 mb-6">
-                <div className="flex items-center gap-2.5 mb-2">
-                  <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg sm:text-xl font-black text-white">
-                      {isEn ? 'Staff & Admin Sign In' : 'اسٹاف و ایڈمن لاگ ان'}
-                    </h3>
-                    <p className="text-xs text-stone-400">
-                      {isEn ? 'Access your workspace with your credentials' : 'اپنے تفویض کردہ یوزر آئی ڈی اور پاس ورڈ سے لاگ ان کریں'}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Error Message Alert */}
-              {errorMessage && (
-                <div className="mb-4 p-3 rounded-2xl bg-rose-950/70 border border-rose-500/50 text-rose-300 text-xs flex items-center gap-2.5 animate-in fade-in">
-                  <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400" />
-                  <span>{errorMessage}</span>
-                </div>
-              )}
-
-              {/* Login Form */}
-              <form onSubmit={handleSubmit} className="space-y-4">
-                {/* User ID / Email Input */}
-                <div>
-                  <label className="block text-xs font-bold text-stone-300 mb-1.5">
-                    <span>{isEn ? 'Email / Employee ID / Username' : 'ای میل، یوزر آئی ڈی یا نام'}</span>
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 start-0 ps-3.5 flex items-center pointer-events-none text-stone-400">
-                      <UserIcon className="w-4 h-4" />
-                    </div>
-                    <input
-                      type="text"
-                      required
-                      autoFocus
-                      value={loginId}
-                      onChange={e => setLoginId(e.target.value)}
-                      placeholder={isEn ? "Enter Email, ID or Username" : "ای میل، یوزر آئی ڈی یا نام درج کریں"}
-                      className="w-full ps-10 pe-4 py-3 rounded-2xl bg-stone-950 border border-stone-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 text-sm text-white font-medium transition-all outline-none"
-                    />
-                  </div>
-                </div>
-
-                {/* Password / PIN Input */}
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-bold text-stone-300">
-                      <span>{isEn ? 'Password or 4-Digit PIN' : 'پاس ورڈ یا 4 ہندسوں کا پن'}</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowRecovery(true);
-                        setRecoveryInput('');
-                        setRecoveryVerified(false);
-                        setRecoveryNewPwd('');
-                        setRecoveryMsg(null);
-                      }}
-                      className="text-[11px] font-bold text-amber-400 hover:underline cursor-pointer"
-                    >
-                      {isEn ? 'Forgot ID / Password?' : 'آئی ڈی / پاس ورڈ بھول گئے؟'}
-                    </button>
-                  </div>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 start-0 ps-3.5 flex items-center pointer-events-none text-stone-400">
-                      <KeyRound className="w-4 h-4" />
-                    </div>
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      value={password}
-                      onChange={e => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full ps-10 pe-11 py-3 rounded-2xl bg-stone-950 border border-stone-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 text-sm text-white font-mono transition-all outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute inset-y-0 end-0 pe-3.5 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Submit Login Button */}
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 disabled:opacity-50 text-stone-950 font-black text-sm shadow-lg shadow-amber-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] mt-3"
-                >
-                  {isLoading ? (
-                    <span className="flex items-center gap-2">
-                      <span className="w-4 h-4 border-2 border-stone-950 border-t-transparent rounded-full animate-spin" />
-                      <span>{isEn ? 'Authenticating...' : 'تصدیق ہو رہی ہے...'}</span>
-                    </span>
-                  ) : (
-                    <>
-                      <span>{isEn ? 'Sign In to Workspace' : 'سافٹ ویئر میں داخل ہوں'}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
-              </form>
+              <h3 className="text-lg font-black text-white">{t('Staff & Admin Sign In', 'اسٹاف و ایڈمن لاگ ان', 'تسجيل دخول الموظفين')}</h3>
+              <p className="text-xs text-stone-400">{isRoman ? 'Apna naam chuno, PIN dalo — bas.' : isEn ? 'Pick your name, enter your PIN.' : 'اپنا نام منتخب کریں اور پن درج کریں۔'}</p>
             </div>
-
-            {/* Smart Role-Based Security Footnote */}
-            <div className="mt-6 pt-4 border-t border-stone-800 space-y-2 text-xs text-stone-400">
-              <div className="flex items-center gap-2 text-stone-300">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span className="font-bold">
-                  {isEn ? 'Universal Staff Authentication' : 'تمام عملے کا مشترکہ محفوظ پورٹل'}
-                </span>
-              </div>
-              <p className="text-[11px] text-stone-400 leading-relaxed">
-                {isEn 
-                  ? 'System automatically detects your assigned staff role (Admin, Manager, Captain, Waiter, Chef, Cashier, or Rider) and opens your custom dashboard directly.' 
-                  : 'سسٹم آپ کا عملہ کردار (ایڈمن، کیپٹن، ویٹر، شیف، کیشئر یا رائڈر) ازخود پہچان کر آپ کا مخصوص ڈیش بورڈ کھول دیتا ہے۔'}
-              </p>
-            </div>
-
           </div>
 
+          {errorMessage && (
+            <div className="mb-4 p-3 rounded-2xl bg-rose-950/70 border border-rose-500/50 text-rose-300 text-xs flex items-center gap-2.5" role="alert">
+              <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
+          {lockRemaining > 0 && (
+            <div className="mb-4 p-3 rounded-2xl bg-amber-950/60 border border-amber-500/40 text-amber-200 text-xs font-bold" role="alert">
+              {isRoman
+                ? `Login band hai — ${Math.floor(lockRemaining / 60)}:${String(lockRemaining % 60).padStart(2, '0')} baad try karo.`
+                : isEn
+                  ? `Login locked — try again in ${Math.floor(lockRemaining / 60)}:${String(lockRemaining % 60).padStart(2, '0')}.`
+                  : `لاگ ان بند ہے — ${Math.ceil(lockRemaining / 60)} منٹ بعد کوشش کریں۔`}
+            </div>
+          )}
+
+          {needsSetup ? (
+            <form onSubmit={handleOwnerSetup} className="space-y-4">
+              <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-amber-200 text-xs">
+                {isRoman
+                  ? 'Pehla setup: is dukan ke owner (admin) ka password banao. Koi default password nahi hota — staff PIN baad me Staff Management se set honge.'
+                  : isEn
+                    ? 'First setup: create the owner (admin) password for this shop. There is no default password — staff PINs are set later in Staff Management.'
+                    : 'پہلا سیٹ اپ: اس دکان کے مالک (ایڈمن) کا پاس ورڈ بنائیں۔ کوئی ڈیفالٹ پاس ورڈ نہیں ہوتا — اسٹاف پن بعد میں اسٹاف مینجمنٹ سے سیٹ ہوں گے۔'}
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-stone-300 mb-1.5">{isRoman ? 'Naya Owner Password (kam az kam 6)' : isEn ? 'New Owner Password (min 6)' : 'نیا مالک پاس ورڈ'}</label>
+                <input type="password" value={setupPassword} onChange={(e) => setSetupPassword(e.target.value)} className="w-full bg-stone-900 border border-stone-700 rounded-xl px-3 py-2.5 text-white text-sm" autoComplete="new-password" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-stone-300 mb-1.5">{isRoman ? 'Password Dobara' : isEn ? 'Confirm Password' : 'پاس ورڈ دوبارہ'}</label>
+                <input type="password" value={setupConfirm} onChange={(e) => setSetupConfirm(e.target.value)} className="w-full bg-stone-900 border border-stone-700 rounded-xl px-3 py-2.5 text-white text-sm" autoComplete="new-password" />
+              </div>
+              {setupMsg && <p className="text-xs font-bold text-rose-400">{setupMsg}</p>}
+              <button type="submit" className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-amber-400 text-stone-950 font-black text-sm cursor-pointer">
+                {isRoman ? 'Password Set Karo' : isEn ? 'Set Owner Password & Continue' : 'پاس ورڈ سیٹ کریں'}
+              </button>
+            </form>
+          ) : mode === 'staff' ? (
+            <div className="space-y-4">
+              {/* Staff tiles */}
+              <div className="grid grid-cols-3 gap-2" role="listbox" aria-label={t('Staff Login', 'اسٹاف لاگ ان', 'دخول الموظفين')}>
+                {staffWithPin.map(emp => {
+                  const selected = selectedStaff?.employeeId === emp.employeeId;
+                  return (
+                    <button
+                      key={emp.employeeId}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => { setSelectedStaff(emp); setPin(''); setErrorMessage(''); }}
+                      className={`staff-tile flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-stone-950/70 border border-stone-800 cursor-pointer ${selected ? 'staff-tile-selected' : ''}`}
+                    >
+                      {emp.avatarUrl ? (
+                        <img src={emp.avatarUrl} alt="" className="h-11 w-11 rounded-full object-cover border border-emerald-500/40" />
+                      ) : (
+                        <span className="h-11 w-11 rounded-full bg-gradient-to-tr from-emerald-600 to-amber-500 flex items-center justify-center text-white font-black text-sm" aria-hidden="true">{initials(emp.name)}</span>
+                      )}
+                      <span className="text-[11px] font-black text-white leading-tight text-center line-clamp-2">{emp.name}</span>
+                      <span className="text-[9px] font-bold uppercase tracking-wide text-emerald-400">{emp.role}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* PIN dots */}
+              <div className="flex flex-col items-center gap-2 pt-1">
+                <span className="text-xs font-bold text-stone-300">
+                  {selectedStaff ? `${selectedStaff.name} — ${t('Enter PIN', 'پن درج کریں', 'أدخل PIN')}` : t('Enter PIN', 'پن درج کریں', 'أدخل PIN')}
+                </span>
+                <div className="flex items-center gap-2.5" aria-label={`${pin.length} of 4`}>
+                  {[0, 1, 2, 3].map(i => (
+                    <span key={i} className={`h-3.5 w-3.5 rounded-full border ${pin.length > i ? 'bg-emerald-400 border-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.8)]' : 'border-stone-600 bg-stone-900'}`} />
+                  ))}
+                </div>
+                {isLoading && <span className="w-4 h-4 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" role="status" aria-label="Loading" />}
+              </div>
+
+              {/* PIN pad */}
+              <div className="grid grid-cols-3 gap-2 max-w-[260px] mx-auto w-full">
+                {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'].map(key => (
+                  <button
+                    key={key}
+                    type="button"
+                    disabled={!selectedStaff || isLoading || lockRemaining > 0}
+                    onClick={() => handlePinKey(key)}
+                    aria-label={key === 'back' ? 'Backspace' : key === 'clear' ? t('Clear', 'صاف کریں', 'مسح') : key}
+                    className="pinpad-key h-14 rounded-2xl bg-stone-950/80 border border-stone-800 text-xl font-black text-white cursor-pointer disabled:opacity-40 flex items-center justify-center"
+                  >
+                    {key === 'back' ? <Delete className="h-5 w-5" /> : key === 'clear' ? <span className="text-xs font-bold text-stone-400">{t('Clear', 'صاف', 'مسح')}</span> : key}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => { setMode('owner'); setPin(''); setErrorMessage(''); }}
+                className="w-full py-2.5 rounded-2xl border border-amber-500/40 text-amber-300 text-xs font-black cursor-pointer flex items-center justify-center gap-2 hover:bg-amber-500/10"
+              >
+                <Crown className="h-4 w-4" /> {t('Owner Login', 'اونر لاگ ان', 'دخول المالك')}
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-stone-300 mb-1.5">
+                  <span>{isRoman ? 'Email / ID / Username' : isEn ? 'Email / Employee ID / Username' : 'ای میل، یوزر آئی ڈی یا نام'}</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={loginId}
+                  onChange={e => setLoginId(e.target.value)}
+                  placeholder={isRoman ? 'Email, ID ya Username likho' : isEn ? 'Enter Email, ID or Username' : 'ای میل، یوزر آئی ڈی یا نام درج کریں'}
+                  className="w-full px-4 py-3 rounded-2xl bg-stone-950 border border-stone-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 text-sm text-white font-medium transition-all outline-none"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold text-stone-300">
+                    <span>{isRoman ? 'Password' : isEn ? 'Password or 4-Digit PIN' : 'پاس ورڈ یا 4 ہندسوں کا پن'}</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowRecovery(true);
+                      setRecoveryInput('');
+                      setRecoveryVerified(false);
+                      setRecoveryNewPwd('');
+                      setRecoveryMsg(null);
+                    }}
+                    className="text-[11px] font-bold text-amber-400 hover:underline cursor-pointer"
+                  >
+                    {t('Forgot ID / Password?', 'آئی ڈی / پاس ورڈ بھول گئے؟', 'نسيت كلمة المرور؟')}
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full px-4 pe-11 py-3 rounded-2xl bg-stone-950 border border-stone-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 text-sm text-white font-mono transition-all outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute inset-y-0 end-0 pe-3.5 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={isLoading || lockRemaining > 0}
+                className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-amber-400 hover:from-emerald-400 hover:to-amber-300 disabled:opacity-50 text-stone-950 font-black text-sm shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+              >
+                {isLoading ? (
+                  <span className="flex items-center gap-2">
+                    <span className="w-4 h-4 border-2 border-stone-950 border-t-transparent rounded-full animate-spin" />
+                    <span>{t('Authenticating...', 'تصدیق ہو رہی ہے...', 'جارٍ التحقق...')}</span>
+                  </span>
+                ) : (
+                  <>
+                    <span>{t('Sign In to Workspace', 'سافٹ ویئر میں داخل ہوں', 'تسجيل الدخول')}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+              {staffWithPin.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => { setMode('staff'); setPassword(''); setErrorMessage(''); }}
+                  className="w-full py-2.5 rounded-2xl border border-emerald-500/40 text-emerald-300 text-xs font-black cursor-pointer flex items-center justify-center gap-2 hover:bg-emerald-500/10"
+                >
+                  <Users className="h-4 w-4" /> {t('Staff Login', 'اسٹاف لاگ ان', 'دخول الموظفين')}
+                </button>
+              )}
+            </form>
+          )}
+
+          <div className="mt-5 pt-4 border-t border-stone-800 text-[11px] text-stone-400 leading-relaxed">
+            {isRoman
+              ? 'System tumhara role (Admin, Captain, Waiter, Chef, Cashier, Rider) khud pehchan kar tumhara dashboard khol deta hai.'
+              : isEn
+                ? 'System automatically detects your assigned staff role (Admin, Manager, Captain, Waiter, Chef, Cashier, or Rider) and opens your custom dashboard directly.'
+                : 'سسٹم آپ کا عملہ کردار ازخود پہچان کر آپ کا مخصوص ڈیش بورڈ کھول دیتا ہے۔'}
+          </div>
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="py-3 px-4 border-t border-stone-900 bg-stone-950 text-center text-xs text-stone-400 flex flex-col sm:flex-row items-center justify-between gap-2 max-w-5xl mx-auto w-full z-10">
-        <span>© 2026 MBA SoftHub • <a href="https://mbasofthub.com" target="_blank" rel="noopener noreferrer" className="text-amber-400 font-bold hover:underline">mbasofthub.com</a></span>
-        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px]" dir="ltr">
-          <a href="mailto:support@mbasofthub.com" className="text-cyan-400 hover:underline">support@mbasofthub.com</a>
-          <span>•</span>
-          <a href="https://wa.me/923037700067" target="_blank" rel="noopener noreferrer" className="text-emerald-400 font-mono font-bold hover:underline">WhatsApp +92 303 7700067</a>
-        </div>
+      <footer className="relative py-3 px-4 text-center text-xs text-stone-400 flex flex-col sm:flex-row items-center justify-between gap-2 max-w-md mx-auto w-full z-10">
+        <span>© 2026 MBA SoftHub • <a href="https://mbasofthub.com" target="_blank" rel="noopener noreferrer" className="text-emerald-400 font-bold hover:underline">mbasofthub.com</a></span>
+        <a href="https://wa.me/923037700067" target="_blank" rel="noopener noreferrer" className="text-emerald-400 font-mono font-bold hover:underline">WhatsApp +92 303 7700067</a>
       </footer>
 
       {/* Password & User ID Recovery Modal */}
       {showRecovery && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="preserve-dark w-full max-w-md rounded-2xl bg-stone-900 border border-amber-500/35 p-5 shadow-2xl space-y-3.5 text-xs text-stone-200">
+          <div className="preserve-dark w-full max-w-md rounded-2xl bg-stone-900 border border-emerald-500/35 p-5 shadow-2xl space-y-3.5 text-xs text-stone-200">
             <div className="flex items-center justify-between border-b border-stone-800 pb-2.5">
               <h3 className="font-black text-sm text-white flex items-center gap-2">
-                <KeyRound className="h-4 w-4 text-amber-400" />
-                <span>{isEn ? 'Recover User ID & Reset Password' : 'یوزر آئی ڈی اور پاس ورڈ بحالی'}</span>
+                <KeyRound className="h-4 w-4 text-emerald-400" />
+                <span>{isRoman ? 'Password Wapas Lao' : isEn ? 'Recover User ID & Reset Password' : 'یوزر آئی ڈی اور پاس ورڈ بحالی'}</span>
               </h3>
-              <button type="button" onClick={() => setShowRecovery(false)} className="px-2 py-1 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 font-bold cursor-pointer">×</button>
+              <button type="button" onClick={() => setShowRecovery(false)} aria-label="Close" className="px-2 py-1 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 font-bold cursor-pointer">×</button>
             </div>
             <p className="text-[11px] text-stone-400 leading-relaxed">
-              {isEn
-                ? 'Admin / Owner: Enter your Portal Recovery Key (MBA-REC-...) or Cloud SaaS Key (MBA-SAAS-RES-...) to reset your Admin password. Staff/Waiters/Riders can ask their Manager.'
-                : 'ایڈمن / اونر: پورٹل ریکوری کی (MBA-REC-...) یا کلاؤڈ لائسنس کی (MBA-SAAS-RES-...) درج کر کے نیا پاس ورڈ سیٹ کریں۔'}
+              {isRoman
+                ? 'Owner: apni Recovery Key (MBA-REC-...) ya Cloud Key (MBA-SAAS-RES-...) dalo aur naya password set karo. Staff apne Manager se kahe.'
+                : isEn
+                  ? 'Admin / Owner: Enter your Portal Recovery Key (MBA-REC-...) or Cloud SaaS Key (MBA-SAAS-RES-...) to reset your Admin password. Staff/Waiters/Riders can ask their Manager.'
+                  : 'ایڈمن / اونر: پورٹل ریکوری کی (MBA-REC-...) یا کلاؤڈ لائسنس کی (MBA-SAAS-RES-...) درج کر کے نیا پاس ورڈ سیٹ کریں۔'}
             </p>
             {!recoveryVerified ? (
               <form onSubmit={handleVerifyRecovery} className="space-y-2.5">
@@ -557,15 +600,15 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                   placeholder="MBA-REC-... or MBA-SAAS-RES-..."
                   className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white font-mono"
                 />
-                <button type="submit" disabled={recoveryBusy || !recoveryInput.trim()} className={`w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-black cursor-pointer disabled:opacity-50 ${fontCls}`}>
+                <button type="submit" disabled={recoveryBusy || !recoveryInput.trim()} className={`w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black cursor-pointer disabled:opacity-50 ${fontCls}`}>
                   {recoveryBusy ? t('Verifying...', 'تصدیق ہو رہی ہے...', 'جارٍ التحقق...') : t('Verify & Continue', 'تصدیق کریں اور آگے بڑھیں', 'تحقق ومتابعة')}
                 </button>
               </form>
             ) : (
               <form onSubmit={handleSaveRecoveredPwd} className="space-y-2.5">
-                <div className="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/30 flex items-center justify-between">
+                <div className="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/30 flex items-center justify-between">
                   <span className={`text-stone-300 ${fontCls}`}>{t('Admin Login ID:', 'ایڈمن لاگ ان آئی ڈی:', 'معرف المدير:')}</span>
-                  <strong className="font-mono text-amber-300 text-sm">admin</strong>
+                  <strong className="font-mono text-emerald-300 text-sm">admin</strong>
                 </div>
                 <input
                   type="password"
@@ -576,7 +619,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                   placeholder={t('New Admin Password (min 4 chars)', 'نیا ایڈمن پاس ورڈ (کم از کم 4 حروف)', 'كلمة مرور جديدة (4 أحرف على الأقل)')}
                   className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white font-mono"
                 />
-                <button type="submit" className={`w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-black cursor-pointer ${fontCls}`}>
+                <button type="submit" className={`w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black cursor-pointer ${fontCls}`}>
                   {t('Save New Password & Fill Login', 'نیا پاس ورڈ محفوظ کریں', 'حفظ كلمة المرور الجديدة')}
                 </button>
               </form>
@@ -586,13 +629,9 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                 {recoveryMsg.text}
               </div>
             )}
-            <div className="pt-2 border-t border-stone-800 flex flex-wrap items-center justify-between gap-2 text-[10px] text-stone-400">
-              <span className={fontCls}>{t('MBA SoftHub Support:', 'ایم بی اے سافٹ ہب سپورٹ:', 'دعم MBA SoftHub:')}</span>
-              <div className="flex items-center gap-2 font-bold">
-                <a href="https://wa.me/923037700067" target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">+92 303 7700067</a>
-                <a href="mailto:support@mbasofthub.com" className="text-cyan-400 hover:underline">support@mbasofthub.com</a>
-              </div>
-            </div>
+            <button type="button" onClick={() => setShowRecovery(false)} className="flex items-center gap-1.5 text-stone-400 hover:text-white font-bold cursor-pointer">
+              <ArrowLeft className="h-3.5 w-3.5" /> {t('Back', 'واپس', 'عودة')}
+            </button>
           </div>
         </div>
       )}
