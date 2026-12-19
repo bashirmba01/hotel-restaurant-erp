@@ -49,7 +49,33 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
   const [recoveryNewPwd, setRecoveryNewPwd] = useState<string>('');
   const [recoveryMsg, setRecoveryMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [recoveryBusy, setRecoveryBusy] = useState<boolean>(false);
-  const [needsSetup, setNeedsSetup] = useState<boolean>(() => dataService.needsOwnerSetup());
+  // ONE authoritative configured check: a local credential verifier / the
+  // persisted configured flag, OR a provisioned cloud tenant (its admin
+  // password lives server-side and verify-tenant-login authenticates it).
+  // Either means LOGIN, never the first-run setup form.
+  const computeConfigured = () =>
+    dataService.isOwnerConfigured() || restaurantSaasService.getSaasCache() != null;
+  const [needsSetup, setNeedsSetup] = useState<boolean>(() => !computeConfigured());
+
+  // Employee records hydrate asynchronously (IndexedDB + cloud pull), so a
+  // mount-time read can see an empty store on an already-configured device.
+  // Re-derive whenever data lands; once configured, stay on login.
+  useEffect(() => {
+    const recheck = () => {
+      if (computeConfigured()) {
+        setNeedsSetup(false);
+        setMode('owner');
+      }
+    };
+    recheck();
+    window.addEventListener('restaurant_db_ready', recheck);
+    window.addEventListener('restaurant_data_updated', recheck);
+    return () => {
+      window.removeEventListener('restaurant_db_ready', recheck);
+      window.removeEventListener('restaurant_data_updated', recheck);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [setupPassword, setSetupPassword] = useState<string>('');
   const [setupConfirm, setSetupConfirm] = useState<string>('');
   const [setupMsg, setSetupMsg] = useState<string>('');
@@ -104,12 +130,19 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
       setSetupMsg(res.message || 'Setup failed.');
       return;
     }
+    // Success AND "already configured" both land on the login view — the
+    // owner must never be trapped on the setup form.
     setSetupPassword('');
     setSetupConfirm('');
     setNeedsSetup(false);
     setSetupMsg('');
     setMode('owner');
-    setErrorMessage(isRoman ? 'Owner password set ho gaya — ab login karo.' : isEn ? 'Owner password set. Please sign in.' : 'مالک کا پاس ورڈ سیٹ ہو گیا — اب لاگ ان کریں۔');
+    setLoginId('admin');
+    setErrorMessage(
+      res.alreadyConfigured
+        ? (isRoman ? 'Password pehle se set hai — apne password se login karo.' : isEn ? 'A password is already set — sign in with it.' : 'پاس ورڈ پہلے سے سیٹ ہے — اپنے پاس ورڈ سے لاگ ان کریں۔')
+        : (isRoman ? 'Owner password set ho gaya — ab login karo.' : isEn ? 'Owner password set. Please sign in.' : 'مالک کا پاس ورڈ سیٹ ہو گیا — اب لاگ ان کریں۔')
+    );
   };
 
   const handleVerifyRecovery = async (e: React.FormEvent) => {
@@ -427,11 +460,14 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
               <div>
                 <label className="block text-xs font-bold text-stone-300 mb-1.5">{isRoman ? 'Naya Owner Password (kam az kam 6)' : isEn ? 'New Owner Password (min 6)' : 'نیا مالک پاس ورڈ'}</label>
                 <div className="relative">
-                  <input type={showSetupPassword ? 'text' : 'password'} value={setupPassword} onChange={(e) => setSetupPassword(e.target.value)} className="w-full bg-stone-900 border border-stone-700 rounded-xl px-3 pe-11 py-2.5 text-white text-sm" autoComplete="new-password" />
+                  <input type={showSetupPassword ? 'text' : 'password'} value={setupPassword} onChange={(e) => { setSetupPassword(e.target.value); setSetupMsg(''); }} className="w-full bg-stone-900 border border-stone-700 rounded-xl px-3 pe-11 py-2.5 text-white text-sm" autoComplete="new-password" aria-invalid={setupPassword.length > 0 && setupPassword.trim().length < 6} />
                   <button type="button" onClick={() => setShowSetupPassword(!showSetupPassword)} aria-label={showSetupPassword ? 'Hide password' : 'Show password'} className="absolute inset-y-0 end-0 pe-3.5 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer">
                     {showSetupPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+                {setupPassword.length > 0 && setupPassword.trim().length < 6 && (
+                  <p className="text-[11px] font-bold text-rose-400 mt-1" role="alert">{isRoman ? 'Password kam az kam 6 haroof ka ho.' : isEn ? 'Password must be at least 6 characters.' : 'پاس ورڈ کم از کم 6 حروف کا ہو۔'}</p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-bold text-stone-300 mb-1.5">{isRoman ? 'Password Dobara' : isEn ? 'Confirm Password' : 'پاس ورڈ دوبارہ'}</label>
@@ -443,7 +479,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                 </div>
               </div>
               {setupMsg && <p className="text-xs font-bold text-rose-400">{setupMsg}</p>}
-              <button type="submit" className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-amber-400 text-stone-950 font-black text-sm cursor-pointer">
+              <button type="submit" disabled={setupPassword.trim().length < 6 || setupPassword.trim() !== setupConfirm.trim()} className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-amber-400 text-stone-950 font-black text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
                 {isRoman ? 'Password Set Karo' : isEn ? 'Set Owner Password & Continue' : 'پاس ورڈ سیٹ کریں'}
               </button>
             </form>
