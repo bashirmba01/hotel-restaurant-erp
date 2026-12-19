@@ -205,6 +205,9 @@ class HotelRestaurantDataService {
 
     await Promise.all(promises);
     this.migrateLegacyCredentials();
+    // Self-heal the synchronous configured flag from hydrated verifiers so
+    // the login screen's setup check is correct from the first paint.
+    this.isOwnerConfigured();
     this.cacheReady = true;
     // Notify UI that data is ready
     if (typeof window !== 'undefined') {
@@ -621,15 +624,52 @@ class HotelRestaurantDataService {
     return { success: false, username: 'admin', message: 'No admin account exists on this tenant yet.' };
   }
 
-  /** True when no employee has any credential verifier — first-run owner setup required. */
-  needsOwnerSetup(): boolean {
-    return !this.getEmployees().some(e => e.pinHash || e.passwordHash);
+  /**
+   * ONE authoritative "is an owner credential configured?" check.
+   *
+   * A synchronous localStorage flag is the primary signal because the
+   * employee records live in IndexedDB and hydrate asynchronously: a login
+   * screen that reads employees before hydration sees an empty list and
+   * wrongly shows first-run setup on a device that is already configured
+   * (the setup-loop lockout). The flag is written the moment any credential
+   * verifier exists and self-heals from stored hashes, so a configured
+   * device can never fall back to the setup screen.
+   */
+  isOwnerConfigured(): boolean {
+    try {
+      if (typeof window !== 'undefined' && localStorage.getItem(`${PREFIX}owner_configured`) === '1') return true;
+    } catch {}
+    const hasVerifier = this.getEmployees().some(e => e.pinHash || e.passwordHash);
+    if (hasVerifier) this.markOwnerConfigured();
+    return hasVerifier;
   }
 
-  /** First-run: owner sets the admin password. Only valid while no credential exists. */
-  setupOwnerCredential(newPassword: string): { success: boolean; message?: string } {
-    if (!this.needsOwnerSetup()) return { success: false, message: 'Credentials already configured.' };
+  private markOwnerConfigured(): void {
+    try {
+      if (typeof window !== 'undefined') localStorage.setItem(`${PREFIX}owner_configured`, '1');
+    } catch {}
+  }
+
+  /** True only when NO owner credential exists anywhere — first-run setup required. */
+  needsOwnerSetup(): boolean {
+    return !this.isOwnerConfigured();
+  }
+
+  /**
+   * First-run: owner sets the admin password.
+   * If a credential already exists this is NOT an error for the UI: it
+   * returns success with alreadyConfigured so the login screen transitions
+   * straight to sign-in instead of trapping the owner on the setup form.
+   */
+  setupOwnerCredential(newPassword: string): { success: boolean; alreadyConfigured?: boolean; message?: string } {
+    if (this.isOwnerConfigured()) {
+      return { success: true, alreadyConfigured: true, message: 'Credentials already configured.' };
+    }
+    if (newPassword.trim().length < 6) {
+      return { success: false, message: 'Password must be at least 6 characters.' };
+    }
     const res = this.resetAdminPassword(newPassword);
+    if (res.success) this.markOwnerConfigured();
     return { success: res.success, message: res.message };
   }
 
@@ -647,6 +687,9 @@ class HotelRestaurantDataService {
       loginPassword: undefined,
     };
     sanitized.mustChangePin = !(sanitized.pinHash || sanitized.passwordHash);
+    // Any stored verifier means this device is configured — persist the
+    // synchronous flag so the login screen never re-enters first-run setup.
+    if (sanitized.pinHash || sanitized.passwordHash) this.markOwnerConfigured();
     if (idx >= 0) {
       list[idx] = sanitized;
     } else {
