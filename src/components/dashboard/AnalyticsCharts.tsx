@@ -20,7 +20,7 @@ export const Sparkline: React.FC<{ values: number[]; stroke?: string; fill?: str
   });
   const area = `2,${h - 1} ${pts.join(' ')} ${w - 2},${h - 1}`;
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-24 shrink-0" style={{ height }} role="img" aria-hidden="true">
+    <svg viewBox={`0 0 ${w} ${h}`} className="w-full max-w-[96px] block" style={{ height }} role="img" aria-hidden="true">
       <polygon points={area} style={{ fill }} />
       <polyline points={pts.join(' ')} fill="none" style={{ stroke }} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
       {values.length > 0 && (
@@ -44,8 +44,8 @@ export const OccupancyDonut: React.FC<{ slices: OccupancySlice[]; centerLabel: s
   const c = 2 * Math.PI * r;
   let offset = 0;
   return (
-    <div className="flex items-center gap-4">
-      <svg viewBox="0 0 128 128" className="w-32 h-32 shrink-0 -rotate-90" role="img" aria-label={centerLabel}>
+    <div className="flex flex-col items-start gap-3 min-[480px]:flex-row min-[480px]:items-center min-[480px]:gap-4 min-w-0">
+      <svg viewBox="0 0 128 128" className="w-28 h-28 sm:w-32 sm:h-32 shrink-0 -rotate-90" role="img" aria-label={centerLabel}>
         <circle cx="64" cy="64" r={r} fill="none" className="chart-track" strokeWidth="14" />
         {total > 0 &&
           slices.map(s => {
@@ -110,7 +110,7 @@ export const TopItemsBars: React.FC<{ items: TopItem[]; formatMoney: (n: number)
       {items.map((it, idx) => (
         <li key={`${it.name}-${idx}`}>
           <div className="flex items-baseline justify-between gap-2 text-xs">
-            <span className="font-bold text-stone-700 dark:text-stone-200 truncate">
+            <span className="font-bold text-stone-700 dark:text-stone-200 truncate min-w-0 flex-1">
               <span className="font-mono text-amber-700 dark:text-amber-400 me-1.5">{idx + 1}.</span>
               {language === 'ur' || language === 'ar' ? it.nameUrdu || it.name : it.name}
             </span>
@@ -148,10 +148,10 @@ export const HourlyBars: React.FC<{ buckets: { hour: string; orders: number; pea
     );
   }
   return (
-    <div className="flex items-end gap-1.5 h-28" role="img" aria-label={t('Hourly orders', 'فی گھنٹہ آرڈرز', 'الطلبات بالساعة')}>
+    <div className="flex items-end gap-1 sm:gap-1.5 h-28 overflow-hidden" role="img" aria-label={t('Hourly orders', 'فی گھنٹہ آرڈرز', 'الطلبات بالساعة')}>
       {buckets.map((b, i) => (
         <div key={b.hour} className="flex-1 flex flex-col items-center gap-1 min-w-0" title={`${b.hour}: ${b.orders}`}>
-          <span className="text-[10px] font-mono font-bold text-stone-500 dark:text-stone-400">{b.orders > 0 ? b.orders : ''}</span>
+          <span className="text-[11px] font-mono font-bold text-stone-500 dark:text-stone-400">{b.orders > 0 ? b.orders : ''}</span>
           <div
             className="chart-bar-grow w-full rounded-t-lg"
             style={{
@@ -161,7 +161,7 @@ export const HourlyBars: React.FC<{ buckets: { hour: string; orders: number; pea
               animationDelay: `${i * 40}ms`,
             }}
           />
-          <span className="text-[9px] font-bold text-stone-400 whitespace-nowrap">{b.hour.replace(' ', '\u00a0')}</span>
+          <span className={`text-[11px] font-bold text-stone-400 whitespace-nowrap ${i % 2 === 1 ? 'hidden min-[520px]:block' : ''}`}>{b.hour.replace(' ', '\u00a0')}</span>
         </div>
       ))}
     </div>
