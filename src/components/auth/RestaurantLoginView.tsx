@@ -20,6 +20,7 @@ import { dataService } from '../../services/dataService';
 import { restaurantSaasService, getRestaurantTenantDomain } from '../../services/saasSubscriptionService';
 import { useLanguage, Language } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
+import { logoHeightPx } from '../../utils/logoImage';
 
 interface RestaurantLoginViewProps {
   onLoginSuccess: (user: Employee) => void;
@@ -337,7 +338,15 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
       <header className="relative p-3 sm:px-8 flex items-center justify-between gap-2 z-10">
         <div className="flex items-center gap-2.5 min-w-0">
           {settings.logoUrl ? (
-            <img src={settings.logoUrl} alt="Logo" className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl object-cover border border-emerald-500/40 shadow-lg shadow-emerald-500/20 shrink-0" />
+            <img
+              src={settings.logoUrl}
+              alt="Logo"
+              className="rounded-2xl object-cover border border-emerald-500/40 shadow-lg shadow-emerald-500/20 shrink-0"
+              style={{
+                width: `${Math.min(64, Math.max(24, logoHeightPx(40, settings.logoScale)))}px`,
+                height: `${Math.min(64, Math.max(24, logoHeightPx(40, settings.logoScale)))}px`,
+              }}
+            />
           ) : (
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-tr from-emerald-600 to-amber-400 flex items-center justify-center text-stone-950 shadow-lg shadow-emerald-500/20 font-black shrink-0">
               <UtensilsCrossed className="w-5 h-5 stroke-[2.5]" />
