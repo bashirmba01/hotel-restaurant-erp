@@ -14,7 +14,7 @@ import {
 import { dataService } from '../../services/dataService';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
-import { computeBill } from '../../utils/billing';
+import { computeBill, computeSubtotal, resolveUnitPrice } from '../../utils/billing';
 import { KotModal } from '../restaurant/KotModal';
 import { 
   Smartphone, 
@@ -110,6 +110,9 @@ export const WaiterMobileView: React.FC = () => {
 
   // Order Booking State
   const [selectedTableId, setSelectedTableId] = useState<string>(tables[0]?.id || '');
+  useEffect(() => {
+    if (tables.length > 0 && !tables.some(t => t.id === selectedTableId)) setSelectedTableId(tables[0].id);
+  }, [tables]);
   const [roomNumberInput, setRoomNumberInput] = useState<string>(hotelRooms[0]?.roomNumber || '');
   const [isRoomService, setIsRoomService] = useState<boolean>(false);
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -167,21 +170,12 @@ export const WaiterMobileView: React.FC = () => {
       return;
     }
 
-    const matched = allEmployees.find(emp =>
-      emp.employeeId.toLowerCase() === cleanId ||
-      emp.id.toLowerCase() === cleanId ||
-      (emp.email && emp.email.toLowerCase() === cleanId) ||
-      emp.name.toLowerCase() === cleanId
-    );
+    // PINs/passwords are stored hashed — verify through dataService.
+    const matched = dataService.authenticate(cleanId, cleanPass)
+      || allEmployees.find(emp => (emp.employeeId.toLowerCase() === cleanId || emp.id.toLowerCase() === cleanId) && emp.isActive && dataService.authenticate(emp.employeeId, cleanPass));
 
     if (!matched) {
-      setLoginError(t(`Waiter ID "${appIdInput}" not found in staff roster`, `ویٹر آئی ڈی "${appIdInput}" ملازم ریکارڈ میں موجود نہیں`, `رقم النادل غير موجود`));
-      return;
-    }
-
-    const expectedPass = matched.loginPassword || matched.loginPin;
-    if (!expectedPass || (cleanPass !== expectedPass && cleanPass !== matched.loginPin)) {
-      setLoginError(t('Incorrect password / PIN code', 'غلط پاس ورڈ یا پن کوڈ درج کیا گیا ہے', 'كلمة المرور غير صحيحة'));
+      setLoginError(t('Incorrect Waiter ID or password / PIN code', 'ویٹر آئی ڈی یا پاس ورڈ غلط ہے', 'رقم النادل أو كلمة المرور غير صحيحة'));
       return;
     }
 
@@ -208,8 +202,8 @@ export const WaiterMobileView: React.FC = () => {
     if (e) e.preventDefault();
     if (!selectedLoginWaiter) return;
 
-    const expectedPin = selectedLoginWaiter.loginPin || selectedLoginWaiter.loginPassword;
-    if (!pinInput.trim() || !expectedPin || pinInput.trim() !== expectedPin) {
+    const authed = dataService.authenticate(selectedLoginWaiter.employeeId, pinInput.trim());
+    if (!authed || authed.id !== selectedLoginWaiter.id) {
       setPinError(isEn ? 'Please enter valid 4-digit PIN' : 'درست پن کوڈ درج کریں');
       return;
     }
@@ -227,6 +221,8 @@ export const WaiterMobileView: React.FC = () => {
   };
 
   const handleQuickLogin = (w: Employee) => {
+    // No PIN-less login: quick tap opens the PIN pad for that waiter.
+    if (w.pinHash || w.passwordHash) { handleSelectWaiterForLogin(w); return; }
     dataService.setLoggedWaiter(w.id);
     const curr = dataService.getCurrentUser();
     if (!curr || curr.role === 'waiter' || curr.role === 'captain') {
@@ -250,7 +246,7 @@ export const WaiterMobileView: React.FC = () => {
 
   // Filtered Menu Items
   const filteredItems = useMemo(() => {
-    return menuItems.filter(item => {
+    return menuItems.filter(item => item.isAvailable !== false).filter(item => {
       const matchCategory = activeCategory === 'all' || item.category === activeCategory;
       const q = search.toLowerCase().trim();
       const matchSearch = !q || 
@@ -291,22 +287,14 @@ export const WaiterMobileView: React.FC = () => {
 
   const handleAddPortionToCart = (item: MenuItem, portion: 'half' | 'full') => {
     playChime();
-    const unitPrice = portion === 'half' ? (item.halfPrice || Math.round(item.price * 0.55)) : (item.fullPrice || item.price);
-    const labelSuffix = portion === 'half' ? 'Half (نصف)' : 'Full (فل)';
-
     setCart(prev => {
-      const existing = prev.find(c => c.menuItem.id === item.id && c.portionSelected === portion);
+      const existing = prev.find(c => c.menuItem.id === item.id && c.portionSelected === portion && c.selectedModifiers.length === 0);
       if (existing) {
         return prev.map(c => c === existing ? { ...c, qty: c.qty + 1 } : c);
       }
       return [...prev, {
         id: `waiter_cart_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        menuItem: {
-          ...item,
-          price: unitPrice,
-          name: `${item.name} [${labelSuffix}]`,
-          nameUrdu: `${item.nameUrdu} [${portion === 'half' ? 'نصف' : 'مکمل'}]`
-        },
+        menuItem: item,
         qty: 1,
         portionSelected: portion,
         selectedModifiers: []
@@ -317,16 +305,11 @@ export const WaiterMobileView: React.FC = () => {
   const handleConfirmCustomItem = () => {
     if (!selectedItemForModal) return;
     playChime();
-    const effectivePrice = activeVariant ? activeVariant.price : selectedItemForModal.price;
-
     setCart(prev => [
       ...prev,
       {
         id: `waiter_cart_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        menuItem: {
-          ...selectedItemForModal,
-          price: effectivePrice
-        },
+        menuItem: selectedItemForModal,
         qty: 1,
         selectedVariant: activeVariant,
         selectedModifiers: activeModifiers,
@@ -352,20 +335,14 @@ export const WaiterMobileView: React.FC = () => {
   };
 
   // Cart Calculations
-  const cartSubtotal = useMemo(() => {
-    return cart.reduce((sum, item) => {
-      const unitPrice = item.selectedVariant ? item.selectedVariant.price : item.menuItem.price;
-      const modSum = item.selectedModifiers.reduce((s, m) => s + m.price, 0);
-      return sum + (unitPrice + modSum) * item.qty;
-    }, 0);
-  }, [cart]);
+  const cartSubtotal = useMemo(() => computeSubtotal(cart), [cart]);
 
   const waiterBill = computeBill({
     subtotal: cartSubtotal,
     discount: 0,
     gstRate: settings.gstRate,
     serviceChargeRate: settings.serviceChargeRate,
-    serviceApplies: true,
+    serviceApplies: !isRoomService,
   });
   const serviceCharges = waiterBill.serviceCharges;
   const taxAmount = waiterBill.taxAmount;
@@ -379,10 +356,12 @@ export const WaiterMobileView: React.FC = () => {
   const handleSendKot = (route: 'counter' | 'direct' = 'counter') => {
     if (cart.length === 0 || !loggedWaiter) return;
 
-    const orderNumber = `ORD-W${Date.now().toString().slice(-4)}`;
+    const orderNumber = dataService.nextOrderNumber();
     const initialStatus = route === 'counter' ? 'counter_review' : 'kot_printed';
 
-    const { kot } = dataService.createOrder({
+    let kot: any;
+    try {
+      ({ kot } = dataService.createOrder({
       orderNumber,
       orderType: isRoomService ? 'room_service' : 'dine_in',
       tableId: !isRoomService ? selectedTable?.id : undefined,
@@ -401,7 +380,12 @@ export const WaiterMobileView: React.FC = () => {
       totalAmount: cartGrandTotal,
       paymentStatus: 'pending',
       status: initialStatus
-    });
+    }));
+    } catch (err: any) {
+      setOrderSentToast(err?.message || 'Order could not be sent');
+      setTimeout(() => setOrderSentToast(null), 4000);
+      return;
+    }
 
     if (route === 'direct') {
       setActiveKot(kot);
@@ -836,7 +820,7 @@ export const WaiterMobileView: React.FC = () => {
           <div className="p-2.5 rounded-2xl bg-stone-900/90 border border-stone-800/80">
             <span className="text-[10px] text-stone-400 block">{t('Base Salary', 'ماہانہ تنخواہ')}</span>
             <span className="text-base font-black text-stone-200 money-num">
-              {formatMoney(loggedWaiter.baseSalary || 25000, settings)}
+              {formatMoney(loggedWaiter.baseSalary || 0, settings)}
             </span>
           </div>
         </div>
@@ -1374,12 +1358,12 @@ export const WaiterMobileView: React.FC = () => {
             <div className="p-4 rounded-2xl bg-stone-950 border border-stone-800 flex items-center justify-between text-xs">
               <div>
                 <span className="text-stone-400 block">{t('Monthly Base Salary:', 'ماہانہ بنیادی تنخواہ:')}</span>
-                <span className="font-bold text-white money-num">{formatMoney(loggedWaiter.baseSalary || 25000, settings)}</span>
+                <span className="font-bold text-white money-num">{formatMoney(loggedWaiter.baseSalary || 0, settings)}</span>
               </div>
               <div className="text-end">
                 <span className="text-stone-400 block">{t('Projected Payout (Base + Commission):', 'تخمینہ شدہ کل ادائیگی:')}</span>
                 <span className="text-base font-black text-emerald-400 money-num">
-                  {formatMoney(((loggedWaiter.baseSalary || 25000) + (waiterStats?.totalCommission || 0)), settings)}
+                  {formatMoney(((loggedWaiter.baseSalary || 0) + (waiterStats?.totalCommission || 0)), settings)}
                 </span>
               </div>
             </div>
@@ -1448,7 +1432,7 @@ export const WaiterMobileView: React.FC = () => {
 
             <div className="space-y-2 max-h-60 overflow-y-auto pe-1">
               {cart.map(item => {
-                const unitPrice = item.selectedVariant ? item.selectedVariant.price : item.menuItem.price;
+                const unitPrice = resolveUnitPrice(item);
                 const modSum = item.selectedModifiers.reduce((s, m) => s + m.price, 0);
 
                 return (
