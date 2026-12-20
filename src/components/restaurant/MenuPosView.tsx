@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useDeferredValue, useCallback } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { 
   MenuItem, 
@@ -546,17 +546,53 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     });
   };
 
+  // Deferred search keeps keystrokes instant on long menus: the input
+  // updates immediately, the (heavier) grid filter follows a frame later.
+  const deferredSearch = useDeferredValue(search);
   const filteredItems = useMemo(() => {
+    const q = deferredSearch.toLowerCase().trim();
     return menuItems.filter(item => {
       const matchCategory = activeCategory === 'all' || item.category === activeCategory;
-      const q = search.toLowerCase().trim();
-      const matchSearch = !q || 
-        item.name.toLowerCase().includes(q) || 
+      const matchSearch = !q ||
+        item.name.toLowerCase().includes(q) ||
         item.nameUrdu.includes(q) ||
         (item.barcode && item.barcode.toLowerCase().includes(q));
       return matchCategory && matchSearch;
     });
-  }, [menuItems, activeCategory, search]);
+  }, [menuItems, activeCategory, deferredSearch]);
+
+  // Category counts computed once per menu change (was: one full filter
+  // per category button on every render, in three separate maps).
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    menuItems.forEach(m => counts.set(m.category, (counts.get(m.category) ?? 0) + 1));
+    return counts;
+  }, [menuItems]);
+  const catCountFor = useCallback(
+    (catId: string) => (catId === 'all' ? menuItems.length : (categoryCounts.get(catId) ?? 0)),
+    [categoryCounts, menuItems.length],
+  );
+
+  const cartItemCount = useMemo(() => cart.reduce((s, i) => s + i.qty, 0), [cart]);
+
+  // Speed keys: "/" jumps to dish search from anywhere on POS (unless the
+  // cashier is already typing in a field); Escape clears the search.
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
+      if (e.key === '/' && !typing) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      } else if (e.key === 'Escape' && target === searchInputRef.current && search) {
+        setSearch('');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [search]);
 
   const handleOpenItem = (item: MenuItem) => {
     if (item.isAvailable === false) {
@@ -1323,12 +1359,24 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
           <div className="relative">
             <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-stone-400" />
             <input
+              ref={searchInputRef}
               type="text"
-              placeholder={t('Search dishes...', 'کھانا تلاش کریں...')}
+              placeholder={t('Search dishes...  ( / )', 'کھانا تلاش کریں...')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full sm:w-52 bg-stone-50 dark:bg-stone-900/90 border border-stone-200 dark:border-stone-700 rounded-xl ps-8 pe-3 py-1.5 text-xs text-stone-900 dark:text-stone-200 placeholder-stone-400 dark:placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full sm:w-56 bg-stone-50 dark:bg-stone-900/90 border border-stone-200 dark:border-stone-700 rounded-xl ps-8 pe-8 py-1.5 text-xs text-stone-900 dark:text-stone-200 placeholder-stone-400 dark:placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => { setSearch(''); searchInputRef.current?.focus(); }}
+                className="absolute end-1.5 top-1/2 -translate-y-1/2 min-h-[28px] min-w-[28px] inline-flex items-center justify-center rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-white cursor-pointer"
+                title={t('Clear search (Esc)', 'تلاش صاف کریں')}
+                aria-label={t('Clear search', 'تلاش صاف کریں')}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -1468,7 +1516,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
             <div className="flex items-center gap-1.5 overflow-x-auto flex-1 pb-1 custom-scrollbar">
               {categoryTabs.map(cat => {
                 const isActive = activeCategory === cat.id;
-                const catCount = cat.id === 'all' ? menuItems.length : menuItems.filter(m => m.category === cat.id).length;
+                const catCount = catCountFor(cat.id);
                 return (
                   <button
                     key={cat.id}
@@ -1528,7 +1576,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
             <div className="flex-1 overflow-y-auto space-y-1.5 pe-1 custom-scrollbar">
               {categoryTabs.map(cat => {
                 const isActive = activeCategory === cat.id;
-                const catCount = cat.id === 'all' ? menuItems.length : menuItems.filter(m => m.category === cat.id).length;
+                const catCount = catCountFor(cat.id);
                 return (
                   <button
                     key={cat.id}
@@ -1563,7 +1611,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
             {filteredItems.map(item => (
               <div
                 key={item.id}
-                className={`group p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800/90 hover:border-amber-500/60 shadow-xs hover:shadow-md transition-all flex flex-col justify-between relative overflow-hidden min-h-[232px] sm:min-h-[250px] min-w-0 w-full ${item.isAvailable === false ? 'opacity-65 grayscale-[40%]' : ''}`}
+                className={`cv-auto group p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800/90 hover:border-amber-500/60 shadow-xs hover:shadow-md transition-all flex flex-col justify-between relative overflow-hidden min-h-[232px] sm:min-h-[250px] min-w-0 w-full ${item.isAvailable === false ? 'opacity-65 grayscale-[40%]' : ''}`}
               >
                 <div>
                   {/* Dish Photo */}
@@ -1575,6 +1623,8 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                       <img
                         src={item.image}
                         alt={item.name}
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                     ) : (
@@ -1748,6 +1798,41 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
               </div>
             ))}
             </div>
+            {filteredItems.length === 0 && (
+              <div className="empty-state mt-3" role="status">
+                <div className="empty-state-icon">
+                  <Search className="h-6 w-6" />
+                </div>
+                <p className="mt-3 font-black text-stone-800 dark:text-white">
+                  {menuItems.length === 0
+                    ? t('Menu is empty — add your first dish', 'مینیو خالی ہے — پہلی ڈش شامل کریں')
+                    : t('No dish matches this search', 'اس تلاش سے کوئی ڈش نہیں ملی')}
+                </p>
+                <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+                  {menuItems.length === 0
+                    ? t('Dishes you add appear here instantly for billing.', 'شامل کی گئی ڈشز بلنگ کے لیے یہاں فوراً آئیں گی۔')
+                    : t('Try a shorter name, a barcode, or clear the search.', 'چھوٹا نام یا بارکوڈ آزمائیں، یا تلاش صاف کریں۔')}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => { setSearch(''); setActiveCategory('all'); searchInputRef.current?.focus(); }}
+                      className="btn-accent min-h-[44px] px-4 py-2 rounded-xl text-xs font-black cursor-pointer"
+                    >
+                      {t('Clear search & show all', 'تلاش صاف کریں — سب دکھائیں')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleOpenAddDish}
+                    className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-black bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> {t('Add Dish', 'نئی ڈش')}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -1792,7 +1877,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                 </button>
               )}
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-400 font-bold font-mono">
-                {cart.reduce((s, i) => s + i.qty, 0)} {t('Items', 'آئٹمز')}
+                {cartItemCount} {t('Items', 'آئٹمز')}
               </span>
             </div>
           </div>
@@ -3062,7 +3147,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
               </h4>
               <div className="space-y-1.5 max-h-56 overflow-y-auto pe-1">
                 {categories.map(cat => {
-                  const itemCount = menuItems.filter(m => m.category === cat.id).length;
+                  const itemCount = catCountFor(cat.id);
                   return (
                     <div
                       key={cat.id}
