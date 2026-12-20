@@ -91,6 +91,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
     if (order.deliveryFee > 0) msg += `Delivery: ${formatMoney(order.deliveryFee, settings)}\n`;
     msg += `Total Amount: ${formatMoney(order.totalAmount, settings)}\n`;
     if ((order.paidAmount || 0) > 0 && order.paymentStatus === 'partial') msg += `Paid: ${formatMoney(order.paidAmount || 0, settings)} · Remaining: ${formatMoney(order.totalAmount - (order.paidAmount || 0), settings)}\n`;
+    if (breakdown.length > 1) msg += `Payment: ${breakdown.map(b => `${METHOD_LABELS[b.method] || b.method}: ${formatMoney(b.amount, settings)}`).join(' • ')}\n`;
     msg += `Thank you for choosing ${settings.businessName}!`;
 
     const link = createWhatsAppLink(order.customerPhone, msg);
