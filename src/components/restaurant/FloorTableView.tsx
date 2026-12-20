@@ -174,7 +174,16 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
     setSettleError('');
   };
 
-  const filteredTables = tables.filter(t => t.floorId === activeFloorId);
+  const filteredTables = React.useMemo(
+    () => tables.filter(t => t.floorId === activeFloorId),
+    [tables, activeFloorId],
+  );
+  const statusCounts = React.useMemo(() => ({
+    vacant: tables.filter(t => t.status === 'vacant').length,
+    occupied: tables.filter(t => t.status === 'occupied').length,
+    billed: tables.filter(t => t.status === 'billed').length,
+    reserved: tables.filter(t => t.status === 'reserved').length,
+  }), [tables]);
 
   const getStatusBadge = (status: TableStatus) => {
     switch (status) {
@@ -459,19 +468,19 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
           <div className="flex items-center gap-2.5 text-[11px] font-bold text-stone-400 flex-wrap">
             <div className="flex items-center gap-1">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              <span>{t('Available', 'خالی')} ({tables.filter(t => t.status === 'vacant').length})</span>
+              <span>{t('Available', 'خالی')} ({statusCounts.vacant})</span>
             </div>
             <div className="flex items-center gap-1">
               <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
-              <span>{t('Dining', 'کھانا جاری')} ({tables.filter(t => t.status === 'occupied').length})</span>
+              <span>{t('Dining', 'کھانا جاری')} ({statusCounts.occupied})</span>
             </div>
             <div className="flex items-center gap-1">
               <span className="h-2 w-2 rounded-full bg-blue-500" />
-              <span>{t('Billed', 'بل تیار')} ({tables.filter(t => t.status === 'billed').length})</span>
+              <span>{t('Billed', 'بل تیار')} ({statusCounts.billed})</span>
             </div>
             <div className="flex items-center gap-1">
               <span className="h-2 w-2 rounded-full bg-amber-500" />
-              <span>{t('Reserved', 'بک')} ({tables.filter(t => t.status === 'reserved').length})</span>
+              <span>{t('Reserved', 'بک')} ({statusCounts.reserved})</span>
             </div>
           </div>
 
@@ -517,7 +526,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
               <div
                 key={table.id}
                 style={{ animationDelay: `${Math.min(tableIdx, 12) * 45}ms` }}
-                className={`table-card-enter p-3 sm:p-4 rounded-3xl glass-card neon-card border transition-all duration-300 hover:-translate-y-1 relative overflow-hidden flex flex-col min-h-[196px] sm:min-h-[205px] min-w-0 shadow-lg group ${
+                className={`cv-auto table-card-enter p-3 sm:p-4 rounded-3xl glass-card neon-card border transition-all duration-300 hover:-translate-y-1 relative overflow-hidden flex flex-col min-h-[196px] sm:min-h-[205px] min-w-0 shadow-lg group ${
                   table.status === 'occupied'
                     ? 'table-glow-occupied border-rose-500/50 bg-rose-950/15'
                     : table.status === 'billed'
