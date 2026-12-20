@@ -25,6 +25,24 @@ export function normalizeSidebarBgMode(mode: string | undefined | null): Sidebar
   return (SIDEBAR_BG_MODES as string[]).includes(mode || '') ? (mode as SidebarBgMode) : 'default';
 }
 
+/** Shown as the Brand Name watermark when no business name is set yet. */
+export const SIDEBAR_BRAND_NAME_FALLBACK = 'Hospitality Cloud ERP';
+
+/**
+ * Restaurant name for the Brand Name watermark. Urdu/Arabic UI prefers the
+ * Urdu name; whitespace-only names count as unset so Brand Name mode never
+ * renders an empty watermark.
+ */
+export function resolveSidebarBrandName(
+  settings: Pick<HotelRestaurantSettings, 'businessName' | 'businessNameUrdu'>,
+  language?: string,
+): string {
+  const urduName = (settings.businessNameUrdu || '').trim();
+  const name = (settings.businessName || '').trim();
+  if (language === 'ur' || language === 'ar') return urduName || name || SIDEBAR_BRAND_NAME_FALLBACK;
+  return name || SIDEBAR_BRAND_NAME_FALLBACK;
+}
+
 export interface ResolvedSidebarBg {
   /** Mode the owner picked in Settings. */
   requestedMode: SidebarBgMode;
