@@ -82,9 +82,19 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
   const [setupMsg, setSetupMsg] = useState<string>('');
 
   // Smart staff login: tiles for staff who have a PIN verifier set.
+  const [staffTick, setStaffTick] = useState(0);
+  useEffect(() => {
+    const refresh = () => setStaffTick(t => t + 1);
+    window.addEventListener('restaurant_db_ready', refresh);
+    window.addEventListener('restaurant_data_updated', refresh);
+    return () => {
+      window.removeEventListener('restaurant_db_ready', refresh);
+      window.removeEventListener('restaurant_data_updated', refresh);
+    };
+  }, []);
   const staffWithPin = useMemo(
     () => dataService.getEmployees().filter(e => e.isActive && (e.pinHash || e.passwordHash)),
-    []
+    [staffTick]
   );
   const [mode, setMode] = useState<'staff' | 'owner'>(() => (staffWithPin.length > 0 ? 'staff' : 'owner'));
   const [selectedStaff, setSelectedStaff] = useState<Employee | null>(() => {
@@ -163,13 +173,14 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
     e.preventDefault();
     if (!recoveryVerified) return;
     const np = recoveryNewPwd.trim();
-    if (np.length < 4) {
-      setRecoveryMsg({ ok: false, text: 'Password must be at least 4 characters.' });
+    if (np.length < 6) {
+      setRecoveryMsg({ ok: false, text: 'Password must be at least 6 characters.' });
       return;
     }
     setRecoveryBusy(true);
+    const owner = dataService.getEmployees().find(e => e.role === 'admin');
     const up = await restaurantSaasService.updatePasswordWithRecovery({
-      username: 'admin',
+      username: (owner as any)?.username || 'admin',
       newPassword: np,
       recoveryToken,
     });
@@ -225,6 +236,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
       let user: Employee | null = null;
       let cloudRejected = false;
       try {
+        if (mode === 'staff') throw new Error('local-pin');
         const r = await fetch('https://api.mbasofthub.com/api/saas/verify-tenant-login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -265,13 +277,30 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
               ...(shopName ? { wifiSsid: `${shopName.replace(/\s+/g, '-')}-Guest` } : {}),
             });
           }
-          dataService.resetAdminPassword(cleanPass);
-          user = dataService.authenticate(d.adminUser || 'admin', cleanPass) || dataService.authenticate('admin', cleanPass);
+          const cloudUser = (d.adminUser || '').toString();
+          const enteredIsAdmin = cleanId.toLowerCase() === 'admin' || (cloudUser && cleanId.toLowerCase() === cloudUser.toLowerCase());
+          if (enteredIsAdmin) {
+            dataService.resetAdminPassword(cleanPass);
+            user = dataService.authenticate(cloudUser || 'admin', cleanPass) || dataService.authenticate('admin', cleanPass);
+          } else {
+            // Cloud verified this identity — map it to the local staff record
+            // by id/username; never silently log staff in as admin.
+            user = dataService.authenticate(cleanId, cleanPass);
+            if (!user) {
+              const match = dataService.getEmployees().find(e => e.isActive && (((e as any).username || '').toLowerCase() === cleanId.toLowerCase() || e.employeeId.toLowerCase() === cleanId.toLowerCase()));
+              if (match) {
+                dataService.saveEmployee({ ...match, loginPassword: cleanPass } as any);
+                user = dataService.authenticate(cleanId, cleanPass);
+              }
+            }
+          }
         } else if (r.status === 401 || r.status === 403 || d?.rejected || (d?.hasCloudAccount && d?.authenticated === false)) {
           cloudRejected = true;
         }
       } catch {}
-      if (!user && !cloudRejected) {
+      // Staff PIN sign-ins are local-only: a cloud 401 must not block a
+      // valid local PIN. Owner password logins respect cloud rejection.
+      if (!user && (!cloudRejected || mode === 'staff')) {
         user = dataService.authenticate(cleanId, cleanPass);
       }
       setIsLoading(false);
@@ -363,8 +392,11 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
               {settings.businessName || 'DineFlow & GrandStay'}
             </h1>
             <p className={`hidden sm:block text-[11px] text-stone-400 truncate ${fontCls}`}>
-              {t('Hotel & Restaurant Management System', settings.businessNameUrdu || 'ہوٹل و ریسٹورنٹ مینجمنٹ سسٹم', 'نظام إدارة الفنادق والمطاعم')}
+              {settings.tagline || t('Hotel & Restaurant Management System', settings.businessNameUrdu || 'ہوٹل و ریسٹورنٹ مینجمنٹ سسٹم', 'نظام إدارة الفنادق والمطاعم')}
             </p>
+            {settings.brandBannerUrl && (
+              <img src={settings.brandBannerUrl} alt="" className="hidden sm:block mt-1 h-8 max-w-[220px] rounded-md object-cover" />
+            )}
           </div>
         </div>
 
