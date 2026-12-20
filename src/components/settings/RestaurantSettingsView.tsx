@@ -6,6 +6,8 @@ import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { processLogoFile, clampLogoScale, logoHeightPx, LOGO_SCALE_MIN, LOGO_SCALE_MAX } from '../../utils/logoImage';
 import { resolveSlipHeader, brandNameFontPx, clampBrandNameScale, clampHeaderImageScale, headerAlignClass, headerFlexJustifyClass, BRAND_NAME_SCALE_MIN, BRAND_NAME_SCALE_MAX, HEADER_IMAGE_SCALE_MIN, HEADER_IMAGE_SCALE_MAX } from '../../utils/slipHeader';
+import { resolveSidebarBg, clampSidebarBgVisibility, normalizeSidebarBgMode, SIDEBAR_BG_VISIBILITY_MIN, SIDEBAR_BG_VISIBILITY_MAX, SidebarBgMode } from '../../utils/sidebarBg';
+import { SidebarBgArt } from '../layout/SidebarBgArt';
 import {
   Settings,
   Save,
@@ -324,6 +326,38 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
   const handleRemoveLogo = () => {
     persistInstantSettings(prev => ({ ...prev, logoUrl: '' }));
     if (logoInputRef.current) logoInputRef.current.value = '';
+  };
+
+  // Sidebar background (glass panel art): Default Art | Custom Image |
+  // Logo | Brand Name | None + visibility slider. Instant-persisted like
+  // the other branding controls, so it syncs and rides backups with settings.
+  const [sidebarBgError, setSidebarBgError] = useState('');
+  const [sidebarBgBusy, setSidebarBgBusy] = useState(false);
+  const sidebarBgInputRef = useRef<HTMLInputElement>(null);
+
+  const handleSidebarBgUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSidebarBgError('');
+    setSidebarBgBusy(true);
+    try {
+      // Same pipeline as logo: PNG/JPG/WebP ≤15MB, downscaled to 1024px.
+      const processed = await processLogoFile(file);
+      persistInstantSettings(prev => ({ ...prev, sidebarBgImageUrl: processed.dataUrl, sidebarBgMode: 'custom' as SidebarBgMode }));
+    } catch (err) {
+      setSidebarBgError(err instanceof Error ? err.message : 'Sidebar tasveer upload nahi ho saki.');
+    } finally {
+      setSidebarBgBusy(false);
+      if (sidebarBgInputRef.current) sidebarBgInputRef.current.value = '';
+    }
+  };
+
+  const setSidebarBgMode = (mode: SidebarBgMode) => {
+    persistInstantSettings(prev => ({ ...prev, sidebarBgMode: mode }));
+  };
+
+  const setSidebarBgVisibility = (value: number) => {
+    persistInstantSettings(prev => ({ ...prev, sidebarBgVisibility: clampSidebarBgVisibility(value) }));
   };
 
   const handleBannerUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1384,10 +1418,127 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
           </div>
         </div>
 
+        {/* Sidebar Background (glass panel art) */}
+        <div className="p-4 rounded-xl bg-stone-900/80 border border-stone-800 space-y-3">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-bold text-amber-300">
+              {t('3. Sidebar Background', '3. سائڈ بار بیک گراؤنڈ')}
+            </h4>
+            <span className="text-[10px] text-stone-400">
+              {t('Glass Panel Art', 'گلاس پینل آرٹ')}
+            </span>
+          </div>
+          <p className="text-[11px] text-stone-400">
+            {t('Sidebar ke peeche glass ke neeche dikhne wali tasveer chunein — default art, apni tasveer, logo ya brand naam.', 'سائڈ بار کے پیچھے گلاس کے نیچے دکھنے والی تصویر چنیں — طے شدہ آرٹ، اپنی تصویر، لوگو یا برانڈ نام۔')}
+          </p>
+
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="flex-1 space-y-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                {([
+                  { id: 'default', label: 'Default Art', labelUr: 'طے شدہ آرٹ' },
+                  { id: 'custom', label: 'Custom Image', labelUr: 'اپنی تصویر' },
+                  { id: 'logo', label: 'Logo', labelUr: 'لوگو' },
+                  { id: 'brand', label: 'Brand Name', labelUr: 'برانڈ نام' },
+                  { id: 'none', label: 'None (Plain Glass)', labelUr: 'کوئی نہیں (سادہ گلاس)' },
+                ] as { id: SidebarBgMode; label: string; labelUr: string }[]).map(m => {
+                  const active = normalizeSidebarBgMode(formData.sidebarBgMode) === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setSidebarBgMode(m.id)}
+                      className={`min-h-[44px] p-2 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                        active
+                          ? 'bg-amber-500 text-black border-amber-400 shadow-md'
+                          : 'bg-stone-950 border-stone-800 text-stone-300 hover:border-amber-500/40'
+                      }`}
+                    >
+                      {t(m.label, m.labelUr)}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {normalizeSidebarBgMode(formData.sidebarBgMode) === 'custom' && (
+                <div className="space-y-1.5">
+                  <input ref={sidebarBgInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleSidebarBgUpload} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" disabled={sidebarBgBusy} onClick={() => sidebarBgInputRef.current?.click()} className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500 text-black text-xs font-bold cursor-pointer disabled:opacity-50">
+                      <Upload className="h-3.5 w-3.5" />
+                      {sidebarBgBusy ? t('Uploading…', 'اپلوڈ ہو رہا ہے…') : t('Upload Sidebar Image', 'سائڈ بار تصویر اپلوڈ کریں')}
+                    </button>
+                    {formData.sidebarBgImageUrl && (
+                      <button type="button" onClick={() => persistInstantSettings(prev => ({ ...prev, sidebarBgImageUrl: '' }))} className="px-3 py-2 rounded-xl bg-stone-800 text-stone-200 text-xs font-bold cursor-pointer">
+                        {t('Remove Image', 'تصویر ہٹائیں')}
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-stone-400">{t('PNG, JPG ya WebP — bari image khud 1024px tak choti ho jati hai.', 'PNG، JPG یا WebP — بڑی تصویر خود 1024px تک چھوٹی ہو جاتی ہے۔')}</p>
+                  {!formData.sidebarBgImageUrl && (
+                    <p className="text-[11px] font-bold text-amber-400">{t('Tasveer upload nahi hui — tab tak default art dikhega.', 'تصویر اپلوڈ نہیں ہوئی — تب تک طے شدہ آرٹ دکھے گا۔')}</p>
+                  )}
+                  {sidebarBgError && <p className="text-[11px] font-bold text-rose-400">{sidebarBgError}</p>}
+                </div>
+              )}
+
+              {normalizeSidebarBgMode(formData.sidebarBgMode) === 'logo' && !formData.logoUrl && (
+                <p className="text-[11px] font-bold text-amber-400">{t('Logo nahi hai — pehle oopar logo upload karein; tab tak default art dikhega.', 'لوگو نہیں ہے — پہلے اوپر لوگو اپلوڈ کریں؛ تب تک طے شدہ آرٹ دکھے گا۔')}</p>
+              )}
+
+              {normalizeSidebarBgMode(formData.sidebarBgMode) !== 'none' && (
+                <div>
+                  <div className="flex items-center justify-between text-[11px] font-bold text-stone-300">
+                    <span>{t('Art Visibility', 'آرٹ کی نمائش')}</span>
+                    <span className="text-amber-300">{clampSidebarBgVisibility(formData.sidebarBgVisibility)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={SIDEBAR_BG_VISIBILITY_MIN}
+                    max={SIDEBAR_BG_VISIBILITY_MAX}
+                    step={5}
+                    value={clampSidebarBgVisibility(formData.sidebarBgVisibility)}
+                    onChange={e => setSidebarBgVisibility(Number(e.target.value))}
+                    className="w-full accent-amber-500 cursor-pointer"
+                    aria-label={t('Art Visibility', 'آرٹ کی نمائش')}
+                  />
+                  <div className="flex justify-between text-[10px] text-stone-400">
+                    <span>{SIDEBAR_BG_VISIBILITY_MIN}%</span>
+                    <span>{SIDEBAR_BG_VISIBILITY_MAX}%</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Live mini-sidebar preview */}
+            <div className="shrink-0 mx-auto sm:mx-0">
+              <p className="text-[10px] font-bold text-stone-400 mb-1.5 text-center">{t('Sidebar Preview', 'سائڈ بار پیش منظر')}</p>
+              <div className="sidebar-art dark preserve-dark relative w-44 h-72 rounded-2xl overflow-hidden border border-amber-500/30 shadow-xl">
+                <SidebarBgArt
+                  bg={resolveSidebarBg(formData)}
+                  logoUrl={formData.logoUrl}
+                  brandName={(language === 'ur' || language === 'ar') ? (formData.businessNameUrdu || formData.businessName || '') : (formData.businessName || '')}
+                />
+                <div className="relative z-[1] p-3 space-y-2">
+                  <div className="flex items-center gap-2 pb-2 border-b border-emerald-500/20">
+                    <div className="h-8 w-8 rounded-xl bg-gradient-to-tr from-emerald-600 to-amber-500 flex items-center justify-center shrink-0 overflow-hidden">
+                      {formData.logoUrl ? <img src={formData.logoUrl} alt="" className="h-full w-full object-cover" /> : <UtensilsCrossed className="h-4 w-4 text-white" />}
+                    </div>
+                    <span className="text-[11px] font-black text-white leading-tight line-clamp-2">{formData.businessName || 'Restaurant'}</span>
+                  </div>
+                  {[t('Dashboard', 'ڈیش بورڈ'), t('POS Menu', 'مینیو و آرڈر'), t('Tables', 'ٹیبلز'), t('Reports', 'رپورٹس')].map((label, i) => (
+                    <div key={label} className={`px-2.5 py-2 rounded-xl text-[11px] font-bold ${i === 0 ? 'sidebar-item-active' : 'text-stone-200'}`}>{label}</div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         {/* Taglines & Brand Slogans */}
         <div className="p-4 rounded-xl bg-stone-900/80 border border-stone-800 space-y-3">
           <h4 className="text-xs font-bold text-amber-300">
-            {t('3. Hospitality Slogans & Taglines', '3. ہوٹل سلوگن و تعارفی جملے')}
+            {t('4. Hospitality Slogans & Taglines', '4. ہوٹل سلوگن و تعارفی جملے')}
           </h4>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
