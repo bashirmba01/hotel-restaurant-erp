@@ -226,5 +226,12 @@ check('SA9 all sync paths use cloudFetch', (ds.match(/cloudFetch\(/g) || []).len
 check('SA10 login success triggers immediate sync', /onLoginSuccess=\{\(user\) => \{[\s\S]{0,500}void dataService\.initCloudSync\(\)/.test(appSrc));
 check('SA11 initCloudSync ensures token before pull', /ensureCloudToken\(\)[\s\S]{0,300}cloudFetch/.test(ds));
 
+// Last-sync honesty: failures never refresh "Last Sync"
+check('LS1 lastSyncTime set on success only', /recordSyncAttempt\(ok: boolean[\s\S]{0,300}if \(ok\) this\.lastCloudSyncTime = now/.test(ds));
+check('LS2 attempt tracked separately with error', ds.includes('lastSyncAttempt') && ds.includes('recordSyncAttempt(false, `HTTP ${res.status}`)'));
+check('LS3 settings never invents now for last sync', !settingsView.includes('e.detail?.time ?? new Date().toLocaleTimeString()') && settingsView.includes('lastSyncTime: e.detail?.time ?? null'));
+check('LS4 failed attempt badge rendered', settingsView.includes('Last attempt failed'));
+check('LS5 all sync paths record attempts', (ds.match(/recordSyncAttempt\(/g) || []).length >= 8);
+
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);
