@@ -4,6 +4,7 @@ import { KhataTransaction, Employee, BanquetBooking, HotelGuest, RestaurantOrder
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { BookOpen, Plus, CheckCircle2, Bike, Building2, Sparkles, ArrowUpRight, ArrowDownLeft, X, Paperclip, MessageCircle } from 'lucide-react';
+import { buildKhataReminderText, resolveWhatsAppConfig } from '../../utils/whatsappCloud';
 
 // Ageing buckets from entry/due date (local days): 0-7 / 8-30 / 31-60 / 60+ din.
 const ageingOf = (dateStr: string): { days: number; bucket: '0-7' | '8-30' | '31-60' | '60plus' } => {
@@ -71,6 +72,8 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
   });
 
   const [payModal, setPayModal] = useState<{ entry: KhataTransaction; amount: number; method: 'cash' | 'card' | 'online'; proof?: { name: string; dataUrl: string }; proofError?: string } | null>(null);
+  const [waMsg, setWaMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const [waSendingId, setWaSendingId] = useState<string | null>(null);
   const [entryProof, setEntryProof] = useState<{ name: string; dataUrl: string } | undefined>(undefined);
   const [entryProofError, setEntryProofError] = useState<string | undefined>(undefined);
 
@@ -282,6 +285,30 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
     if (!entry.phone) return null;
     const digits = entry.phone.replace(/[^0-9]/g, '').replace(/^0/, '92');
     if (digits.length < 10) return null;
+    const waCfg = resolveWhatsAppConfig(settings);
+    // Cloud API configured → send the reminder directly; else wa.me share.
+    if (waCfg.enabled && waCfg.configured) {
+      return (
+        <button
+          type="button"
+          disabled={waSendingId === entry.id}
+          onClick={async () => {
+            if (waSendingId) return;
+            setWaSendingId(entry.id);
+            setWaMsg(null);
+            const res = await dataService.sendWhatsAppMessage(entry.phone || '', buildKhataReminderText(entry, settings), 'khata_reminder');
+            setWaSendingId(null);
+            setWaMsg(res.ok
+              ? { ok: true, text: t(`WhatsApp reminder sent to ${entry.partyName} ✓`, `${entry.partyName} کو واٹس ایپ یاد دہانی بھیج دی گئی ✓`) }
+              : { ok: false, text: `${t('WhatsApp reminder failed', 'واٹس ایپ یاد دہانی ناکام ہوئی')}: ${res.error || ''}` });
+          }}
+          title={t('Send WhatsApp reminder', 'واٹس ایپ یاد دہانی بھیجیں')}
+          className="inline-flex min-h-[40px] items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/40 font-bold text-[11px] ms-1.5 cursor-pointer disabled:opacity-50"
+        >
+          <MessageCircle className="h-3.5 w-3.5" /> {waSendingId === entry.id ? t('Sending…', 'بھیج رہے ہیں…') : t('WhatsApp reminder', 'واٹس ایپ یاد دہانی')}
+        </button>
+      );
+    }
     const text = encodeURIComponent(
       `${settings.businessName || 'Restaurant'} — Khata Statement\n${entry.partyName}\nTotal: ${formatMoney(entry.totalAmount, settings)}\nPaid: ${formatMoney(entry.paidAmount, settings)}\nRemaining: ${formatMoney(rem, settings)}\nDate: ${entry.date}`
     );
@@ -302,6 +329,9 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
     <div className="space-y-5 w-full max-w-[1600px] mx-auto">
       {khataError && (
         <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-xs font-bold text-amber-200">{khataError}</div>
+      )}
+      {waMsg && (
+        <div role="status" className={`fixed top-20 end-4 z-[200] max-w-sm p-3.5 rounded-2xl border text-xs font-bold shadow-2xl ${waMsg.ok ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200' : 'bg-rose-500/15 border-rose-500/40 text-rose-200'}`}>{waMsg.text}</div>
       )}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-3xl glass-card border border-amber-500/30 shadow-xl">
