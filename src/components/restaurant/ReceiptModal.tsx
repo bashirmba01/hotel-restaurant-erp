@@ -9,6 +9,7 @@ import { resolveSlipHeader, brandNameFontPx, headerAlignClass, headerFlexJustify
 import { RealQr } from '../common/RealQr';
 import { resolveUnitPrice } from '../../utils/billing';
 import { paymentBreakdown } from '../../utils/retestFixes';
+import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
 
 const METHOD_LABELS: Record<string, string> = {
   cash: 'Cash',
@@ -52,6 +53,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
   };
 
   const [activeWidth, setActiveWidth] = useState<'58mm' | '80mm' | 'a4'>(custom.paperWidth || '80mm');
+  useBodyScrollLock(!!order);
   const slipHeader = resolveSlipHeader(settings, { imageBasePx: activeWidth === 'a4' ? 64 : 48, imageMaxWidthBasePx: activeWidth === 'a4' ? 220 : 140 });
 
   if (!order) return null;
@@ -115,7 +117,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
 
   return (
     <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in print-reset">
-      <div className={`w-full ${modalMaxWidth} bg-stone-900 rounded-3xl border border-amber-500/30 p-5 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto print-reset`}>
+      <div className={`w-full ${modalMaxWidth} bg-stone-900 rounded-3xl border border-amber-500/30 p-3 sm:p-5 shadow-2xl space-y-3 sm:space-y-4 max-h-[92dvh] overflow-y-auto print-reset`}>
         {/* Modal Top Bar */}
         <div className="flex items-center justify-between pb-3 border-b border-stone-800 no-print">
           <div className="flex items-center gap-2">
@@ -139,7 +141,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
                 key={w}
                 type="button"
                 onClick={() => setActiveWidth(w)}
-                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase transition-all cursor-pointer ${
+                className={`min-h-[36px] px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase transition-all cursor-pointer ${
                   activeWidth === w
                     ? 'bg-amber-500 text-black shadow-xs'
                     : 'text-stone-400 hover:text-white'
@@ -152,14 +154,15 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer"
+            aria-label="Close"
+            className="min-h-[40px] min-w-[40px] p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer inline-flex items-center justify-center shrink-0"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Dynamic Thermal / A4 Printable Receipt Card */}
-        <div className={`print-area ${printWidthClass} bg-white text-black p-4 sm:p-5 rounded-2xl font-mono text-xs shadow-inner space-y-3 mx-auto`}>
+        <div className={`print-area ${printWidthClass} bg-white text-black p-3.5 sm:p-5 rounded-2xl font-mono text-xs shadow-inner space-y-3 mx-auto`}>
           {/* Slip header top: Logo | Brand Name | Logo + Name | Custom Image */}
           {slipHeader.imageUrl && (
             <div className={`flex ${headerFlexJustifyClass(slipHeader.align)} pb-1`}>

@@ -1031,7 +1031,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
             </div>
 
             {/* Thermal Slip Simulation */}
-            <div className={`mx-auto bg-white text-black p-4 rounded-xl font-mono text-xs shadow-2xl space-y-2 border border-gray-300 transition-all ${
+            <div className={`mx-auto bg-white text-black p-4 rounded-xl font-mono text-xs shadow-2xl space-y-2 border border-gray-300 transition-[max-width] ${
               receipt.paperWidth === '58mm' ? 'max-w-[240px] text-[10px]' : 'max-w-[300px]'
             }`}>
               {/* Header */}

@@ -645,5 +645,24 @@ check('SBG-18 watermarks paint above shade with brand text', sbArtCompSrc.indexO
 check('SBG-19 brand name resolver: name, Urdu preference, never empty', resolveSidebarBrandName({ businessName: 'QA Test Restaurant', businessNameUrdu: '' }, 'en') === 'QA Test Restaurant' && resolveSidebarBrandName({ businessName: 'QA Test Restaurant', businessNameUrdu: 'کیو اے ریسٹورنٹ' }, 'ur') === 'کیو اے ریسٹورنٹ' && resolveSidebarBrandName({ businessName: 'QA Test Restaurant', businessNameUrdu: '' }, 'ur') === 'QA Test Restaurant' && resolveSidebarBrandName({ businessName: '   ', businessNameUrdu: '' }, 'en') === SIDEBAR_BRAND_NAME_FALLBACK && SIDEBAR_BRAND_NAME_FALLBACK.length > 0);
 check('SBG-20 sidebar + preview pass resolved brand name', sidebarSrcArt.includes('resolveSidebarBrandName(settings, language)') && settingsSrcSbg.includes('resolveSidebarBrandName(formData, language)'));
 
+// Mobile POS/thermal fixes (virtual-mobile QA 390x844)
+const appSrcMob = src('src/App.tsx');
+check('MOB-1 page-enter leaves no persistent transform (fixed modals anchor to viewport)', /@keyframes pageEnter \{[\s\S]{0,400}to \{ opacity: 1; transform: none; \}/.test(cssSrcArt) && cssSrcArt.includes('.page-enter { animation: pageEnter 0.28s ease backwards; }'));
+check('MOB-2 cardEnter ends transform:none + backwards fill', /@keyframes cardEnter \{[\s\S]{0,300}to \{ opacity: 1; transform: none; \}/.test(cssSrcArt) && cssSrcArt.includes('.table-card-enter { animation: cardEnter 0.35s ease backwards; }'));
+check('MOB-3 tab change + table select reset scroll to top', /handleTabChange[\s\S]{0,500}window\.scrollTo\(0, 0\)/.test(appSrcMob) && /handleSelectTableForOrder[\s\S]{0,200}window\.scrollTo\(0, 0\)/.test(appSrcMob));
+check('MOB-4 modal backdrops scroll instead of clipping card top', cssSrcArt.includes('div.fixed.inset-0[class*="items-center"]') && cssSrcArt.includes('overscroll-behavior: contain') && cssSrcArt.includes('margin-top: auto'));
+check('MOB-5 receipt modal uses dvh + tight mobile padding', src('src/components/restaurant/ReceiptModal.tsx').includes('max-h-[92dvh]') && src('src/components/restaurant/ReceiptModal.tsx').includes('p-3 sm:p-5 shadow-2xl'));
+check('MOB-6 no 92vh left in POS/receipt/banquet modals', !pos.includes('max-h-[92vh]') && !src('src/components/restaurant/ReceiptModal.tsx').includes('92vh') && !src('src/components/banquet/BanquetBookingView.tsx').includes('92vh'));
+check('MOB-7 dish photo hides on error (no alt-text spill)', pos.includes('onError={(e) => { e.currentTarget.style.display = \'none\'; }}') && pos.includes('alt=""'));
+check('MOB-8 variant chips wrap instead of clipping', pos.includes('flex flex-wrap items-center gap-1 py-0.5') && !pos.includes('overflow-x-auto no-scrollbar py-0.5'));
+check('MOB-9 body scroll lock hook wired in POS + receipt + tables', src('src/utils/useBodyScrollLock.ts').includes("document.body.style.overflow = 'hidden'") && pos.includes('useBodyScrollLock(!!selectedItemForModal') && src('src/components/restaurant/ReceiptModal.tsx').includes('useBodyScrollLock(!!order)') && src('src/components/restaurant/FloorTableView.tsx').includes('useBodyScrollLock(tableModalOpen'));
+check('MOB-10 cv-auto intrinsic size matches real card height', cssSrcArt.includes('contain-intrinsic-size: auto 430px'));
+check('MOB-11 AI button clears POS sticky checkout bar on mobile', aiSrcArt.includes('bottom-[calc(9.25rem+env(safe-area-inset-bottom))]'));
+check('MOB-12 receipt width buttons are tappable (>=36px)', src('src/components/restaurant/ReceiptModal.tsx').includes('min-h-[36px] px-3 py-1.5'));
+check('MOB-13 modal close (X) buttons are >=40px tap targets', !pos.includes('className="p-1.5 rounded-xl text-stone-400') && src('src/components/restaurant/KotModal.tsx').includes('min-h-[40px] min-w-[40px] p-1.5 rounded-xl') && src('src/components/restaurant/FloorTableView.tsx').includes('min-h-[40px] min-w-[40px] p-1.5 rounded-xl'));
+check('MOB-14 dish-card action row fits card width (no clipped add button)', pos.includes('flex items-center gap-1 w-full') && pos.includes('flex-1 min-h-[40px] min-w-0 sm:min-w-[44px]'));
+check('MOB-15 mobile modal cap does not override max-w utilities', cssSrcArt.includes('.fixed.inset-0 > div:not(.absolute):not([class*="max-w-"])'));
+check('MOB-16 receipt preview shows real paper width on screen', cssSrcArt.includes('.print-area.width-58mm { width: 58mm; max-width: 100%;') && cssSrcArt.includes('.print-area.width-80mm { width: 80mm; max-width: 100%; }'));
+
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

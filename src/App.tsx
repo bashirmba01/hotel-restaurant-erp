@@ -215,6 +215,10 @@ const AppContent: React.FC = () => {
       return;
     }
     setActiveTab(target);
+    // Mobile: a new view must open at the top. Without this the browser
+    // keeps the previous view's scroll offset, so POS/Tables open
+    // mid-page and content appears to jump in late.
+    window.scrollTo(0, 0);
     if (target === 'khata' && (subTab === 'receivables' || subTab === 'payables' || subTab === 'riders')) {
       setKhataSubTab(subTab);
     }
@@ -266,6 +270,7 @@ const AppContent: React.FC = () => {
   const handleSelectTableForOrder = (tableId: string) => {
     setSelectedTableId(tableId);
     setActiveTab('pos');
+    window.scrollTo(0, 0);
   };
 
   if (saasLocked) {
