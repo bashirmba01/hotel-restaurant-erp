@@ -6,7 +6,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { processLogoFile, clampLogoScale, logoHeightPx, LOGO_SCALE_MIN, LOGO_SCALE_MAX } from '../../utils/logoImage';
 import { resolveSlipHeader, brandNameFontPx, clampBrandNameScale, clampHeaderImageScale, headerAlignClass, headerFlexJustifyClass, BRAND_NAME_SCALE_MIN, BRAND_NAME_SCALE_MAX, HEADER_IMAGE_SCALE_MIN, HEADER_IMAGE_SCALE_MAX } from '../../utils/slipHeader';
-import { resolveSidebarBg, clampSidebarBgVisibility, normalizeSidebarBgMode, SIDEBAR_BG_VISIBILITY_MIN, SIDEBAR_BG_VISIBILITY_MAX, SidebarBgMode } from '../../utils/sidebarBg';
+import { resolveSidebarBg, resolveSidebarBrandName, clampSidebarBgVisibility, normalizeSidebarBgMode, SIDEBAR_BG_VISIBILITY_MIN, SIDEBAR_BG_VISIBILITY_MAX, SidebarBgMode } from '../../utils/sidebarBg';
 import { SidebarBgArt } from '../layout/SidebarBgArt';
 import {
   Settings,
@@ -1517,7 +1517,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
                 <SidebarBgArt
                   bg={resolveSidebarBg(formData)}
                   logoUrl={formData.logoUrl}
-                  brandName={(language === 'ur' || language === 'ar') ? (formData.businessNameUrdu || formData.businessName || '') : (formData.businessName || '')}
+                  brandName={resolveSidebarBrandName(formData, language)}
                 />
                 <div className="relative z-[1] p-3 space-y-2">
                   <div className="flex items-center gap-2 pb-2 border-b border-emerald-500/20">
