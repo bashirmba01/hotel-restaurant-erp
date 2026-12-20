@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { computeBill, clampDiscount, computeSubtotal, resolveUnitPrice, portionMultiplier } from '../src/utils/billing.ts';
 import { formatMoney } from '../src/utils/money.ts';
 import { validateLogoFile, computeDownscale, clampLogoScale, logoHeightPx, logoMaxWidthPx } from '../src/utils/logoImage.ts';
+import { resolveSidebarBg, clampSidebarBgVisibility, normalizeSidebarBgMode, DEFAULT_SIDEBAR_ART_URL } from '../src/utils/sidebarBg.ts';
 
 let pass = 0, fail = 0;
 const check = (name, cond, extra = '') => {
@@ -597,14 +598,45 @@ check('RT2-8e claim-check counter (nonce re-read)', ds.includes('claimSeq(') && 
 const cssSrcArt = src('src/index.css');
 const sidebarSrcArt = src('src/components/layout/Sidebar.tsx');
 const aiSrcArt = src('src/components/ai/HotelAIAssistantWidget.tsx');
-check('ART-1 sidebar art asset referenced in CSS', cssSrcArt.includes("url('/sidebar-art.webp')") && cssSrcArt.includes('.sidebar-art::before'));
-check('ART-2 art overlay 88%->55% + glass veil', cssSrcArt.includes('rgba(7, 11, 10, 0.88)') && cssSrcArt.includes('rgba(7, 11, 10, 0.55)') && /\.sidebar-art::after[\s\S]{0,300}backdrop-filter/.test(cssSrcArt));
+const sbBgSrc = src('src/utils/sidebarBg.ts');
+const sbArtCompSrc = src('src/components/layout/SidebarBgArt.tsx');
+check('ART-1 default art asset wired via resolver + art layer', sbBgSrc.includes("'/sidebar-art.webp'") && cssSrcArt.includes('.sidebar-bg-layer') && sbArtCompSrc.includes('sidebar-bg-img'));
+check('ART-2 shade overlay 88%->55% + glass veil', cssSrcArt.includes('.sidebar-bg-shade') && cssSrcArt.includes('rgba(7, 11, 10, 0.88)') && cssSrcArt.includes('rgba(7, 11, 10, 0.55)') && /\.sidebar-art::after[\s\S]{0,300}backdrop-filter/.test(cssSrcArt));
 check('ART-3 gold edge glow on sidebar-art', cssSrcArt.includes('rgba(212, 175, 55, 0.38)') && cssSrcArt.includes('inset -20px 0 30px'));
 check('ART-4 desktop aside + drawer carry sidebar-art dark panel', (sidebarSrcArt.match(/sidebar-art dark preserve-dark/g) || []).length === 2);
 check('ART-5 light theme keeps dark art panel', cssSrcArt.includes('html:not(.dark) .sidebar-art') && cssSrcArt.includes('html:not(.dark) .sidebar-art .sidebar-item-active'));
 check('ART-6 login art layer + glass card wired', login.includes('login-art') && login.includes('login-glass-card') && cssSrcArt.includes('.login-art'));
 check('ART-7 AI floating button uses SVG sparkles, no robot emoji', !aiSrcArt.includes('🤖') && aiSrcArt.includes('<Sparkles className="w-6 h-6'));
 check('ART-8 sidebar-art keeps sticky positioning (no position override)', !/\.sidebar-art \{[^}]*position:/.test(cssSrcArt));
+
+// Sidebar background customization (Settings → Sidebar Background):
+// Default Art | Custom Image | Logo | Brand Name | None + visibility.
+const sbDefault = resolveSidebarBg({});
+check('SBG-1 default mode shows built-in art', sbDefault.mode === 'default' && sbDefault.showArt && sbDefault.imageUrl === DEFAULT_SIDEBAR_ART_URL && sbDefault.fallback === null);
+const sbCustom = resolveSidebarBg({ sidebarBgMode: 'custom', sidebarBgImageUrl: 'data:image/png;base64,AAA' });
+check('SBG-2 custom image used when uploaded', sbCustom.mode === 'custom' && sbCustom.imageUrl === 'data:image/png;base64,AAA' && sbCustom.showArt);
+const sbCustomMissing = resolveSidebarBg({ sidebarBgMode: 'custom', sidebarBgImageUrl: '' });
+check('SBG-3 custom without image falls back to default art', sbCustomMissing.mode === 'default' && sbCustomMissing.fallback === 'custom_missing' && sbCustomMissing.imageUrl === DEFAULT_SIDEBAR_ART_URL);
+const sbLogo = resolveSidebarBg({ sidebarBgMode: 'logo', logoUrl: 'data:image/png;base64,LOGO' });
+check('SBG-4 logo mode shows logo watermark, no cover art', sbLogo.mode === 'logo' && sbLogo.showLogoWatermark && !sbLogo.showArt);
+const sbLogoMissing = resolveSidebarBg({ sidebarBgMode: 'logo', logoUrl: '' });
+check('SBG-5 logo without logo falls back to default art + hint flag', sbLogoMissing.mode === 'default' && sbLogoMissing.fallback === 'logo_missing' && sbLogoMissing.showArt);
+const sbBrand = resolveSidebarBg({ sidebarBgMode: 'brand' });
+check('SBG-6 brand mode watermark only', sbBrand.mode === 'brand' && sbBrand.showBrandWatermark && !sbBrand.showArt && !sbBrand.showLogoWatermark);
+const sbNone = resolveSidebarBg({ sidebarBgMode: 'none' });
+check('SBG-7 none mode is plain glass (no art/watermark)', sbNone.mode === 'none' && !sbNone.showArt && !sbNone.showLogoWatermark && !sbNone.showBrandWatermark);
+check('SBG-8 visibility clamp + opacity', clampSidebarBgVisibility(150) === 100 && clampSidebarBgVisibility(-5) === 0 && clampSidebarBgVisibility(undefined) === 100 && clampSidebarBgVisibility(40) === 40 && resolveSidebarBg({ sidebarBgVisibility: 40 }).opacity === 0.4);
+check('SBG-9 invalid mode normalizes to default', normalizeSidebarBgMode('bogus') === 'default' && resolveSidebarBg({ sidebarBgMode: 'bogus' }).mode === 'default');
+const typesSrcSbg = src('src/types/index.ts');
+check('SBG-10 settings carry sidebarBg fields', typesSrcSbg.includes('sidebarBgMode') && typesSrcSbg.includes('sidebarBgImageUrl') && typesSrcSbg.includes('sidebarBgVisibility'));
+check('SBG-11 sidebarBg rides sync + backup (not credential-stripped)', !/CREDENTIAL_FIELDS = \[[^\]]*sidebarBg/.test(ds) && ds.includes('exportFullBackup') && /IDB_KEYS/.test(ds));
+check('SBG-12 sidebar renders art layer in aside + drawer', (sidebarSrcArt.match(/\{sidebarBgArt\}/g) || []).length === 2 && sidebarSrcArt.includes('resolveSidebarBg(settings)'));
+const settingsSrcSbg = src('src/components/settings/RestaurantSettingsView.tsx');
+check('SBG-13 settings section: modes + upload + slider + preview', settingsSrcSbg.includes('3. Sidebar Background') && settingsSrcSbg.includes('handleSidebarBgUpload') && settingsSrcSbg.includes('setSidebarBgVisibility') && settingsSrcSbg.includes('Sidebar Preview') && settingsSrcSbg.includes('resolveSidebarBg(formData)'));
+check('SBG-14 upload uses logo pipeline (15MB cap + 1024px downscale)', /handleSidebarBgUpload[\s\S]{0,500}processLogoFile\(file\)/.test(settingsSrcSbg) && settingsSrcSbg.includes("sidebarBgMode: 'custom'"));
+check('SBG-15 CSS art layer + shade + watermarks + RTL mirror', cssSrcArt.includes('.sidebar-bg-logo') && cssSrcArt.includes('.sidebar-bg-brand') && cssSrcArt.includes('[dir="rtl"] .sidebar-bg-shade') && cssSrcArt.includes('[dir="rtl"] .sidebar-bg-img'));
+const langSrcSbg = src('src/context/LanguageContext.tsx');
+check('SBG-16 Roman Urdu labels for sidebar background', langSrcSbg.includes("'Art Visibility': 'Art Kitna Dikhay'") && langSrcSbg.includes("'Custom Image': 'Apni Tasveer'") && langSrcSbg.includes("'None (Plain Glass)': 'Koi Nahi (Saada Glass)'"));
 
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);
