@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { computeBill, clampDiscount, computeSubtotal, resolveUnitPrice, portionMultiplier } from '../src/utils/billing.ts';
 import { formatMoney } from '../src/utils/money.ts';
 import { validateLogoFile, computeDownscale, clampLogoScale, logoHeightPx, logoMaxWidthPx } from '../src/utils/logoImage.ts';
-import { resolveSidebarBg, clampSidebarBgVisibility, normalizeSidebarBgMode, DEFAULT_SIDEBAR_ART_URL } from '../src/utils/sidebarBg.ts';
+import { resolveSidebarBg, resolveSidebarBrandName, SIDEBAR_BRAND_NAME_FALLBACK, clampSidebarBgVisibility, normalizeSidebarBgMode, DEFAULT_SIDEBAR_ART_URL } from '../src/utils/sidebarBg.ts';
 
 let pass = 0, fail = 0;
 const check = (name, cond, extra = '') => {
@@ -637,6 +637,13 @@ check('SBG-14 upload uses logo pipeline (15MB cap + 1024px downscale)', /handleS
 check('SBG-15 CSS art layer + shade + watermarks + RTL mirror', cssSrcArt.includes('.sidebar-bg-logo') && cssSrcArt.includes('.sidebar-bg-brand') && cssSrcArt.includes('[dir="rtl"] .sidebar-bg-shade') && cssSrcArt.includes('[dir="rtl"] .sidebar-bg-img'));
 const langSrcSbg = src('src/context/LanguageContext.tsx');
 check('SBG-16 Roman Urdu labels for sidebar background', langSrcSbg.includes("'Art Visibility': 'Art Kitna Dikhay'") && langSrcSbg.includes("'Custom Image': 'Apni Tasveer'") && langSrcSbg.includes("'None (Plain Glass)': 'Koi Nahi (Saada Glass)'"));
+// Regression guard: the shade once carried an opaque base gradient that
+// painted over the art/logo/brand layers, hiding every watermark.
+const shadeBlock = (cssSrcArt.match(/\.sidebar-bg-shade \{[^}]*\}/) || [''])[0];
+check('SBG-17 shade is translucent-only (no opaque layer hides watermarks)', shadeBlock.includes('rgba(7, 11, 10, 0.88)') && !/#[0-9a-fA-F]{3,8}/.test(shadeBlock) && !/linear-gradient\(180deg/.test(shadeBlock));
+check('SBG-18 watermarks paint above shade with brand text', sbArtCompSrc.indexOf('sidebar-bg-shade') > -1 && sbArtCompSrc.indexOf('sidebar-bg-brand') > sbArtCompSrc.indexOf('sidebar-bg-shade') && sbArtCompSrc.indexOf('sidebar-bg-logo') > sbArtCompSrc.indexOf('sidebar-bg-shade') && sbArtCompSrc.includes('showBrandWatermark && brandName') && sbArtCompSrc.includes('{brandName}'));
+check('SBG-19 brand name resolver: name, Urdu preference, never empty', resolveSidebarBrandName({ businessName: 'QA Test Restaurant', businessNameUrdu: '' }, 'en') === 'QA Test Restaurant' && resolveSidebarBrandName({ businessName: 'QA Test Restaurant', businessNameUrdu: 'کیو اے ریسٹورنٹ' }, 'ur') === 'کیو اے ریسٹورنٹ' && resolveSidebarBrandName({ businessName: 'QA Test Restaurant', businessNameUrdu: '' }, 'ur') === 'QA Test Restaurant' && resolveSidebarBrandName({ businessName: '   ', businessNameUrdu: '' }, 'en') === SIDEBAR_BRAND_NAME_FALLBACK && SIDEBAR_BRAND_NAME_FALLBACK.length > 0);
+check('SBG-20 sidebar + preview pass resolved brand name', sidebarSrcArt.includes('resolveSidebarBrandName(settings, language)') && settingsSrcSbg.includes('resolveSidebarBrandName(formData, language)'));
 
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);
