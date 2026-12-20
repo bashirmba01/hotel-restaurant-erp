@@ -592,5 +592,19 @@ check('RT2-8c ping fires after IDB write lands', ds.includes('idb.set(key, value
 check('RT2-8d dashboard polls IDB for Rokar freshness', dashSrc.includes("refreshFromIdb(['orders', 'khata_ledger', 'expenses'])"));
 check('RT2-8e claim-check counter (nonce re-read)', ds.includes('claimSeq(') && ds.includes('this.tabId') && ds.includes("split('|')[0]"));
 
+// Sidebar art (Awais glass-art round): artwork + glass veil + gold edge,
+// dark panel in both themes, login art, premium AI icon (no robot emoji).
+const cssSrcArt = src('src/index.css');
+const sidebarSrcArt = src('src/components/layout/Sidebar.tsx');
+const aiSrcArt = src('src/components/ai/HotelAIAssistantWidget.tsx');
+check('ART-1 sidebar art asset referenced in CSS', cssSrcArt.includes("url('/sidebar-art.webp')") && cssSrcArt.includes('.sidebar-art::before'));
+check('ART-2 art overlay 88%->55% + glass veil', cssSrcArt.includes('rgba(7, 11, 10, 0.88)') && cssSrcArt.includes('rgba(7, 11, 10, 0.55)') && /\.sidebar-art::after[\s\S]{0,300}backdrop-filter/.test(cssSrcArt));
+check('ART-3 gold edge glow on sidebar-art', cssSrcArt.includes('rgba(212, 175, 55, 0.38)') && cssSrcArt.includes('inset -20px 0 30px'));
+check('ART-4 desktop aside + drawer carry sidebar-art dark panel', (sidebarSrcArt.match(/sidebar-art dark preserve-dark/g) || []).length === 2);
+check('ART-5 light theme keeps dark art panel', cssSrcArt.includes('html:not(.dark) .sidebar-art') && cssSrcArt.includes('html:not(.dark) .sidebar-art .sidebar-item-active'));
+check('ART-6 login art layer + glass card wired', login.includes('login-art') && login.includes('login-glass-card') && cssSrcArt.includes('.login-art'));
+check('ART-7 AI floating button uses SVG sparkles, no robot emoji', !aiSrcArt.includes('🤖') && aiSrcArt.includes('<Sparkles className="w-6 h-6'));
+check('ART-8 sidebar-art keeps sticky positioning (no position override)', !/\.sidebar-art \{[^}]*position:/.test(cssSrcArt));
+
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

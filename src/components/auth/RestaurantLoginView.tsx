@@ -364,7 +364,9 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
 
   return (
     <div className="min-h-screen bg-stone-950 text-stone-100 flex flex-col selection:bg-emerald-500 selection:text-black font-['Outfit',sans-serif] relative overflow-x-hidden">
-      {/* Ambient Awais gradient backdrop (no external images) */}
+      {/* Awais art backdrop: cloche/steam artwork, soft side panel behind the glass card */}
+      <div className="login-art" aria-hidden="true" />
+      {/* Ambient Awais gradient backdrop */}
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
         <div className="absolute -top-32 -start-32 w-96 h-96 rounded-full bg-emerald-500/15 blur-3xl" />
         <div className="absolute -bottom-40 -end-24 w-[28rem] h-[28rem] rounded-full bg-amber-500/10 blur-3xl" />
@@ -428,7 +430,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
       </header>
 
       <main className="relative flex-1 flex items-center justify-center p-3 sm:p-6 z-10">
-        <div className="w-full max-w-md rounded-3xl bg-stone-900/80 border border-emerald-500/25 backdrop-blur-md shadow-2xl p-5 sm:p-7">
+        <div className="w-full max-w-md rounded-3xl bg-stone-900/80 border border-emerald-500/25 backdrop-blur-md shadow-2xl p-5 sm:p-7 login-glass-card">
           {isTrialLink && (
             <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-400/15 to-amber-400/15 border border-emerald-400/35 text-xs flex items-center justify-between gap-2">
               <div className="min-w-0">

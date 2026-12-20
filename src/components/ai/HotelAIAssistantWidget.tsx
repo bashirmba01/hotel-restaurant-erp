@@ -1165,7 +1165,10 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
           title={isUrdu ? 'ہوٹل و ریسٹورنٹ AI روبوٹ (ڈریگ کر کے کہیں بھی لے جائیں / کلک کریں)' : 'Smart AI Copilot (Drag to reposition / Click to open)'}
           aria-label="AI Assistant"
         >
-          <span className="text-2xl leading-none select-none">🤖</span>
+          <span className="relative flex items-center justify-center" aria-hidden="true">
+            <Sparkles className="w-6 h-6 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
+            <span className="absolute -bottom-1 -start-1 h-2 w-2 rounded-full bg-emerald-300 ring-2 ring-amber-500/50" />
+          </span>
           <span className="flex h-2.5 w-2.5 absolute top-0 end-0">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 border border-white" />
@@ -1195,8 +1198,8 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
             {/* Header */}
             <header className="px-4 py-3.5 border-b border-stone-800 bg-stone-950/90 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 via-orange-500 to-amber-300 text-black flex items-center justify-center font-black text-lg shadow-md shadow-amber-500/20 shrink-0">
-                  ⚡
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 via-orange-500 to-amber-300 text-black flex items-center justify-center shadow-md shadow-amber-500/20 shrink-0">
+                  <Sparkles className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
