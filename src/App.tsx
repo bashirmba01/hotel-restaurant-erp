@@ -268,6 +268,9 @@ const AppContent: React.FC = () => {
           dataService.setCurrentUser(user);
           setCurrentUser(user);
           setActiveTab(getInitialTabForRole(user.role));
+          // Owner cloud login just stored a tenant token — sync now instead
+          // of waiting for the 5-minute interval.
+          void dataService.initCloudSync();
         }}
       />
     );
