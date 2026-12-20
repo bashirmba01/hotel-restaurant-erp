@@ -26,6 +26,7 @@ import {
   ComboDeal,
   TableReservation,
   WastageEntry,
+  WaMessageLogEntry,
 } from '../types';
 import { expandCartItemForKot, reservationConflicts, wastageLineCost } from '../utils/advanced';
 import { 
@@ -47,9 +48,10 @@ import { getRestaurantTenantDomain, restaurantSaasService } from './saasSubscrip
 import { hashCredential, verifyCredential, isCredentialHash } from '../utils/credentialHash';
 import { computeBill, computeSubtotal, portionMultiplier } from '../utils/billing';
 import { nextOrderSeq, nextKotSeq } from '../utils/retestFixes';
+import { normalizePhone, resolveWhatsAppConfig, sendWhatsAppAlert, WhatsAppSendResult } from '../utils/whatsappCloud';
 
 // Credential fields must never leave this device: not in cloud sync payloads, not in backups.
-const CREDENTIAL_FIELDS = ['loginPin', 'loginPassword', 'pinHash', 'passwordHash', 'wifiPassword', 'lanSyncPin'];
+const CREDENTIAL_FIELDS = ['loginPin', 'loginPassword', 'pinHash', 'passwordHash', 'wifiPassword', 'lanSyncPin', 'waAccessToken'];
 export function stripCredentials<T>(value: T): T {
   if (Array.isArray(value)) return value.map((v) => stripCredentials(v)) as T;
   if (value && typeof value === 'object') {
@@ -64,6 +66,27 @@ export function stripCredentials<T>(value: T): T {
 }
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12h — a shared counter terminal must not stay logged in forever
+
+/**
+ * Settings secrets are device-local (stripped before sync/backup), so a
+ * cloud pull or backup restore must never wipe them: when the incoming
+ * settings copy has a secret missing/blank, this device's value survives.
+ */
+export function preserveSettingsSecrets(local: any, remote: any): any {
+  if (!remote || typeof remote !== 'object') return remote;
+  const out: Record<string, any> = { ...remote };
+  const secretKeys = ['waAccessToken', 'lanSyncPin'];
+  for (const k of secretKeys) {
+    if ((!out[k] || String(out[k]).trim() === '') && local && local[k]) out[k] = local[k];
+  }
+  if (local?.receiptCustom?.wifiPassword) {
+    const remoteWifi = out.receiptCustom?.wifiPassword;
+    if (!remoteWifi || String(remoteWifi).trim() === '') {
+      out.receiptCustom = { ...(out.receiptCustom || {}), wifiPassword: local.receiptCustom.wifiPassword };
+    }
+  }
+  return out;
+}
 
 /**
  * Round 15 (D1): merge local + cloud order lists without losing work.
@@ -158,7 +181,7 @@ const IDB_KEYS = new Set([
   'hotel_rooms', 'hotel_guests', 'room_folios', 'employees',
   'categories', 'expenses', 'raw_materials', 'banquet_bookings',
   'customers', 'held_orders', 'void_audits', 'khata_ledger', 'batch_logs',
-  'settings', 'reservations', 'combos', 'wastage_log',
+  'settings', 'reservations', 'combos', 'wastage_log', 'wa_message_log',
 ]);
 
 const PREFIX = getTenantStoragePrefix();
@@ -598,6 +621,50 @@ class HotelRestaurantDataService {
     try { if (typeof window !== 'undefined') localStorage.setItem(`${PREFIX}settings_customized`, '1'); } catch {}
     this.setStorage('settings', updated);
     return updated;
+  }
+
+  // WhatsApp Cloud API: every send attempt is logged (newest first, capped).
+  getWaMessageLog(): WaMessageLogEntry[] {
+    const rows = this.getStorage<WaMessageLogEntry[]>('wa_message_log', []);
+    return Array.isArray(rows) ? rows : [];
+  }
+
+  appendWaMessageLog(entry: WaMessageLogEntry): void {
+    const rows = [entry, ...this.getWaMessageLog()].slice(0, 200);
+    this.setStorage('wa_message_log', rows);
+  }
+
+  /**
+   * Send one WhatsApp message via Meta Cloud API using the saved settings.
+   * Logs the attempt either way. Returns the provider result (never throws).
+   */
+  async sendWhatsAppMessage(toRaw: string, body: string, kind: WaMessageLogEntry['kind']): Promise<WhatsAppSendResult> {
+    const cfg = resolveWhatsAppConfig(this.getSettings());
+    const to = normalizePhone(toRaw);
+    const logAndReturn = (res: WhatsAppSendResult): WhatsAppSendResult => {
+      this.appendWaMessageLog({
+        id: `wa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        to: to || String(toRaw || ''),
+        provider: 'whatsapp-cloud',
+        template: cfg.templateName || 'text',
+        status: res.ok ? 'sent' : 'failed',
+        error: res.ok ? undefined : res.error,
+        messageId: res.messageId ?? null,
+        kind,
+        at: new Date().toISOString(),
+      });
+      return res;
+    };
+    if (!cfg.enabled) return logAndReturn({ ok: false, error: 'WhatsApp alerts are not enabled in Settings.' });
+    if (!cfg.configured) return logAndReturn({ ok: false, error: 'WhatsApp Phone Number ID / access token missing in Settings.' });
+    if (!to) return logAndReturn({ ok: false, error: `Invalid recipient phone: ${toRaw || '(empty)'}` });
+    const res = await sendWhatsAppAlert(to, body, {
+      phoneNumberId: cfg.phoneNumberId,
+      accessToken: cfg.accessToken,
+      templateName: cfg.templateName,
+      templateLang: cfg.templateLang,
+    });
+    return logAndReturn(res);
   }
 
   // Resolve any human/AI category string to valid MenuCategory ID (auto-creating if truly custom)
@@ -2872,6 +2939,11 @@ class HotelRestaurantDataService {
             for (const [k, v] of entries) {
               if (IDB_KEYS.has(k) && v !== undefined && v !== null) {
                 let value = v;
+                if (k === 'settings' && v && typeof v === 'object') {
+                  // Cloud settings carry no secrets by design — keep this
+                  // device's WhatsApp token / Wi-Fi password / LAN PIN.
+                  value = preserveSettingsSecrets(this.dataCache.get('settings'), v);
+                }
                 if (k === 'orders' && Array.isArray(v)) {
                   // Round 15 (D1): never let a cloud snapshot overwrite a
                   // newer local order (own incremental KOTs vanished from
@@ -3068,8 +3140,14 @@ class HotelRestaurantDataService {
       // Backups strip credentials by design — importing must never wipe
       // this device's PIN/password verifiers (lockout prevention).
       const localEmployees = this.getEmployees();
+      const localSettings = this.dataCache.get('settings');
       for (const k of keys) {
         let v = data[k];
+        if (k === 'settings' && v && typeof v === 'object') {
+          // Backups strip secrets — restoring must not wipe this device's
+          // WhatsApp token / Wi-Fi password / LAN PIN.
+          v = preserveSettingsSecrets(localSettings, v);
+        }
         if (k === 'employees' && Array.isArray(v)) {
           v = v.map((remote: Employee) => {
             const mine = localEmployees.find(e => e.id === remote.id || e.employeeId === remote.employeeId);

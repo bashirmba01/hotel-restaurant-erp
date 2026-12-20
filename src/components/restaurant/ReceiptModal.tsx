@@ -5,6 +5,7 @@ import { Printer, X, Receipt, Wifi, QrCode, Send } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { createWhatsAppLink } from '../../utils/whatsapp';
+import { buildReceiptWhatsAppText, resolveWhatsAppConfig } from '../../utils/whatsappCloud';
 import { resolveSlipHeader, brandNameFontPx, headerAlignClass, headerFlexJustifyClass } from '../../utils/slipHeader';
 import { RealQr } from '../common/RealQr';
 import { resolveUnitPrice } from '../../utils/billing';
@@ -53,6 +54,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
   };
 
   const [activeWidth, setActiveWidth] = useState<'58mm' | '80mm' | 'a4'>(custom.paperWidth || '80mm');
+  const [waSending, setWaSending] = useState(false);
+  const [waStatus, setWaStatus] = useState<{ ok: boolean; text: string } | null>(null);
   useBodyScrollLock(!!order);
   const slipHeader = resolveSlipHeader(settings, { imageBasePx: activeWidth === 'a4' ? 64 : 48, imageMaxWidthBasePx: activeWidth === 'a4' ? 220 : 140 });
 
@@ -62,44 +65,33 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
     window.print();
   };
 
-  const handleWhatsAppShare = () => {
+  const openWaMeFallback = (msg: string) => {
+    const link = createWhatsAppLink(order.customerPhone || '', msg);
+    if (link) window.open(link, '_blank');
+  };
+
+  const handleWhatsAppShare = async () => {
     if (!order.customerPhone) {
       alert(isEn ? 'No customer phone number recorded for this order.' : 'اس آرڈر میں کسٹمر کا فون نمبر موجود نہیں ہے۔');
       return;
     }
-    let msg = `*${settings.businessName} - Digital Receipt / بل رسید*\n`;
-    msg += `Order #: ${order.orderNumber}\n`;
-    msg += `Type: ${order.orderType.toUpperCase()}\n`;
-    if (order.tableNumber) msg += `Table: ${order.tableNumber}\n`;
-    if (order.roomNumber) msg += `Room: ${order.roomNumber}\n`;
-    if (order.customerName) msg += `Guest: ${order.customerName}\n`;
-    if (order.deliveryAddress) msg += `Delivery Address: ${order.deliveryAddress}\n`;
-    if (order.riderName) msg += `Rider: ${order.riderName}\n`;
-    if (order.deliveryLocationUrl) msg += `📍 Live Location: ${order.deliveryLocationUrl}\n`;
-    msg += `--------------------------\n`;
-    order.items.forEach(i => {
-      const unit = resolveUnitPrice(i);
-      const mods = (i.selectedModifiers || []).reduce((s, m) => s + m.price, 0);
-      const variantLabel = i.selectedVariant ? ` [${i.selectedVariant.name}]` : '';
-      const portionLabel = i.portionSelected && i.portionSelected !== 'single' ? ` (${i.portionSelected.toUpperCase()})` : '';
-      const modLabel = i.selectedModifiers && i.selectedModifiers.length > 0 ? ` + ${i.selectedModifiers.map(m => m.name).join(', ')}` : '';
-      msg += `${i.qty}x ${i.menuItem.name}${variantLabel}${portionLabel}${modLabel} - ${formatMoney((unit + mods) * i.qty, settings)}\n`;
-    });
-    msg += `--------------------------\n`;
-    msg += `Subtotal: ${formatMoney(order.subtotal, settings)}\n`;
-    if (order.discount > 0) msg += `Discount: -${formatMoney(order.discount, settings)}\n`;
-    if (order.taxAmount > 0) msg += `${settings.taxName || 'GST'}: ${formatMoney(order.taxAmount, settings)}\n`;
-    if (order.serviceCharges > 0) msg += `Service: ${formatMoney(order.serviceCharges, settings)}\n`;
-    if (order.deliveryFee > 0) msg += `Delivery: ${formatMoney(order.deliveryFee, settings)}\n`;
-    msg += `Total Amount: ${formatMoney(order.totalAmount, settings)}\n`;
-    if ((order.paidAmount || 0) > 0 && order.paymentStatus === 'partial') msg += `Paid: ${formatMoney(order.paidAmount || 0, settings)} · Remaining: ${formatMoney(order.totalAmount - (order.paidAmount || 0), settings)}\n`;
-    if (breakdown.length > 1) msg += `Payment: ${breakdown.map(b => `${METHOD_LABELS[b.method] || b.method}: ${formatMoney(b.amount, settings)}`).join(' • ')}\n`;
-    msg += `Thank you for choosing ${settings.businessName}!`;
-
-    const link = createWhatsAppLink(order.customerPhone, msg);
-    if (link) {
-      window.open(link, '_blank');
+    const msg = buildReceiptWhatsAppText(order, settings);
+    const waCfg = resolveWhatsAppConfig(settings);
+    // WhatsApp Cloud API configured → send directly; otherwise wa.me share.
+    if (waCfg.enabled && waCfg.configured) {
+      if (waSending) return;
+      setWaSending(true);
+      setWaStatus(null);
+      const res = await dataService.sendWhatsAppMessage(order.customerPhone, msg, 'receipt');
+      setWaSending(false);
+      if (res.ok) {
+        setWaStatus({ ok: true, text: t('Receipt sent on WhatsApp ✓', 'رسید واٹس ایپ پر بھیج دی گئی ✓') });
+      } else {
+        setWaStatus({ ok: false, text: `${t('WhatsApp send failed', 'واٹس ایپ بھیجنا ناکام ہوا')}: ${res.error || ''}` });
+      }
+      return;
     }
+    openWaMeFallback(msg);
   };
 
   // Resolve Waiter details if any
@@ -446,11 +438,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
           {order.customerPhone && (
             <button
               onClick={handleWhatsAppShare}
-              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md cursor-pointer transition-all active:scale-95 whitespace-normal"
+              disabled={waSending}
+              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md cursor-pointer transition-all active:scale-95 whitespace-normal"
               title={t('Send Receipt via WhatsApp', 'رسید واٹس ایپ پر بھیجیں')}
             >
               <Send className="h-3.5 w-3.5 shrink-0" />
-              <span className="whitespace-normal">WhatsApp</span>
+              <span className="whitespace-normal">{waSending ? t('Sending…', 'بھیج رہے ہیں…') : 'WhatsApp'}</span>
             </button>
           )}
           <button
@@ -460,6 +453,20 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
             {t('Close', 'بند کریں')}
           </button>
           </div>
+          {waStatus && (
+            <div role="status" className={`p-2.5 rounded-xl border text-[11px] font-bold flex items-center justify-between gap-2 ${waStatus.ok ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300' : 'bg-rose-500/10 border-rose-500/40 text-rose-300'}`}>
+              <span className="break-words">{waStatus.text}</span>
+              {!waStatus.ok && order.customerPhone && (
+                <button
+                  type="button"
+                  onClick={() => openWaMeFallback(buildReceiptWhatsAppText(order, settings))}
+                  className="shrink-0 min-h-[40px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
+                >
+                  {t('Open WhatsApp app', 'واٹس ایپ ایپ کھولیں')}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

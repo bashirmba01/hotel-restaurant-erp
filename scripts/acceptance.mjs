@@ -704,5 +704,46 @@ check('CART-11 held resume writes its target context', pos.includes('posCartStor
 check('CART-12 table settle clears that table cart', pos.includes("posCartStore.clear(posCartContextKey({ orderType: 'dine_in', tableId: activeTableOrder.tableId }))"));
 check('CART-13 discount PIN approval is not persisted', !src('src/utils/posCartStore.ts').includes('discountApproved') && pos.includes('setDiscountApproved(false)'));
 
+// WhatsApp Cloud API (provider, settings secret handling, triggers, log)
+const wa = await import('../src/utils/whatsappCloud.ts');
+check('WA-1 normalize 03->92', wa.normalizePhone('03037700067') === '923037700067');
+check('WA-2 normalize +92 spaced', wa.normalizePhone('+92 303 7700067') === '923037700067');
+check('WA-3 normalize 0092', wa.normalizePhone('00923037700067') === '923037700067');
+check('WA-4 normalize invalid rejected', wa.normalizePhone('12345') === null && wa.normalizePhone('') === null);
+const helloPayload = wa.buildWhatsAppPayload({ to: '923037700067', body: 'x', templateName: 'hello_world', templateLang: 'en_US' });
+check('WA-5 hello_world template has no components', helloPayload.type === 'template' && helloPayload.template.name === 'hello_world' && !('components' in helloPayload.template) && helloPayload.template.language.code === 'en_US');
+const customPayload = wa.buildWhatsAppPayload({ to: '923037700067', body: 'Baqaya Rs 500', templateName: 'khata_reminder', templateLang: 'ur' });
+check('WA-6 custom template body param {{1}}', customPayload.template.components[0].parameters[0].text === 'Baqaya Rs 500' && customPayload.template.language.code === 'ur');
+const textPayload = wa.buildWhatsAppPayload({ to: '923037700067', body: 'salam' });
+check('WA-7 text fallback payload', textPayload.type === 'text' && textPayload.text.body === 'salam');
+check('WA-8 config resolve defaults lang en_US', wa.resolveWhatsAppConfig({ waAlertsEnabled: true, waPhoneNumberId: '1', waAccessToken: 'x' }).templateLang === 'en_US' && wa.resolveWhatsAppConfig({ waPhoneNumberId: '1', waAccessToken: 'x' }).configured === true && wa.resolveWhatsAppConfig({}).configured === false);
+let waSeenUrl = '', waSeenAuth = '', waSeenBody = null;
+const waOkFetch = async (url, init) => { waSeenUrl = url; waSeenAuth = init.headers.Authorization; waSeenBody = JSON.parse(init.body); return { ok: true, status: 200, json: async () => ({ messages: [{ id: 'wamid.TEST123' }] }) }; };
+const waOk = await wa.sendWhatsAppAlert('923037700067', 'receipt text', { phoneNumberId: '1556184207572600', accessToken: 'TESTTOKEN', templateName: 'hello_world', fetchImpl: waOkFetch });
+check('WA-9 send success returns provider+messageId', waOk.ok === true && waOk.provider === 'whatsapp-cloud' && waOk.messageId === 'wamid.TEST123' && waOk.to === '923037700067');
+check('WA-10 send hits Graph v21 messages with Bearer', waSeenUrl === 'https://graph.facebook.com/v21.0/1556184207572600/messages' && waSeenAuth === 'Bearer TESTTOKEN' && waSeenBody.messaging_product === 'whatsapp');
+const waErrFetch = async () => ({ ok: false, status: 400, json: async () => ({ error: { code: 131047, message: 'Re-engagement message' } }) });
+const waErr = await wa.sendWhatsAppAlert('923037700067', 'x', { phoneNumberId: '1', accessToken: 'TESTTOKEN', fetchImpl: waErrFetch });
+check('WA-11 Meta error detail carries code+message', waErr.ok === false && waErr.error.includes('131047') && waErr.error.includes('Re-engagement message'));
+check('WA-12 invalid phone blocked before fetch', (await wa.sendWhatsAppAlert('03037700067', 'x', { phoneNumberId: '1', accessToken: 'T', fetchImpl: waOkFetch })).ok === false);
+check('WA-13 missing token blocked', (await wa.sendWhatsAppAlert('923037700067', 'x', { phoneNumberId: '1', fetchImpl: waOkFetch })).error.includes('token'));
+const waReceiptText = wa.buildReceiptWhatsAppText({
+  orderNumber: 'ORD-TEST-1', orderType: 'dine_in', tableNumber: 'T-1', customerName: 'QA Guest',
+  items: [{ qty: 2, menuItem: { name: 'Karak Chai', price: 66 }, selectedModifiers: [] }],
+  subtotal: 132, discount: 0, taxAmount: 0, serviceCharges: 0, deliveryFee: 0, totalAmount: 132,
+  paidAmount: 132, paymentStatus: 'paid',
+  payments: [{ method: 'cash', amount: 32, at: '2026-12-20T00:00:00Z' }, { method: 'khata', amount: 100, at: '2026-12-20T00:01:00Z' }],
+}, { businessName: 'QA Test Restaurant' });
+check('WA-14 receipt text has order+total+breakdown', waReceiptText.includes('ORD-TEST-1') && waReceiptText.includes('Total Amount: Rs 132') && waReceiptText.includes('Payment: Cash: Rs 32') && waReceiptText.includes('Khata: Rs 100'));
+const waKhataText = wa.buildKhataReminderText({ partyName: 'QA Party', totalAmount: 1000, paidAmount: 400, date: '2026-12-20' }, { businessName: 'QA Test Restaurant' });
+check('WA-15 khata reminder shows remaining', waKhataText.includes('Remaining: Rs 600') && waKhataText.includes('QA Party'));
+check('WA-16 token is credential-stripped (sync+backup)', /CREDENTIAL_FIELDS = \[[^\]]*'waAccessToken'/.test(ds) && ds.includes('exportFullBackup'));
+check('WA-17 settings secrets preserved on cloud pull + restore', ds.includes('preserveSettingsSecrets(this.dataCache.get(\'settings\'), v)') && ds.includes('preserveSettingsSecrets(localSettings, v)'));
+check('WA-18 message log stored + capped 200', ds.includes("'wa_message_log'") && ds.includes('slice(0, 200)') && ds.includes('sendWhatsAppMessage'));
+check('WA-19 settings card: fields + keep-on-empty + admin gate', settingsView.includes('WhatsApp Alerts') && settingsView.includes('waPhoneNumberId') && settingsView.includes('leave blank to keep saved') && settingsView.includes("role === 'admin'") && settingsView.includes('handleWaTestSend'));
+check('WA-20 receipt sends via provider with wa.me fallback', src('src/components/restaurant/ReceiptModal.tsx').includes("sendWhatsAppMessage(order.customerPhone, msg, 'receipt')") && src('src/components/restaurant/ReceiptModal.tsx').includes('openWaMeFallback'));
+check('WA-21 khata reminder via provider when enabled', khata.includes("'khata_reminder'") && khata.includes('buildKhataReminderText') && khata.includes('wa.me/'));
+check('WA-22 Roman Urdu WhatsApp labels', langSrcSbg.includes("'WhatsApp Alerts': 'WhatsApp Alerts'") && langSrcSbg.includes("'Send test': 'Test bhejo'") && langSrcSbg.includes("'WhatsApp reminder': 'WhatsApp reminder'"));
+
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

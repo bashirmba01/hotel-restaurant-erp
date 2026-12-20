@@ -441,6 +441,25 @@ export interface HotelRestaurantSettings {
   currencyCode?: string;
   countryPreset?: string;
   countryPhoneCode?: string;
+  /** WhatsApp Cloud API alerts (Settings → WhatsApp Alerts, admin only). */
+  waAlertsEnabled?: boolean;
+  waPhoneNumberId?: string;
+  /** Device-local secret — stripped from cloud sync + backups, preserved on pull. */
+  waAccessToken?: string;
+  waTemplateName?: string;
+  waTemplateLang?: string;
+}
+
+export interface WaMessageLogEntry {
+  id: string;
+  to: string;
+  provider: string;
+  template: string;
+  status: 'sent' | 'failed';
+  error?: string;
+  messageId?: string | null;
+  kind: 'receipt' | 'khata_reminder' | 'test';
+  at: string;
 }
 
 export type ExpenseCategory = 

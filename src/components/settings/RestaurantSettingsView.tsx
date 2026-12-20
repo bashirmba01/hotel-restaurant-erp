@@ -8,6 +8,7 @@ import { processLogoFile, clampLogoScale, logoHeightPx, LOGO_SCALE_MIN, LOGO_SCA
 import { resolveSlipHeader, brandNameFontPx, clampBrandNameScale, clampHeaderImageScale, headerAlignClass, headerFlexJustifyClass, BRAND_NAME_SCALE_MIN, BRAND_NAME_SCALE_MAX, HEADER_IMAGE_SCALE_MIN, HEADER_IMAGE_SCALE_MAX } from '../../utils/slipHeader';
 import { resolveSidebarBg, resolveSidebarBrandName, clampSidebarBgVisibility, normalizeSidebarBgMode, SIDEBAR_BG_VISIBILITY_MIN, SIDEBAR_BG_VISIBILITY_MAX, SidebarBgMode } from '../../utils/sidebarBg';
 import { SidebarBgArt } from '../layout/SidebarBgArt';
+import { normalizePhone } from '../../utils/whatsappCloud';
 import {
   Settings,
   Save,
@@ -31,7 +32,9 @@ import {
   Download,
   CheckCircle2,
   AlertCircle,
-  KeyRound
+  KeyRound,
+  MessageCircle,
+  Send
 } from 'lucide-react';
 
 interface RestaurantSettingsViewProps {
@@ -83,6 +86,69 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
   const [confirmAdminPwd, setConfirmAdminPwd] = useState('');
   const [currentAdminPwd, setCurrentAdminPwd] = useState('');
   const [pwdUpdateMsg, setPwdUpdateMsg] = useState<{ text: string; ok: boolean } | null>(null);
+
+  // WhatsApp Cloud API alerts (admin/owner only). The token lives in its
+  // own state and is never rendered back: blank input = keep saved token.
+  const isWaAdmin = dataService.getCurrentUser()?.role === 'admin';
+  const [waEnabled, setWaEnabled] = useState(() => !!dataService.getSettings().waAlertsEnabled);
+  const [waPhoneNumberId, setWaPhoneNumberId] = useState(() => dataService.getSettings().waPhoneNumberId || '');
+  const [waTemplateName, setWaTemplateName] = useState(() => dataService.getSettings().waTemplateName || '');
+  const [waTemplateLang, setWaTemplateLang] = useState(() => dataService.getSettings().waTemplateLang || 'en_US');
+  const [waTokenInput, setWaTokenInput] = useState('');
+  const [waHasToken, setWaHasToken] = useState(() => !!dataService.getSettings().waAccessToken);
+  const [waShowToken, setWaShowToken] = useState(false);
+  const [waSaveMsg, setWaSaveMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const [waTestPhone, setWaTestPhone] = useState('');
+  const [waTestBusy, setWaTestBusy] = useState(false);
+  const [waTestResult, setWaTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [waLog, setWaLog] = useState(() => dataService.getWaMessageLog());
+
+  useEffect(() => {
+    const refreshWa = () => setWaLog(dataService.getWaMessageLog());
+    window.addEventListener('restaurant_data_updated', refreshWa);
+    return () => window.removeEventListener('restaurant_data_updated', refreshWa);
+  }, []);
+
+  const handleSaveWhatsApp = () => {
+    const token = waTokenInput.trim();
+    dataService.updateSettings({
+      waAlertsEnabled: waEnabled,
+      waPhoneNumberId: waPhoneNumberId.trim(),
+      waTemplateName: waTemplateName.trim(),
+      waTemplateLang: waTemplateLang.trim() || 'en_US',
+      ...(token ? { waAccessToken: token } : {}),
+    });
+    setWaTokenInput('');
+    setWaHasToken(!!dataService.getSettings().waAccessToken);
+    setWaSaveMsg({ ok: true, text: t('WhatsApp settings saved.', 'واٹس ایپ سیٹنگز محفوظ ہو گئیں۔') });
+    onUpdateSettings();
+    setTimeout(() => setWaSaveMsg(null), 4000);
+  };
+
+  const handleRemoveWaToken = () => {
+    dataService.updateSettings({ waAccessToken: '' });
+    setWaTokenInput('');
+    setWaHasToken(false);
+    setWaSaveMsg({ ok: true, text: t('WhatsApp token removed from this device.', 'اس ڈیوائس سے واٹس ایپ ٹوکن ہٹا دیا گیا۔') });
+    setTimeout(() => setWaSaveMsg(null), 4000);
+  };
+
+  const handleWaTestSend = async () => {
+    if (waTestBusy) return;
+    const to = normalizePhone(waTestPhone);
+    if (!to) {
+      setWaTestResult({ ok: false, text: t('Enter a valid mobile number (03xx-xxxxxxx).', 'درست موبائل نمبر درج کریں (03xx-xxxxxxx)۔') });
+      return;
+    }
+    setWaTestBusy(true);
+    setWaTestResult(null);
+    const res = await dataService.sendWhatsAppMessage(waTestPhone, t('Test message from Restaurant ERP WhatsApp alerts.', 'ریسٹورنٹ ERP واٹس ایپ الرٹس سے ٹیسٹ پیغام۔'), 'test');
+    setWaTestBusy(false);
+    setWaLog(dataService.getWaMessageLog());
+    setWaTestResult(res.ok
+      ? { ok: true, text: `status: sent · provider: ${res.provider} · to: ${res.to}${res.messageId ? ` · id: ${res.messageId}` : ''}` }
+      : { ok: false, text: res.error || t('Test send failed.', 'ٹیسٹ پیغام ناکام ہوا۔') });
+  };
 
   const handleChangeAdminPassword = async () => {
     const pwd = newAdminPwd.trim();
@@ -1601,6 +1667,182 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
           ))}
         </div>
       </div>
+
+      {/* WhatsApp Cloud API Alerts (admin/owner only) */}
+      {isWaAdmin && (
+        <div className="p-4 sm:p-5 rounded-2xl glass-card border border-emerald-500/30 shadow-xl space-y-4">
+          <div className="flex items-center justify-between pb-2.5 border-b border-stone-800">
+            <div className="flex items-center gap-2">
+              <MessageCircle className="h-5 w-5 text-emerald-400" />
+              <div>
+                <h3 className="font-bold text-sm text-white">
+                  {t('WhatsApp Alerts', 'واٹس ایپ الرٹس')}
+                </h3>
+                <p className="text-[11px] text-stone-400">
+                  {t('Send receipts and khata reminders from your own WhatsApp Business number (Meta Cloud API).', 'اپنے واٹس ایپ بزنس نمبر سے رسیدیں اور کھاتہ یاد دہانیاں بھیجیں (Meta Cloud API)۔')}
+                </p>
+              </div>
+            </div>
+            <label className="inline-flex items-center gap-2 cursor-pointer shrink-0">
+              <span className="text-[11px] font-bold text-stone-300">{t('Enable WhatsApp sending', 'واٹس ایپ بھیجنا آن کریں')}</span>
+              <input
+                type="checkbox"
+                checked={waEnabled}
+                onChange={e => setWaEnabled(e.target.checked)}
+                className="h-5 w-5 accent-emerald-500 cursor-pointer"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-stone-300 mb-1">
+                {t('Phone Number ID', 'فون نمبر ID')}
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={waPhoneNumberId}
+                onChange={e => setWaPhoneNumberId(e.target.value)}
+                placeholder="1556184207572600"
+                className={`${inputCls} font-mono`}
+              />
+              <p className="text-[10px] text-stone-500 mt-1">{t('From Meta app → WhatsApp → API Setup.', 'Meta ایپ → WhatsApp → API Setup سے لیں۔')}</p>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-stone-300 mb-1">
+                {t('Access Token', 'ایکسیس ٹوکن')}
+              </label>
+              <div className="flex gap-1.5">
+                <input
+                  type={waShowToken ? 'text' : 'password'}
+                  value={waTokenInput}
+                  onChange={e => setWaTokenInput(e.target.value)}
+                  placeholder={waHasToken ? t('Token saved ✓ — leave blank to keep saved', 'ٹوکن محفوظ ہے ✓ — خالی چھوڑیں تو وہی رہے گا') : t('Paste system-user token', 'سسٹم یوزر ٹوکن پیسٹ کریں')}
+                  autoComplete="off"
+                  className={`${inputCls} font-mono`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setWaShowToken(v => !v)}
+                  aria-label={t('Show or hide token', 'ٹوکن دکھائیں یا چھپائیں')}
+                  className="min-h-[40px] min-w-[40px] px-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 inline-flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  {waShowToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              <p className="text-[10px] text-stone-500 mt-1">{t('Stored only on this device — never synced or included in backups.', 'صرف اس ڈیوائس پر محفوظ — سنک یا بیک اپ میں شامل نہیں ہوتا۔')}</p>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-stone-300 mb-1">
+                {t('Template name', 'ٹیمپلیٹ کا نام')}
+              </label>
+              <input
+                type="text"
+                value={waTemplateName}
+                onChange={e => setWaTemplateName(e.target.value)}
+                placeholder="hello_world"
+                className={`${inputCls} font-mono`}
+              />
+              <p className="text-[10px] text-stone-500 mt-1">{t('Approved Meta template. Blank = plain text (24h window only).', 'Meta سے منظور شدہ ٹیمپلیٹ۔ خالی = سادہ متن (صرف 24 گھنٹے ونڈو)۔')}</p>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-stone-300 mb-1">
+                {t('Template language', 'ٹیمپلیٹ زبان')}
+              </label>
+              <input
+                type="text"
+                value={waTemplateLang}
+                onChange={e => setWaTemplateLang(e.target.value)}
+                placeholder="en_US"
+                className={`${inputCls} font-mono`}
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleSaveWhatsApp}
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-black font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-all active:scale-95"
+            >
+              <Save className="h-4 w-4" />
+              {t('Save WhatsApp settings', 'واٹس ایپ سیٹنگز محفوظ کریں')}
+            </button>
+            {waHasToken && (
+              <button
+                type="button"
+                onClick={handleRemoveWaToken}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 font-bold text-xs cursor-pointer transition-all active:scale-95"
+              >
+                {t('Remove token', 'ٹوکن ہٹائیں')}
+              </button>
+            )}
+            {waSaveMsg && (
+              <span className={`text-[11px] font-bold ${waSaveMsg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{waSaveMsg.text}</span>
+            )}
+          </div>
+
+          {/* Test send */}
+          <div className="p-3.5 rounded-xl bg-stone-900/80 border border-stone-800 space-y-2.5">
+            <span className="text-xs font-bold text-emerald-300">{t('Send test message', 'ٹیسٹ پیغام بھیجیں')}</span>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="tel"
+                value={waTestPhone}
+                onChange={e => setWaTestPhone(e.target.value)}
+                placeholder="03xx-xxxxxxx"
+                className={`${inputCls} font-mono sm:max-w-[240px]`}
+              />
+              <button
+                type="button"
+                onClick={handleWaTestSend}
+                disabled={waTestBusy}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {waTestBusy ? t('Sending…', 'بھیج رہے ہیں…') : t('Send test', 'ٹیسٹ بھیجیں')}
+              </button>
+            </div>
+            {waTestResult && (
+              <p dir="ltr" className={`text-[11px] font-mono break-words ${waTestResult.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{waTestResult.text}</p>
+            )}
+          </div>
+
+          {/* Message log */}
+          <div className="space-y-2">
+            <span className="text-xs font-bold text-stone-200">{t('WhatsApp message log', 'واٹس ایپ پیغام لاگ')}</span>
+            {waLog.length === 0 ? (
+              <p className="text-[11px] text-stone-500">{t('No WhatsApp messages sent yet.', 'ابھی کوئی واٹس ایپ پیغام نہیں بھیجا گیا۔')}</p>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-stone-800">
+                <table className="w-full text-[11px]">
+                  <thead>
+                    <tr className="bg-stone-900 text-stone-400 text-start">
+                      <th className="py-2 px-2.5 text-start font-bold">{t('Time', 'وقت')}</th>
+                      <th className="py-2 px-2.5 text-start font-bold">{t('To', 'نمبر')}</th>
+                      <th className="py-2 px-2.5 text-start font-bold">{t('Type', 'قسم')}</th>
+                      <th className="py-2 px-2.5 text-start font-bold">{t('Status', 'حالت')}</th>
+                      <th className="py-2 px-2.5 text-start font-bold">{t('Detail', 'تفصیل')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {waLog.slice(0, 20).map(row => (
+                      <tr key={row.id} className="border-t border-stone-800/70">
+                        <td className="py-2 px-2.5 text-stone-400 whitespace-nowrap">{new Date(row.at).toLocaleString()}</td>
+                        <td dir="ltr" className="py-2 px-2.5 font-mono text-stone-200">{row.to}</td>
+                        <td className="py-2 px-2.5 text-stone-300">{row.kind} · {row.template}</td>
+                        <td className={`py-2 px-2.5 font-bold ${row.status === 'sent' ? 'text-emerald-400' : 'text-rose-400'}`}>{row.status}</td>
+                        <td dir="ltr" className="py-2 px-2.5 font-mono text-stone-400 break-all">{row.status === 'sent' ? (row.messageId || row.provider) : (row.error || '')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 5. Main Settings Form */}
       <form onSubmit={handleSubmit} className="p-5 rounded-2xl glass-card border border-stone-800 space-y-4 shadow-xl">
