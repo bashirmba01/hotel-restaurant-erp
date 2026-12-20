@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, LayoutGrid, Receipt, UtensilsCrossed, Users, X } from 'lucide-react';
 import { dataService } from '../../services/dataService';
+import { formatMoney } from '../../utils/money';
 import { useLanguage } from '../../context/LanguageContext';
 
 interface GlobalSearchProps {
@@ -69,6 +70,10 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ canOpen, onNavigateT
       { tab: 'expenses', label: t('Expenses', 'اخراجات', 'المصروفات'), keywords: 'expenses kharchay kharcha' },
       { tab: 'inventory', label: t('Raw Stock & BOM', 'را میٹریل و ریسیپی', 'المخزون'), keywords: 'stock inventory bom recipe' },
       { tab: 'settings', label: t('Settings', 'سیٹنگز', 'الإعدادات'), keywords: 'settings password setup' },
+      { tab: 'hotel', label: t('Hotel Rooms', 'ہوٹل کمرے', 'غرف الفندق'), keywords: 'hotel rooms guest checkin folio' },
+      { tab: 'banquet', label: t('Banquet', 'بینکوئٹ', 'القاعة'), keywords: 'banquet wedding hall booking event' },
+      { tab: 'waiter', label: t('Waiter App', 'ویٹر ایپ', 'النادل'), keywords: 'waiter mobile order' },
+      { tab: 'rider', label: t('Rider Portal', 'رائیڈر پورٹل', 'السائق'), keywords: 'rider delivery cod' },
     ];
     modules
       .filter(m => canOpen(m.tab) && norm(`${m.label} ${m.keywords}`).includes(q))
@@ -123,21 +128,30 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ canOpen, onNavigateT
     }
 
     if (canOpen('khata')) {
-      const parties = new Map<string, number>();
+      const settings = dataService.getSettings();
+      const parties = new Map<string, { rec: number; pay: number }>();
       dataService.getKhataTransactions().forEach(k => {
-        const name = (k as { partyName?: string; customerName?: string }).partyName || (k as { customerName?: string }).customerName || '';
-        if (name) parties.set(name, (parties.get(name) || 0) + Math.max(0, Number(k.totalAmount || 0) - Number(k.paidAmount || 0)));
+        const name = k.partyName || '';
+        if (!name) return;
+        const cur = parties.get(name) || { rec: 0, pay: 0 };
+        const due = Math.max(0, Number(k.totalAmount || 0) - Number(k.paidAmount || 0));
+        if (k.type === 'payable') cur.pay += due; else cur.rec += due;
+        parties.set(name, cur);
       });
       Array.from(parties.entries())
         .filter(([name]) => norm(name).includes(q))
         .slice(0, 5)
-        .forEach(([name, due]) => out.push({
+        .forEach(([name, bal]) => out.push({
           key: `khata-${name}`,
-          group: t('Khata Customers', 'کھاتہ گاہک', 'عملاء الحسابات'),
+          group: t('Khata', 'کھاتہ', 'الحسابات'),
           title: name,
-          sub: due > 0 ? `${t('Due', 'واجب الادا', 'مستحق')}: ${due.toLocaleString()}` : t('Settled', 'حساب برابر', 'مسدد'),
+          sub: bal.rec > 0
+            ? `${t('Receivable', 'لینا ہے', 'مستحق لنا')}: ${formatMoney(bal.rec, settings)}`
+            : bal.pay > 0
+              ? `${t('Payable', 'دینا ہے', 'مستحق علينا')}: ${formatMoney(bal.pay, settings)}`
+              : t('Settled', 'حساب برابر', 'مسدد'),
           icon: <Users className={`${iconCls} text-cyan-500`} />,
-          action: () => onNavigateTab('khata', 'receivables'),
+          action: () => onNavigateTab('khata', bal.pay > 0 && bal.rec === 0 ? 'payables' : 'receivables'),
         }));
     }
 
