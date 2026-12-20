@@ -105,6 +105,16 @@ export function paymentBreakdown(order: OrderCashLike): BreakdownEntry[] {
         add(leg.method, leg.amount);
       }
     }
+    // Remainder-fill: if the recorded legs sum to less than paidAmount
+    // (a leg lost on a legacy order or an older cloud copy), attribute
+    // the missing remainder to the final tender so the printed
+    // breakdown always foots to Paid instead of silently dropping a leg.
+    const legSum = [...byMethod.values()].reduce((s, v) => s + v, 0);
+    const paid = Math.round(Number(order.paidAmount || 0));
+    if (paid > legSum) {
+      const remainderMethod = order.paymentMethod && order.paymentMethod !== 'split' ? order.paymentMethod : 'cash';
+      add(remainderMethod, paid - legSum);
+    }
   } else if (order.paymentMethod === 'split' && order.splitPayments) {
     add('cash', order.splitPayments.cash || 0);
     add('card', order.splitPayments.card || 0);
@@ -123,7 +133,7 @@ export function paymentBreakdown(order: OrderCashLike): BreakdownEntry[] {
  * re-issue a number that was already used today.
  */
 export function nextOrderSeq(existingNumbers: string[], day: string, persisted: number): number {
-  const re = new RegExp(`^ORD-${day}-(\\d+)`);
+  const re = new RegExp(`^(?:ORD|QR)-${day}-(\\d+)`);
   let maxSeen = Math.max(0, Math.floor(Number(persisted) || 0));
   for (const n of existingNumbers || []) {
     const m = String(n || '').match(re);

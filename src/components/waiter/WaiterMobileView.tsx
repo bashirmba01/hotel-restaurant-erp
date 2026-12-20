@@ -356,13 +356,13 @@ export const WaiterMobileView: React.FC = () => {
   const handleSendKot = (route: 'counter' | 'direct' = 'counter') => {
     if (cart.length === 0 || !loggedWaiter) return;
 
-    const orderNumber = dataService.nextOrderNumber();
     const initialStatus = route === 'counter' ? 'counter_review' : 'kot_printed';
 
     let kot: any;
+    let orderNumber = '';
     try {
-      ({ kot } = dataService.createOrder({
-      orderNumber,
+      const created = dataService.createOrder({
+      orderNumber: '',
       orderType: isRoomService ? 'room_service' : 'dine_in',
       tableId: !isRoomService ? selectedTable?.id : undefined,
       tableNumber: !isRoomService ? selectedTable?.tableNumber : undefined,
@@ -380,7 +380,9 @@ export const WaiterMobileView: React.FC = () => {
       totalAmount: cartGrandTotal,
       paymentStatus: 'pending',
       status: initialStatus
-    }));
+    });
+      kot = created.kot;
+      orderNumber = created.order.orderNumber;
     } catch (err: any) {
       setOrderSentToast(err?.message || 'Order could not be sent');
       setTimeout(() => setOrderSentToast(null), 4000);

@@ -80,10 +80,33 @@ export function mergeOrdersForPull(local: RestaurantOrder[], remote: RestaurantO
     if (!r) { byId.set(o.id, o); continue; }
     const localSettled = !!(o.settledAt || o.status === 'completed');
     const remoteSettled = !!(r.settledAt || r.status === 'completed');
-    if (localSettled !== remoteSettled) { byId.set(o.id, localSettled ? o : r); continue; }
-    const localItems = (o.items || []).reduce((s, it) => s + (it.qty || 0), 0);
-    const remoteItems = (r.items || []).reduce((s, it) => s + (it.qty || 0), 0);
-    byId.set(o.id, localItems >= remoteItems ? o : r);
+    let winner: RestaurantOrder;
+    if (localSettled !== remoteSettled) {
+      winner = localSettled ? o : r;
+    } else {
+      const localItems = (o.items || []).reduce((s, it) => s + (it.qty || 0), 0);
+      const remoteItems = (r.items || []).reduce((s, it) => s + (it.qty || 0), 0);
+      winner = localItems >= remoteItems ? o : r;
+    }
+    // Payment legs are append-only facts: union both copies so a pull can
+    // never drop a tender leg (a lost cash leg breaks the receipt
+    // breakdown and the drawer-cash total). paidAmount never shrinks.
+    const seen = new Set<string>();
+    const legs: NonNullable<RestaurantOrder['payments']> = [];
+    for (const leg of [...(o.payments || []), ...(r.payments || [])]) {
+      if (!leg) continue;
+      const k = `${leg.method}|${leg.amount}|${leg.at}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      legs.push(leg);
+    }
+    legs.sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+    const legSum = legs.reduce((s, l) => s + (Number(l.amount) || 0), 0);
+    byId.set(o.id, {
+      ...winner,
+      payments: legs.length > 0 ? legs : winner.payments,
+      paidAmount: Math.max(Number(o.paidAmount || 0), Number(r.paidAmount || 0), legSum),
+    });
   }
   return [...byId.values()].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
 }
@@ -367,9 +390,15 @@ class HotelRestaurantDataService {
       if (IDB_KEYS.has(key)) {
         this.dataCache.set(key, value);
         this.lastLocalWriteAt.set(key, Date.now());
-        idb.set(key, value).catch(() => {});
+        // Ping other tabs only AFTER the IDB write lands: a ping fired
+        // while the write is still in flight makes the receiving tab
+        // read the stale value, see "no change", and stay stale until
+        // reload (the Rokar/KDS staleness seen live).
+        idb.set(key, value).then(
+          () => this.pingOtherTabs(key),
+          () => this.pingOtherTabs(key),
+        );
         this.queueCloudPush(key, value);
-        this.pingOtherTabs(key);
       } else {
         localStorage.setItem(`${PREFIX}${key}`, JSON.stringify(value));
       }
@@ -419,8 +448,10 @@ class HotelRestaurantDataService {
         this.dataCache.set(key, next);
         if (key === 'orders' && JSON.stringify(next) !== JSON.stringify(fresh)) {
           // Local side held newer work — converge IDB so other tabs agree.
-          idb.set(key, next).catch(() => {});
-          this.pingOtherTabs(key);
+          idb.set(key, next).then(
+            () => this.pingOtherTabs(key),
+            () => this.pingOtherTabs(key),
+          );
         }
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('restaurant_data_updated', { detail: { key, xtab: true } }));
@@ -1179,48 +1210,63 @@ class HotelRestaurantDataService {
   }
 
   /**
-   * Reserve the next value of a monotonic counter persisted in
-   * localStorage. localStorage writes are synchronous and shared by every
-   * tab of this origin, so two tabs (or a tab whose in-memory order list
-   * is stale) can never reserve the same number. The max sequence visible
-   * in stored records floors the counter so pre-counter data is honored.
+   * Claim the next value of a monotonic counter persisted in localStorage.
+   * The claim is written with this tab's nonce and re-read: if another tab
+   * overwrote it in the same instant, the loser recomputes from the
+   * winner's value and claims the following number — two tabs can never
+   * walk away with the same sequence. `floor` (max sequence visible in
+   * stored records) is re-evaluated on every attempt so pre-counter data
+   * and freshly pulled orders always floor the result.
    */
-  private reserveSeq(counterKey: string, next: number): number {
-    try {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(counterKey, String(next));
+  private claimSeq(counterKey: string, floor: () => number): number {
+    let candidate = Math.max(floor(), this.readPersistedSeq(counterKey)) + 1;
+    if (typeof window === 'undefined') return candidate;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      try {
+        const claim = `${candidate}|${this.tabId}`;
+        localStorage.setItem(counterKey, claim);
+        if (localStorage.getItem(counterKey) === claim) return candidate;
+        candidate = Math.max(floor(), this.readPersistedSeq(counterKey)) + 1;
+      } catch {
+        return candidate;
       }
-    } catch {}
-    return next;
+    }
+    return candidate;
   }
 
   private readPersistedSeq(counterKey: string): number {
     try {
       if (typeof window === 'undefined') return 0;
-      return Math.max(0, Math.floor(Number(localStorage.getItem(counterKey)) || 0));
+      const raw = String(localStorage.getItem(counterKey) || '');
+      return Math.max(0, parseInt(raw.split('|')[0], 10) || 0);
     } catch { return 0; }
   }
 
   getNextKotNumber(): number {
-    const orders = this.getOrders();
-    const kots = this.getKots();
-    const visibleMax = Math.max(
-      100,
-      ...kots.map(k => Number(k.kotNumber || 0)),
-      ...orders.map(o => Number(o.kotNumber || 0))
-    );
     const counterKey = `${PREFIX}kot_seq`;
-    return this.reserveSeq(counterKey, nextKotSeq(visibleMax, this.readPersistedSeq(counterKey)));
+    const visibleFloor = () => Math.max(
+      100,
+      ...this.getKots().map(k => Number(k.kotNumber || 0)),
+      ...this.getOrders().map(o => Number(o.kotNumber || 0))
+    );
+    return this.claimSeq(counterKey, visibleFloor);
   }
 
   nextOrderNumber(): string {
     const d = new Date();
     const day = `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
     const counterKey = `${PREFIX}ord_seq_${day}`;
-    const seq = this.reserveSeq(
-      counterKey,
-      nextOrderSeq(this.getOrders().map(o => String(o.orderNumber || '')), day, this.readPersistedSeq(counterKey)),
-    );
+    const floorFromOrders = () => nextOrderSeq(this.getOrders().map(o => String(o.orderNumber || '')), day, 0) - 1;
+    let seq = this.claimSeq(counterKey, floorFromOrders);
+    // Self-heal: never hand out a number an existing order already
+    // carries (e.g. one that landed via cloud pull after the floor read).
+    const taken = new Set(this.getOrders().map(o => String(o.orderNumber || '')));
+    while (
+      taken.has(`ORD-${day}-${String(seq).padStart(3, '0')}`) ||
+      taken.has(`QR-${day}-${String(seq).padStart(3, '0')}`)
+    ) {
+      seq = this.claimSeq(counterKey, () => Math.max(floorFromOrders(), seq));
+    }
     return `ORD-${day}-${String(seq).padStart(3, '0')}`;
   }
 
@@ -1286,7 +1332,12 @@ class HotelRestaurantDataService {
       serviceCharges: bill.serviceCharges,
       deliveryFee: bill.deliveryFee,
       totalAmount: bill.total,
-      orderNumber: order.orderNumber && !this.getOrders().some(o => o.orderNumber === order.orderNumber) ? order.orderNumber : this.nextOrderNumber(),
+      // createOrder is the SINGLE reservation point for order numbers:
+      // caller-supplied numbers are never trusted (a stale tab could
+      // re-issue one). A caller 'QR-' marker only selects the prefix.
+      orderNumber: order.orderNumber && order.orderNumber.startsWith('QR-')
+        ? this.nextOrderNumber().replace('ORD-', 'QR-')
+        : this.nextOrderNumber(),
       id: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       kotNumber: nextKotNumber,
       timestamp: now,

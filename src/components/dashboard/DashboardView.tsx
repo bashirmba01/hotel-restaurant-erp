@@ -106,9 +106,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
     const bump = () => setRefreshTick(v => v + 1);
     window.addEventListener('restaurant_db_ready', bump);
     window.addEventListener('restaurant_data_updated', bump);
+    // Rokar/cash figures must never sit stale while payments land in
+    // another tab: poll IDB every 5s (refreshFromIdb dispatches
+    // restaurant_data_updated on change, which bumps the tick above).
+    const iv = setInterval(() => {
+      void dataService.refreshFromIdb(['orders', 'khata_ledger', 'expenses']);
+    }, 5000);
     return () => {
       window.removeEventListener('restaurant_db_ready', bump);
       window.removeEventListener('restaurant_data_updated', bump);
+      clearInterval(iv);
     };
   }, []);
 

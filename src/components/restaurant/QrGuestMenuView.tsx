@@ -134,7 +134,6 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
     if (cart.length === 0 || submitting) return;
     setSubmitting(true);
     setSubmitError(null);
-    const orderNumber = dataService.nextOrderNumber().replace('ORD-', 'QR-');
     const tables = dataService.getTables();
     const matchedTbl = tables.find(t => t.tableNumber.toLowerCase() === tableNumber.toLowerCase() || t.id === tableNumber);
 
@@ -142,7 +141,8 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
       // Create locally first so the guest sees the REAL KOT number.
       // Status counter_review: stock/table/KOT only move on counter approval.
       const { order } = dataService.createOrder({
-        orderNumber,
+        // 'QR-' marker: createOrder reserves the sequence and prefixes it.
+        orderNumber: 'QR-',
         orderType: 'dine_in',
         tableId: matchedTbl?.id,
         tableNumber: matchedTbl?.tableNumber || tableNumber,
@@ -159,6 +159,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
         status: 'counter_review',
         source: 'qr_guest',
       });
+      const orderNumber = order.orderNumber;
       const kotNumber = order.kotNumber;
       const host = window.location.hostname;
       if (host !== 'localhost' && host !== '127.0.0.1') {

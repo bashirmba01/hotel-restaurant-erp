@@ -464,7 +464,7 @@ const receiptSrcRT = src('src/components/restaurant/ReceiptModal.tsx');
 check('RT1 KDS polls IDB refresh 3s', kdsSrcRT.includes("refreshFromIdb(['orders', 'kots'])") && kdsSrcRT.includes('}, 3000);'));
 check('RT2 storage ping listener in dataService', ds.includes("addEventListener('storage'") && ds.includes('xtab_ping') && ds.includes('pingOtherTabs'));
 check('RT3 refreshFromIdb merges orders + dispatches', ds.includes('async refreshFromIdb') && /refreshFromIdb[\s\S]{0,1500}mergeOrdersForPull/.test(ds) && ds.includes('xtab: true'));
-check('RT4 setStorage pings other tabs + write tracking', /setStorage[\s\S]{0,600}pingOtherTabs\(key\)/.test(ds) && ds.includes('lastLocalWriteAt'));
+check('RT4 setStorage pings other tabs + write tracking', /setStorage[\s\S]{0,900}pingOtherTabs\(key\)/.test(ds) && ds.includes('lastLocalWriteAt'));
 check('RT5 cross-tab init on boot + focus refresh', ds.includes('this.initCrossTabSync()') && ds.includes("addEventListener('focus'"));
 
 // RT6: order sequence increments and never re-issues (stale list + persisted counter)
@@ -472,7 +472,7 @@ check('RT6 seq 001 then 002', nextOrderSeq([], '20261220', 0) === 1 && nextOrder
 check('RT7 seq persisted counter beats stale orders', nextOrderSeq([], '20261220', 41) === 42);
 check('RT8 seq orders floor beats lost counter', nextOrderSeq(['ORD-20261220-007', 'ORD-20261219-099'], '20261220', 0) === 8);
 check('RT9 KOT seq persisted + floor 100', nextKotSeq(113, 113) === 114 && nextKotSeq(0, 0) === 101);
-check('RT10 dataService reserves persisted seq', ds.includes('ord_seq_${day}') && ds.includes('kot_seq') && ds.includes('reserveSeq('));
+check('RT10 dataService reserves persisted seq', ds.includes('ord_seq_${day}') && ds.includes('kot_seq') && ds.includes('claimSeq('));
 
 // RT11: receipt breakdown — mixed cash+khata prints both legs
 const mixed = paymentBreakdown({ paymentMethod: 'khata', paidAmount: 132, totalAmount: 132, payments: [
@@ -514,6 +514,83 @@ check('RT18 khata advance cash counted', cashReceivedToday([], [
 check('RT19 dashboard Rokar uses cash legs', dashSrc.includes('cashReceivedToday(orders, khataToday, todayLocalKey)') && dashSrc.includes('const counterCash = cashInHand'));
 check('RT20 khata payment stores advance + reversal unwinds', ds.includes('advance }],') && ds.includes('advanceBalance = Math.max(0, (k.advanceBalance || 0) - Number((pay as'));
 check('RT21 localDayKeyOf sanity', localDayKeyOf('2026-12-20T23:30:00') === '2026-12-20' && localDayKeyOf('') === '');
+
+// ─── Retest round 2: order numbers + receipt breakdown through the REAL
+// createOrder/settleOrder (bundled dataService with browser shims) ───
+const { build } = await import('esbuild');
+const { tmpdir } = await import('node:os');
+const { join } = await import('node:path');
+const bundlePath = join(tmpdir(), `ds-rt2-${process.pid}.mjs`);
+await build({ entryPoints: [new URL('../src/services/dataService.ts', import.meta.url).pathname], bundle: true, format: 'esm', platform: 'node', outfile: bundlePath, logLevel: 'silent' });
+const lsStore = new Map();
+globalThis.localStorage = { getItem: k => (lsStore.has(k) ? lsStore.get(k) : null), setItem: (k, v) => lsStore.set(k, String(v)), removeItem: k => lsStore.delete(k) };
+globalThis.sessionStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+globalThis.window = globalThis;
+globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.CustomEvent = class { constructor(type, opts) { this.type = type; this.detail = opts?.detail; } };
+globalThis.document = { addEventListener: () => {}, visibilityState: 'visible' };
+globalThis.location = { hostname: 'localhost', search: '', href: 'http://localhost/' };
+globalThis.fetch = async () => ({ status: 200, ok: true, json: async () => ({}), text: async () => '' });
+const dsMod = await import(bundlePath);
+const svc = dsMod.dataService;
+for (let i = 0; i < 200 && svc.getMenuItems().length === 0; i++) await new Promise(r => setTimeout(r, 10));
+const rt2Day = (() => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; })();
+const rt2Item = (price) => ({ id: `rt2_${Math.random().toString(36).slice(2, 7)}`, menuItem: { ...svc.getMenuItems()[0], price }, qty: 1 });
+const rt2Order = (over = {}) => ({
+  orderNumber: '', orderType: 'takeaway', items: [rt2Item(120)],
+  subtotal: 0, discount: 0, taxAmount: 0, serviceCharges: 0, deliveryFee: 0, totalAmount: 0,
+  waiterCommission: 0, paymentStatus: 'pending', status: 'kot_printed', ...over,
+});
+
+// RT2-1: two sequential creations through real createOrder → -001 then -002
+const o1 = svc.createOrder(rt2Order()).order;
+const o2 = svc.createOrder(rt2Order()).order;
+check('RT2-1 createOrder seq 001→002', o1.orderNumber === `ORD-${rt2Day}-001` && o2.orderNumber === `ORD-${rt2Day}-002`, `${o1.orderNumber} / ${o2.orderNumber}`);
+// RT2-2: caller-supplied duplicate number is never trusted
+const o3 = svc.createOrder(rt2Order({ orderNumber: o1.orderNumber })).order;
+check('RT2-2 caller duplicate ignored → 003', o3.orderNumber === `ORD-${rt2Day}-003`, o3.orderNumber);
+// RT2-3: creation after a cloud pull carrying -009 → -010 (pull floors the counter)
+const pulled = dsMod.mergeOrdersForPull(svc.getOrders(), [{ ...o1, id: 'ord_cloud_9', orderNumber: `ORD-${rt2Day}-009` }]);
+svc['setStorage']('orders', pulled);
+const o4 = svc.createOrder(rt2Order()).order;
+check('RT2-3 after pull with 009 → 010', o4.orderNumber === `ORD-${rt2Day}-010`, o4.orderNumber);
+// RT2-4: QR marker reserves from the same sequence with QR- prefix
+const o5 = svc.createOrder(rt2Order({ orderNumber: 'QR-' })).order;
+check('RT2-4 QR marker → QR-…-011', o5.orderNumber === `QR-${rt2Day}-011`, o5.orderNumber);
+// RT2-5: mixed settle through real settleOrder → receipt breakdown foots to 132
+const tbl = svc.getTables()[0];
+const dine = svc.createOrder(rt2Order({ orderType: 'dine_in', tableId: tbl.id, tableNumber: tbl.tableNumber })).order;
+check('RT2-5a dine-in bill 120+5%+5% = 132', dine.totalAmount === 132, `got ${dine.totalAmount}`);
+const partial = svc.settleOrder(dine.id, 'cash', undefined, false, { amount: 32 });
+check('RT2-5b partial cash 32 recorded', partial?.paymentStatus === 'partial' && partial?.paidAmount === 32);
+const settledMix = svc.settleOrder(dine.id, 'khata', undefined, false, { amount: 100, khataParty: 'RT2 Guest' });
+const mixBd = paymentBreakdown(settledMix);
+check('RT2-5c khata leg appended + breakdown 32/100 = 132',
+  settledMix?.paymentStatus === 'paid' && settledMix?.paidAmount === 132 &&
+  (settledMix?.payments || []).length === 2 &&
+  mixBd.find(b => b.method === 'cash')?.amount === 32 &&
+  mixBd.find(b => b.method === 'khata')?.amount === 100 &&
+  mixBd.reduce((s, b) => s + b.amount, 0) === 132,
+  JSON.stringify(mixBd));
+// RT2-6: cloud-pull merge unions payment legs (a pull can never drop a leg)
+const localCopy = { ...settledMix, payments: [settledMix.payments[0]], paidAmount: 32, settledAt: undefined, status: 'kot_printed' };
+const mergedMix = dsMod.mergeOrdersForPull([localCopy], [settledMix])[0];
+check('RT2-6 merge unions legs → 2 legs, paid 132',
+  (mergedMix.payments || []).length === 2 && mergedMix.paidAmount === 132,
+  JSON.stringify(mergedMix.payments));
+// RT2-7: breakdown remainder-fill foots legacy orders missing a leg
+const legacyBd = paymentBreakdown({ paymentMethod: 'khata', paidAmount: 132, totalAmount: 132, payments: [{ method: 'cash', amount: 32, at: '2026-12-20T10:00:00' }] });
+check('RT2-7 remainder-fill cash 32 + khata 100',
+  legacyBd.find(b => b.method === 'cash')?.amount === 32 && legacyBd.find(b => b.method === 'khata')?.amount === 100);
+// RT2-8: single reservation point + freshness wiring (source)
+const waiterSrcRT2 = src('src/components/waiter/WaiterMobileView.tsx');
+const qrSrcRT2 = src('src/components/restaurant/QrGuestMenuView.tsx');
+check('RT2-8a createOrder single reservation point', ds.includes('SINGLE reservation point') && ds.includes("startsWith('QR-')"));
+check('RT2-8b callers never pre-issue numbers', !pos.includes('dataService.nextOrderNumber()') && !waiterSrcRT2.includes('dataService.nextOrderNumber()') && !qrSrcRT2.includes('dataService.nextOrderNumber()'));
+check('RT2-8c ping fires after IDB write lands', ds.includes('idb.set(key, value).then('));
+check('RT2-8d dashboard polls IDB for Rokar freshness', dashSrc.includes("refreshFromIdb(['orders', 'khata_ledger', 'expenses'])"));
+check('RT2-8e claim-check counter (nonce re-read)', ds.includes('claimSeq(') && ds.includes('this.tabId') && ds.includes("split('|')[0]"));
 
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);
