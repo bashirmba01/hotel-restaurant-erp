@@ -1077,11 +1077,12 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     if (!validateDelivery()) return;
     if (!guardDiscount()) return;
 
-    const orderNumber = dataService.nextOrderNumber();
     const assignedRider = employees.find(e => e.employeeId === selectedRiderId || e.id === selectedRiderId);
 
+    // Order number is reserved inside createOrder (single reservation
+    // point) — callers never pre-issue numbers.
     const { order, kot } = dataService.createOrder({
-      orderNumber,
+      orderNumber: '',
       orderType,
       tableId: orderType === 'dine_in' ? currentTableId : undefined,
       tableNumber: orderType === 'dine_in' ? selectedTable?.tableNumber : undefined,
@@ -1155,12 +1156,11 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       return;
     }
 
-    const orderNumber = dataService.nextOrderNumber();
     const isRoomCharged = method === 'room_folio' && orderType === 'room_service';
     const assignedRider = employees.find(e => e.employeeId === selectedRiderId || e.id === selectedRiderId);
 
     const { order } = dataService.createOrder({
-      orderNumber,
+      orderNumber: '',
       orderType,
       tableId: orderType === 'dine_in' ? currentTableId : undefined,
       tableNumber: orderType === 'dine_in' ? selectedTable?.tableNumber : undefined,
