@@ -68,6 +68,8 @@ export function getSaasAiApiBase(): string {
 export function resolvePortalTenant(product: SaasProductType): string {
   try {
     if (typeof window !== 'undefined') {
+      const qp = new URLSearchParams(window.location.search).get('tenant');
+      if (qp && qp.trim()) return qp.trim().toLowerCase();
       const h = (window.location.hostname || '').toLowerCase();
       if (h.endsWith('.mbasofthub.com') && h !== 'api.mbasofthub.com') {
         return h;
@@ -79,11 +81,19 @@ export function resolvePortalTenant(product: SaasProductType): string {
   return product === 'shopigo' ? 'shopigo.mbasofthub.com' : `${product}.mbasofthub.com`;
 }
 
+function tenantAuthHeaders(): Record<string, string> {
+  try {
+    const tenant = resolvePortalTenant('restaurant');
+    const token = localStorage.getItem(`mba_res_tenant_token_${tenant.replace(/[^a-z0-9]/gi, '_')}`) || '';
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch { return {}; }
+}
+
 async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 10000): Promise<Response> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...init, signal: ctrl.signal });
+    return await fetch(url, { ...init, headers: { ...(init.headers as Record<string, string> || {}), ...tenantAuthHeaders() }, signal: ctrl.signal });
   } finally {
     clearTimeout(timer);
   }
@@ -188,7 +198,7 @@ export async function askSaasCloudCopilot(params: {
     clientTimezone: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return 'PKT'; } })(),
   };
   try {
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -203,7 +213,7 @@ export async function askSaasCloudCopilot(params: {
         voiceEmotion: params.voiceEmotion || getSavedVoiceEmotion(params.product),
         voiceProfile: params.voiceProfile || getSavedVoiceProfile(params.product),
       }),
-    });
+    }, 30000);
     const data = await res.json();
     return data;
   } catch (err: any) {
