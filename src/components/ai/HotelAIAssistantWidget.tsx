@@ -65,7 +65,10 @@ interface Message {
   speechText?: string;
 }
 
-export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) => void }> = ({ onNavigateTab }) => {
+export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) => void; userRole?: string }> = ({ onNavigateTab, userRole }) => {
+  const canMutate = ['admin', 'owner', 'manager'].includes((userRole || '').toLowerCase());
+  const isAdmin = ['admin', 'owner'].includes((userRole || '').toLowerCase());
+  const [pendingAction, setPendingAction] = useState<{ label: string; run: () => void } | null>(null);
   const { t, language, isEn } = useLanguage();
   const settings = dataService.getSettings();
   const isUrdu = language === 'ur';
@@ -122,11 +125,12 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
     const expenseStats = dataService.getExpenseStats();
     const employees = dataService.getEmployees().filter(e => e.isActive);
 
-    const today = new Date().toISOString().split('T')[0];
-    const todayOrders = orders.filter(o => o.timestamp?.startsWith(today));
-    const completedOrders = todayOrders.filter(o => o.status !== 'cancelled' && (o.status === 'completed' || o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room'));
+    const localDay = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+    const today = localDay(new Date().toISOString());
+    const todayOrders = orders.filter(o => o.status !== 'cancelled' && o.settledAt && localDay(o.settledAt) === today);
+    const completedOrders = todayOrders;
     const todayRevenue = expenseStats.todaySales;
-    const pendingOrders = orders.filter(o => ['counter_review', 'booked', 'kot_printed', 'preparing', 'ready'].includes(o.status));
+    const pendingOrders = orders.filter(o => ['booked', 'kot_printed', 'preparing', 'ready'].includes(o.status));
 
     const occupiedTables = tables.filter(t => t.status === 'occupied');
     const vacantTables = tables.filter(t => t.status === 'vacant');
@@ -163,7 +167,7 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
       availableRoomsCount: availableRooms.length,
       roomOccupancyRate: rooms.length > 0 ? Math.round((occupiedRooms.length / rooms.length) * 100) : 0,
       activeStaffCount: employees.length,
-      topDishesList: topDishes.length > 0 ? topDishes.join(', ') : 'Special Karahi, Dum Biryani, Zinger Burger',
+      topDishesList: topDishes.length > 0 ? topDishes.join(', ') : 'No settled sales yet today',
     };
   }, [isOpen, statsTick]);
 
@@ -445,10 +449,11 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
       const line = rawLine.replace(/^[\d\-\*\•\.\)]+\s*/, '').trim();
       if (!line || line.length < 3) return;
 
-      let price = 500;
       const priceMatch = line.match(/(?:price|rate|قیمت|روپے|keemat|qeemat|rs\.?|pkr)\s*[:=\-]?\s*([0-9]+)/i) ||
                          line.match(/([0-9]+)\s*(?:price|rate|قیمت|روپے|keemat|qeemat|rs)/i);
-      if (priceMatch) price = parseInt(priceMatch[1], 10);
+      if (!priceMatch) return; // never invent a price
+      const price = parseInt(priceMatch[1], 10);
+      if (!(price > 0)) return;
 
       let category = 'Main Course';
       if (/karahi|کڑاہی|handi|ہانڈی/i.test(line)) category = 'Karahi & Handi';
@@ -484,7 +489,7 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
         category: resolvedCatId,
         station: dataService.getDishStation({ category: resolvedCatId, name }),
         price: price,
-        costPrice: Math.round(price * 0.7),
+        costPrice: 0,
         isAvailable: true,
         portionType: 'single',
         isPopular: true,
@@ -559,7 +564,9 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
 
     const oldPrice = matchedItem.price;
     matchedItem.price = newPrice;
-    matchedItem.costPrice = Math.round(newPrice * 0.7);
+    if (matchedItem.variants && matchedItem.variants.length === 1) {
+      matchedItem.variants = matchedItem.variants.map(v => ({ ...v, price: newPrice }));
+    }
     dataService.saveMenuItem(matchedItem);
 
     window.dispatchEvent(new CustomEvent('restaurant_menu_updated'));
@@ -636,6 +643,9 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
     const q = query.toLowerCase();
     const lang = detectQueryLang(query);
 
+    if (!canMutate && /(?:add dish|add item|delete|remove|price|rate|expense|kharcha|ڈیلیٹ|شامل)/i.test(query)) {
+      return { text: 'Menu/expense changes need an Admin or Manager login. I can still answer questions about sales, tables and kitchen status.', isAgentAction: false };
+    }
     // 0A. AUTONOMOUS ACTION 1: Add Dish(es) / Menu Items
     const addDishResult = executeHotelAddDish(query);
     if (addDishResult) {
@@ -746,11 +756,11 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
     ) {
       let text = '';
       if (lang === 'roman_urdu') {
-        text = `🏨 **DineFlow Hotel & Restaurant ERP - Mukammal Modules Aur Features:**\n\nYe software hotel, restaurant, cafe aur banquet management ke liye all-in-one system hai:\n\n1. ⚡ **Restaurant POS Counter:** Fast order punch, thermal KOT & customer bill print, split bill, discounts.\n2. 🍳 **Kitchen Display System (KDS):** Chef tablet screen, live cooking status, order timer, ready alert.\n3. 🍽️ **Tables & Dining Room Management:** Graphical floor layout, occupied vs vacant tables, table transfer, floor capacity.\n4. 🏨 **Hotel Rooms & Guest Check-In:** Room booking, guest check-in/out, folio ledgers, automated room service billing.\n5. 📱 **Waiter Mobile Ordering App (/waiter):** Waiters can punch customer table orders directly from Android/iOS phones.\n6. 🛵 **Online Food Menu & Delivery (/food-menu):** Digital QR menu, takeaway orders, rider tracking.\n7. 💵 **Daily Expenses & Accounts:** Expense vouchers, cash register, net profit, supplier payments.\n8. 🔒 **Day Close / Shift Settlement:** Cash drawer reconciliation, daily sales audit (Z-Report).\n\nAap kisi bhi feature ka tareeqa pooch saktay hain ya neeche buttons se direct open karein!`;
+        text = `🏨 **DineFlow Hotel & Restaurant ERP - Mukammal Modules Aur Features:**\n\nYe software hotel, restaurant, cafe aur banquet management ke liye all-in-one system hai:\n\n1. ⚡ **Restaurant POS Counter:** Fast order punch, thermal KOT & customer bill print, split bill, discounts.\n2. 🍳 **Kitchen Display System (KDS):** Chef tablet screen, live cooking status, order timer, ready alert.\n3. 🍽️ **Tables & Dining Room Management:** Graphical floor layout, occupied vs vacant tables, table transfer, floor capacity.\n4. 🏨 **Hotel Rooms & Guest Check-In:** Room booking, guest check-in/out, folio ledgers, automated room service billing.\n5. 📱 **Waiter Mobile Ordering:** Waiters punch table orders from the Waiter screen on phone/tablet.\n6. 🛵 **QR Guest Menu & Delivery:** Table QR self-order, takeaway, rider portal.\n7. 💵 **Daily Expenses & Accounts:** Expense vouchers, khata ledger, net profit, supplier payments.\n8. 📊 **Reports:** Daily sales, khata ageing and expense reports.\n\nAap kisi bhi feature ka tareeqa pooch saktay hain ya neeche buttons se direct open karein!`;
       } else if (lang === 'ur_script') {
-        text = `🏨 **DineFlow ہوٹل و ریسٹورنٹ ERP - تمام ماڈیولز اور سہولیات کی تفصیل:**\n\nیہ ہوٹل و ریسٹورنٹ انڈسٹری کے لیے مکمل ڈیجیٹل سسٹم ہے جس میں درج ذیل سہولیات شامل ہیں:\n\n1. ⚡ **ریسٹورنٹ پی او ایس (POS Counter):** تیز رفتار آرڈر بلنگ، تھرمل KOT، کسٹمر رسید، اور ڈسکاؤنٹ۔\n2. 🍳 **کچن ڈسپلے سسٹم (Kitchen KDS):** شیف اسکرین، لائیو کوکنگ ٹائمر، اور آرڈر ریڈی الرٹ۔\n3. 🍽️ **ڈائننگ ٹیبلز و فلور پلان:** گرافیکل ٹیبل لے آؤٹ، خالی و مصروف ٹیبلز کا لائیو اسٹیٹس۔\n4. 🏨 **ہوٹل رومز و گیسٹ بکنگ:** کمروں کی بکنگ، گیسٹ چیک ان و چیک آؤٹ، اور روم سروس فولیو بلنگ۔\n5. 📱 **ویٹر موبائل ایپ (/waiter):** ویٹرز اپنے موبائل سے ٹیبل پر بیٹھ کر براہ راست آرڈر پنچ کر سکتے ہیں۔\n6. 🛵 **آن لائن فوڈ مینو و ڈلیوری (/food-menu):** کسٹمرز کے لیے ڈیجیٹل کیو آر مینو اور رائیڈر ٹریکنگ۔\n7. 💵 **اخراجات و مالیاتی اکاؤنٹس:** روزانہ کے اخراجات واؤچرز، کیش بک، اور خالص منافع۔\n8. 🔒 **ڈے کلوز (Day Close / Z-Report):** شفٹ و کیش کلوزنگ اور روزانہ کا مکمل آڈٹ۔\n\nآپ کسی بھی ماڈیول کا طریقہ پوچھ سکتے ہیں یا نیچے دیے گئے بٹنز پر کلک کریں!`;
+        text = `🏨 **DineFlow ہوٹل و ریسٹورنٹ ERP - تمام ماڈیولز اور سہولیات کی تفصیل:**\n\nیہ ہوٹل و ریسٹورنٹ انڈسٹری کے لیے مکمل ڈیجیٹل سسٹم ہے جس میں درج ذیل سہولیات شامل ہیں:\n\n1. ⚡ **ریسٹورنٹ پی او ایس (POS Counter):** تیز رفتار آرڈر بلنگ، تھرمل KOT، کسٹمر رسید، اور ڈسکاؤنٹ۔\n2. 🍳 **کچن ڈسپلے سسٹم (Kitchen KDS):** شیف اسکرین، لائیو کوکنگ ٹائمر، اور آرڈر ریڈی الرٹ۔\n3. 🍽️ **ڈائننگ ٹیبلز و فلور پلان:** گرافیکل ٹیبل لے آؤٹ، خالی و مصروف ٹیبلز کا لائیو اسٹیٹس۔\n4. 🏨 **ہوٹل رومز و گیسٹ بکنگ:** کمروں کی بکنگ، گیسٹ چیک ان و چیک آؤٹ، اور روم سروس فولیو بلنگ۔\n5. 📱 **ویٹر موبائل آرڈرنگ:** ویٹرز ویٹر اسکرین سے ٹیبل آرڈرز پنچ کرتے ہیں۔\n6. 🛵 **کیو آر گیسٹ مینو و ڈلیوری:** ٹیبل کیو آر سیلف آرڈر، ٹیک اوے، رائیڈر پورٹل۔\n7. 💵 **اخراجات و اکاؤنٹس:** اخراجات واؤچرز، کھاتہ، خالص منافع۔\n8. 📊 **رپورٹس:** روزانہ سیل، کھاتہ ایجنگ اور اخراجات رپورٹس۔\n\nآپ کسی بھی ماڈیول کا طریقہ پوچھ سکتے ہیں یا نیچے دیے گئے بٹنز پر کلک کریں!`;
       } else {
-        text = `🏨 **DineFlow Hotel & Restaurant ERP - Complete System Architecture:**\n\nThis all-in-one suite automates dining, kitchen, hotel rooms, and financial management:\n\n1. ⚡ **Restaurant POS Counter:** Fast billing, thermal KOT & customer receipts, hold orders, discounts.\n2. 🍳 **Kitchen Display System (KDS):** Digital touch screen for chefs with order cooking timers and sound alerts.\n3. 🍽️ **Tables & Floor Management:** Visual table map, occupied vs vacant tracking, table shifting.\n4. 🏨 **Hotel Rooms & Guest Check-In:** Room reservation, guest check-in/out, folio ledgers, automated room service billing.\n5. 📱 **Waiter Mobile App (/waiter):** Mobile order entry at customer tables with auto-synced KOT.\n6. 🛵 **Online Food Menu & Delivery (/food-menu):** Digital QR menu, customer order tracking, rider management.\n7. 💵 **Daily Expenses & Accounts:** Expense vouchers, cash register, net profit, supplier payables.\n8. 🔒 **Day Close / Shift Settlement:** Cash drawer reconciliation, daily sales audit (Z-Report).\n\nClick any button below to navigate directly:`;
+        text = `🏨 **DineFlow Hotel & Restaurant ERP - Complete System Architecture:**\n\nThis all-in-one suite automates dining, kitchen, hotel rooms, and financial management:\n\n1. ⚡ **Restaurant POS Counter:** Fast billing, thermal KOT & customer receipts, hold orders, discounts.\n2. 🍳 **Kitchen Display System (KDS):** Digital touch screen for chefs with order cooking timers and sound alerts.\n3. 🍽️ **Tables & Floor Management:** Visual table map, occupied vs vacant tracking, table shifting.\n4. 🏨 **Hotel Rooms & Guest Check-In:** Room reservation, guest check-in/out, folio ledgers, automated room service billing.\n5. 📱 **Waiter Mobile Ordering:** Table order entry from the Waiter screen.\n6. 🛵 **QR Guest Menu & Delivery:** Table QR self-order, takeaway, rider portal.\n7. 💵 **Daily Expenses & Accounts:** Expense vouchers, khata ledger, net profit.\n8. 📊 **Reports:** Daily sales, khata ageing and expense reports.\n\nClick any button below to navigate directly:`;
       }
 
       return {
@@ -920,7 +930,7 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
         product: 'restaurant',
         prompt: textToSend.trim(),
         history: historySnap,
-        userRole: 'manager',
+        userRole: userRole || 'staff',
         agentPersona,
         languageMode: lm,
         voiceEmotion,
@@ -943,19 +953,23 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
         let executedAction = false;
         let actButtons = localReply.actions;
         const act = cloudRes.action;
+        const mutating = act && ['add_dish', 'update_dish', 'delete_dish', 'add_expense'].includes(act.type);
+        if (mutating && !canMutate) {
+          replyText = `${replyText}\n\n⚠️ This action needs an Admin or Manager login — nothing was changed.`;
+        }
         const normalizeTabAlias = (rawTab: string) => {
           const map: Record<string, string> = { rooms: 'hotel', room: 'hotel', kds: 'kitchen', menu: 'pos', reports: 'dashboard', report: 'dashboard', riders: 'rider', billing: 'pos' };
           const key = String(rawTab || 'pos').toLowerCase().trim();
           return map[key] || key;
         };
-        if (act && typeof act === 'object' && act.type) {
+        if (act && typeof act === 'object' && act.type && !(mutating && !canMutate)) {
           if (act.type === 'navigate' && act.tab && onNavigateTab) {
             const targetTab = normalizeTabAlias(String(act.tab));
             onNavigateTab(targetTab);
             executedAction = true;
             actButtons = [{ label: `🚀 Open ${targetTab}`, tab: targetTab }];
-          } else if (act.type === 'add_dish' && act.name) {
-            const p = Number(String(act.price || '350').replace(/[^0-9.]/g, '')) || 350;
+          } else if (act.type === 'add_dish' && act.name && Number(String(act.price || '').replace(/[^0-9.]/g, '')) > 0) {
+            const p = Number(String(act.price).replace(/[^0-9.]/g, ''));
             const resolvedCatId = dataService.resolveCategoryId(String(act.category || ''), String(act.name));
             dataService.saveMenuItem({
               id: `dish_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -964,7 +978,7 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
               category: resolvedCatId,
               station: act.station || dataService.getDishStation({ category: resolvedCatId, name: String(act.name) }),
               price: p,
-              costPrice: Math.round(p * 0.7),
+              costPrice: 0,
               isAvailable: true,
               portionType: 'single',
               isPopular: true,
@@ -979,12 +993,12 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
             const target = dataService.getMenuItems().find((m) => m.name.toLowerCase().includes(want) || want.includes(m.name.toLowerCase()));
             const p = Number(String(act.price).replace(/[^0-9.]/g, '')) || 0;
             if (target && p > 0) {
-              dataService.saveMenuItem({ ...target, price: p, costPrice: Math.round(p * 0.7) });
+              dataService.saveMenuItem({ ...target, price: p, variants: target.variants && target.variants.length === 1 ? target.variants.map(v => ({ ...v, price: p })) : target.variants });
               window.dispatchEvent(new CustomEvent('restaurant_menu_updated'));
               setStatsTick((t) => t + 1);
               executedAction = true;
               replyText = `${replyText}\n\n✅ **Rate Updated:** **${target.name}** price set to Rs. ${p}.`;
-              actButtons = [{ label: '🍽️ Open Menu', tab: 'menu' }];
+              actButtons = [{ label: '🍽️ Open Menu', tab: 'pos' }];
             }
           } else if (act.type === 'delete_dish' && act.name) {
             const want = String(act.name).toLowerCase().trim();
@@ -995,7 +1009,7 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
               setStatsTick((t) => t + 1);
               executedAction = true;
               replyText = `${replyText}\n\n🗑️ **Dish Removed:** **${target.name}** deleted from menu.`;
-              actButtons = [{ label: '🍽️ Open Menu', tab: 'menu' }];
+              actButtons = [{ label: '🍽️ Open Menu', tab: 'pos' }];
             }
           } else if (act.type === 'add_expense' && act.amount) {
             const amt = Number(String(act.amount).replace(/[^0-9.]/g, '')) || 0;
@@ -1282,8 +1296,8 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
               </div>
             </header>
 
-            {/* Cloud AI Key Panel */}
-            {showKeySettings && (
+            {/* Cloud AI Key Panel — Admin only */}
+            {showKeySettings && isAdmin && (
               <CloudAiKeyPanel
                 product="restaurant"
                 isUrdu={isUrdu}
