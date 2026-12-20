@@ -3,7 +3,7 @@ import { KotTicket } from '../../types';
 import { Printer, X, ChefHat, Clock } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { dataService } from '../../services/dataService';
-import { logoHeightPx, logoMaxWidthPx } from '../../utils/logoImage';
+import { resolveSlipHeader, brandNameFontPx, headerAlignClass } from '../../utils/slipHeader';
 
 interface KotModalProps {
   kot: KotTicket | null;
@@ -15,6 +15,7 @@ export const KotModal: React.FC<KotModalProps> = ({ kot, onClose }) => {
 
   const { isEn, t } = useLanguage();
   const settings = dataService.getSettings();
+  const slipHeader = resolveSlipHeader(settings, { imageBasePx: 36, imageMaxWidthBasePx: 120 });
 
   const handlePrint = () => {
     window.print();
@@ -47,17 +48,25 @@ export const KotModal: React.FC<KotModalProps> = ({ kot, onClose }) => {
 
         {/* 80mm Thermal KOT Preview */}
         <div className="print-area bg-white text-black p-4 rounded-2xl font-mono text-xs shadow-inner space-y-3">
-          <div className="text-center border-b border-black pb-2">
-            {settings.logoUrl && (
+          <div className={`${headerAlignClass(slipHeader.align)} border-b border-black pb-2`}>
+            {slipHeader.imageUrl && (
               <img
-                src={settings.logoUrl}
-                alt="Logo"
-                className="mx-auto w-auto object-contain pb-1"
+                src={slipHeader.imageUrl}
+                alt="Header"
+                className={`w-auto object-contain pb-1 ${slipHeader.align === 'center' ? 'mx-auto' : slipHeader.align === 'right' ? 'ml-auto' : ''}`}
                 style={{
-                  height: `${logoHeightPx(36, settings.logoScale)}px`,
-                  maxWidth: `${logoMaxWidthPx(120, settings.logoScale)}px`,
+                  height: `${slipHeader.imageHeightPx}px`,
+                  maxWidth: `${slipHeader.imageMaxWidthPx}px`,
                 }}
               />
+            )}
+            {slipHeader.showBrandName && (
+              <p
+                className={`${slipHeader.brandBold ? 'font-black' : 'font-bold'} uppercase tracking-wider leading-tight`}
+                style={{ fontSize: `${brandNameFontPx(14, slipHeader.brandScale)}px` }}
+              >
+                {settings.businessName}
+              </p>
             )}
             <h4 className="font-bold text-sm uppercase tracking-wider">
               *** KITCHEN ORDER TICKET (KOT) ***
