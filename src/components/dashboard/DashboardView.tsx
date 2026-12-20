@@ -29,6 +29,7 @@ import { dataService } from '../../services/dataService';
 import { restaurantSaasService } from '../../services/saasSubscriptionService';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
+import { cashReceivedToday } from '../../utils/retestFixes';
 import { Sparkline, OccupancyDonut, TopItemsBars, HourlyBars } from './AnalyticsCharts';
 
 interface DashboardViewProps {
@@ -136,14 +137,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
     [orders, todayLocalKey]
   );
   const todayRevenue = completedToday.reduce((s, o) => s + (o.paidAmount ?? o.totalAmount ?? 0), 0);
-  const cashCollectedToday = completedToday
-    .filter(o => o.paymentMethod === 'cash')
-    .reduce((s, o) => s + (o.paidAmount ?? o.totalAmount ?? 0), 0);
+  // Drawer cash-in counts every cash leg received today — settled cash,
+  // partial cash tenders on still-open bills, split cash parts and khata
+  // cash receipts — not only orders whose final method is cash.
+  const khataToday = useMemo(() => dataService.getKhataTransactions(), [refreshTick]);
+  const cashCollectedToday = cashReceivedToday(orders, khataToday, todayLocalKey);
   const riderCodHeld = orders
     .filter(o => o.orderType === 'delivery' && o.riderSettled && o.settledAt && localDayKey(o.settledAt) === todayLocalKey)
     .reduce((s, o) => s + (o.paidAmount ?? o.totalAmount ?? 0), 0);
+  // Only cash-method expenses leave the drawer (bank/online ones do not).
   const cashExpensesToday = expenses
-    .filter(e => localDayKey(e.date) === todayLocalKey)
+    .filter(e => localDayKey(e.date) === todayLocalKey && (!e.paymentMethod || e.paymentMethod === 'cash' || e.paymentMethod === 'petty_cash'))
     .reduce((s, e) => s + (e.amount || 0), 0);
   const cashInHand = (settings.openingCashFloat || 0) + cashCollectedToday - riderCodHeld - cashExpensesToday;
   const pendingOrders = orders.filter(o => ['booked', 'kot_printed', 'preparing', 'ready'].includes(o.status));
@@ -226,15 +230,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
     return dataService.getTotalVendorPayables();
   }, [refreshTick]);
 
-  // Liquid Cash at Counter & Split Cash Handover
-  const counterCash = useMemo(() => {
-    const cashIn = completedToday.reduce((sum, o) => {
-      if (o.paymentMethod === 'cash') return sum + (o.paidAmount ?? o.totalAmount ?? 0);
-      if (o.paymentMethod === 'split' && o.splitPayments?.cash) return sum + Number(o.splitPayments.cash || 0);
-      return sum;
-    }, 0);
-    return (settings.openingCashFloat || 0) + cashIn - riderCodHeld - cashExpensesToday;
-  }, [completedToday, riderCodHeld, cashExpensesToday, settings.openingCashFloat]);
+  // Liquid Cash at Counter & Split Cash Handover — same cash-legs total
+  // as cashInHand above (float + cash received − rider COD − cash expenses).
+  const counterCash = cashInHand;
 
   const [chartTab, setChartTab] = useState<'rush' | 'trend'>('rush');
   const [chartVisual, setChartVisual] = useState<'capsules' | 'spline'>('capsules');
@@ -593,9 +591,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
           const d = new Date();
           d.setDate(d.getDate() - (6 - i));
           const key = localDayKey(d);
-          return orders
-            .filter(o => o.status !== 'cancelled' && (o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room') && localDayKey(o.settledAt || o.timestamp) === key)
-            .reduce((s, o) => s + (o.paymentMethod === 'cash' ? (o.totalAmount || 0) : o.paymentMethod === 'split' ? Number(o.splitPayments?.cash || 0) : 0), 0);
+          // Same cash-legs definition as the Rokar card (partial cash and
+          // khata cash receipts included), per day.
+          return cashReceivedToday(orders, khataToday, key);
         });
         const kpis = [
           { label: t('Aaj ki Sale', 'آج کی سیل', 'مبيعات اليوم'), value: formatMoney(aajKiSale, settings), sub: `${settledToday.length} ${t('settled bills', 'مکمل بل', 'فواتير')}`, icon: <TrendingUp className="h-5 w-5 text-emerald-400" />, tab: 'reports', spark: weeklyTrendData.map(d => d.sales), stroke: 'var(--chart-emerald)' },
