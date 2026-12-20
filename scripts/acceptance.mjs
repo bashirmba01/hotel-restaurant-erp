@@ -103,8 +103,8 @@ check('settings logo upload validates+downscales', settingsView.includes('proces
 check('settings logo scale slider 50-200', settingsView.includes('id="logo-scale"') && settingsView.includes('LOGO_SCALE_MIN') && settingsView.includes('LOGO_SCALE_MAX'));
 check('settings logo scale persists', settingsView.includes('logoScale: clampLogoScale(value)') && settingsView.includes('persistInstantSettings'));
 check('settings logo preview at scale', settingsView.includes('logoHeightPx(48, formData.logoScale)'));
-check('receipt logo applies scale', src('src/components/restaurant/ReceiptModal.tsx').includes('logoHeightPx(48, settings.logoScale)'));
-check('KOT logo applies scale', src('src/components/restaurant/KotModal.tsx').includes('logoHeightPx(36, settings.logoScale)'));
+check('receipt logo applies scale', src('src/utils/slipHeader.ts').includes('logoHeightPx(imageBasePx, imageScale)') && src('src/components/restaurant/ReceiptModal.tsx').includes('slipHeader.imageHeightPx'));
+check('KOT logo applies scale', src('src/components/restaurant/KotModal.tsx').includes('imageBasePx: 36') && src('src/components/restaurant/KotModal.tsx').includes('slipHeader.imageHeightPx'));
 check('sidebar logo applies scale', src('src/components/layout/Sidebar.tsx').includes('logoHeightPx(40, settings.logoScale)'));
 check('logoScale in settings type', src('src/types/index.ts').includes('logoScale?: number'));
 
@@ -191,7 +191,7 @@ check('D2 backup toast fixed + restore button picker', settingsView.includes('fi
 check('D3 staff delete uses in-app modal (no window.confirm)', staff.includes('deleteTarget') && staff.includes('confirmDelete') && !staff.includes('window.confirm'));
 check('D4 PIN optional on edit, blank keeps existing', staff.includes('required={!editingEmp}') && staff.includes('PIN set hai'));
 // D5 preview parity
-check('D5 preview shows Header Line 2 + logo + service + QR', settingsView.includes('receipt.customHeaderLine2') && settingsView.includes('receipt.showLogo && formData.logoUrl') && settingsView.includes('SERVICE CHARGES ({formData.serviceChargeRate}%)') && settingsView.includes('receipt.showQrCode'));
+check('D5 preview shows Header Line 2 + logo + service + QR', settingsView.includes('receipt.customHeaderLine2') && settingsView.includes('resolveSlipHeader(formData') && settingsView.includes('SERVICE CHARGES ({formData.serviceChargeRate}%)') && settingsView.includes('receipt.showQrCode'));
 // D6 session + error boundary
 check('D6 session not nuked before hydration', ds.includes('if (this.cacheReady) localStorage.removeItem(this.sessionKey())'));
 check('D6 session restored on db_ready + error boundary', appSrc.includes('restoreSession') && appSrc.includes('ViewErrorBoundary'));
@@ -232,6 +232,22 @@ check('LS2 attempt tracked separately with error', ds.includes('lastSyncAttempt'
 check('LS3 settings never invents now for last sync', !settingsView.includes('e.detail?.time ?? new Date().toLocaleTimeString()') && settingsView.includes('lastSyncTime: e.detail?.time ?? null'));
 check('LS4 failed attempt badge rendered', settingsView.includes('Last attempt failed'));
 check('LS5 all sync paths record attempts', (ds.match(/recordSyncAttempt\(/g) || []).length >= 8);
+
+// Slip header options (Bashir: logo/brand/custom image at slip top, name/logo enlargeable)
+const slipHeader = src('src/utils/slipHeader.ts');
+const receiptModal = src('src/components/restaurant/ReceiptModal.tsx');
+const kotModal = src('src/components/restaurant/KotModal.tsx');
+check('SH1 four header modes', slipHeader.includes("'logo' | 'brand' | 'logo_brand' | 'custom_image'"));
+check('SH2 brand scale clamp 100-300', slipHeader.includes('BRAND_NAME_SCALE_MAX = 300') && slipHeader.includes('clampBrandNameScale'));
+check('SH3 header image scale clamp 50-200', slipHeader.includes('HEADER_IMAGE_SCALE_MAX = 200') && slipHeader.includes('clampHeaderImageScale'));
+check('SH4 legacy default from showLogo', slipHeader.includes("custom?.showLogo === false ? 'brand' : 'logo_brand'"));
+check('SH5 custom image mode hides brand name', slipHeader.includes("mode !== 'logo' && mode !== 'custom_image'"));
+check('SH6 receipt uses resolver (thermal+A4)', receiptModal.includes('resolveSlipHeader(settings') && receiptModal.includes('brandNameFontPx'));
+check('SH7 KOT header uses resolver + brand line', kotModal.includes('resolveSlipHeader(settings') && kotModal.includes('settings.businessName'));
+check('SH8 settings Bill Header controls', settingsView.includes('Bill Header (Slip Top)') && settingsView.includes('headerMode') && settingsView.includes('brandNameScale') && settingsView.includes('headerAlign'));
+check('SH9 custom image upload downscales 1024', settingsView.includes('handleHeaderImageUpload') && settingsView.includes('processLogoFile(file)'));
+check('SH10 preview mirrors resolver', settingsView.includes('resolveSlipHeader(formData'));
+check('SH11 types carry header fields', src('src/types/index.ts').includes('headerImageUrl') && src('src/types/index.ts').includes('brandNameBold'));
 
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);
