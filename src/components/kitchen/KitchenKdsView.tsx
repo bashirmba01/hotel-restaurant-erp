@@ -342,7 +342,13 @@ export const KitchenKdsView: React.FC = () => {
     ordersSigRef.current = ordersSignature(dataService.getOrders());
     window.addEventListener('restaurant_db_ready', syncOrders);
     window.addEventListener('restaurant_data_updated', syncOrders);
-    const timer = setInterval(syncOrders, 8000);
+    // Cross-tab: another tab's writes land in shared IndexedDB, not in
+    // this tab's in-memory cache — re-read IDB (storage pings make this
+    // instant; the 3s poll is the safety net) so a KOT created at POS
+    // appears here with chime + toast, no manual reload needed.
+    const timer = setInterval(() => {
+      void dataService.refreshFromIdb(['orders', 'kots']).then(syncOrders);
+    }, 3000);
     return () => {
       window.removeEventListener('restaurant_db_ready', syncOrders);
       window.removeEventListener('restaurant_data_updated', syncOrders);
