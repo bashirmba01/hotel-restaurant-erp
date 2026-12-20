@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { dataService } from '../services/dataService';
 
 // 'ru' = Roman Urdu (default for counter/munshi readability), 'en' English,
 // 'ur' Urdu script, 'ar' Arabic. Roman Urdu reuses the English key of t()
@@ -114,11 +115,22 @@ const LanguageContext = createContext<LanguageContextValue>({
   t: (en) => ROMAN_URDU[en] || en,
 });
 
+const langStorageKey = () => {
+  try {
+    const host = window.location.hostname.toLowerCase().replace(/[^a-z0-9]/g, '_');
+    return `df_erp_language_${host}`;
+  } catch { return 'df_erp_language'; }
+};
+
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [language, setLanguageState] = useState<Language>(() => {
     try {
-      const stored = localStorage.getItem('df_erp_language') as Language;
-      return (stored === 'ru' || stored === 'ur' || stored === 'ar' || stored === 'en') ? stored : 'ru';
+      const stored = (localStorage.getItem(langStorageKey()) || localStorage.getItem('df_erp_language')) as Language;
+      if (stored === 'ru' || stored === 'ur' || stored === 'ar' || stored === 'en') return stored;
+      // Tenant default from settings (synced), else Roman Urdu.
+      const s = dataService.getSettings() as any;
+      const fromSettings = s?.language as Language;
+      return (fromSettings === 'ru' || fromSettings === 'ur' || fromSettings === 'ar' || fromSettings === 'en') ? fromSettings : 'ru';
     } catch {
       return 'ru';
     }
@@ -127,7 +139,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const setLanguage = useCallback((lang: Language) => {
     setLanguageState(lang);
     try {
-      localStorage.setItem('df_erp_language', lang);
+      localStorage.setItem(langStorageKey(), lang);
     } catch {}
   }, []);
 
@@ -141,7 +153,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const order: Language[] = ['ru', 'en', 'ur', 'ar'];
       const nextIdx = (order.indexOf(prev) + 1) % order.length;
       const next = order[nextIdx];
-      try { localStorage.setItem('df_erp_language', next); } catch {}
+      try { localStorage.setItem(langStorageKey(), next); } catch {}
       return next;
     });
   }, []);
