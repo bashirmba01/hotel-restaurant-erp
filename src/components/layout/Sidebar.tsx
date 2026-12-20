@@ -29,7 +29,7 @@ import {
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage, Language } from '../../context/LanguageContext';
 import { dataService } from '../../services/dataService';
-import { resolveSidebarBg } from '../../utils/sidebarBg';
+import { resolveSidebarBg, resolveSidebarBrandName } from '../../utils/sidebarBg';
 import { SidebarBgArt } from './SidebarBgArt';
 import { Employee } from '../../types';
 
@@ -145,9 +145,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const brandLogoPx = Math.min(64, Math.max(24, logoHeightPx(40, settings.logoScale)));
   // Customizable sidebar background (Settings → Sidebar Background).
   const sidebarBg = resolveSidebarBg(settings);
-  const sidebarBrandName = (language === 'ur' || language === 'ar')
-    ? (settings.businessNameUrdu || settings.businessName || '')
-    : (settings.businessName || '');
+  const sidebarBrandName = resolveSidebarBrandName(settings, language);
   const sidebarBgArt = (
     <SidebarBgArt bg={sidebarBg} logoUrl={settings.logoUrl} brandName={sidebarBrandName} />
   );
