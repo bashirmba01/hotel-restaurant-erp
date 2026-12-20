@@ -5,7 +5,7 @@ import { Printer, X, Receipt, Wifi, QrCode, Send } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { createWhatsAppLink } from '../../utils/whatsapp';
-import { logoHeightPx, logoMaxWidthPx } from '../../utils/logoImage';
+import { resolveSlipHeader, brandNameFontPx, headerAlignClass, headerFlexJustifyClass } from '../../utils/slipHeader';
 
 interface ReceiptModalProps {
   order: RestaurantOrder | null;
@@ -40,6 +40,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
   };
 
   const [activeWidth, setActiveWidth] = useState<'58mm' | '80mm' | 'a4'>(custom.paperWidth || '80mm');
+  const slipHeader = resolveSlipHeader(settings, { imageBasePx: activeWidth === 'a4' ? 64 : 48, imageMaxWidthBasePx: activeWidth === 'a4' ? 220 : 140 });
 
   const handlePrint = () => {
     window.print();
@@ -138,32 +139,37 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
 
         {/* Dynamic Thermal / A4 Printable Receipt Card */}
         <div className={`print-area ${printWidthClass} bg-white text-black p-4 sm:p-5 rounded-2xl font-mono text-xs shadow-inner space-y-3 mx-auto`}>
-          {/* Top Logo */}
-          {custom.showLogo && settings.logoUrl && (
-            <div className="flex justify-center pb-1">
+          {/* Slip header top: Logo | Brand Name | Logo + Name | Custom Image */}
+          {slipHeader.imageUrl && (
+            <div className={`flex ${headerFlexJustifyClass(slipHeader.align)} pb-1`}>
               <img
-                src={settings.logoUrl}
-                alt="Logo"
+                src={slipHeader.imageUrl}
+                alt="Header"
                 className="w-auto object-contain"
                 style={{
-                  height: `${logoHeightPx(48, settings.logoScale)}px`,
-                  maxWidth: `${logoMaxWidthPx(140, settings.logoScale)}px`,
+                  height: `${slipHeader.imageHeightPx}px`,
+                  maxWidth: `${slipHeader.imageMaxWidthPx}px`,
                 }}
               />
             </div>
           )}
 
           {/* Header Texts */}
-          <div className="text-center border-b border-black pb-2 space-y-0.5">
+          <div className={`${headerAlignClass(slipHeader.align)} border-b border-black pb-2 space-y-0.5`}>
             {custom.customHeaderLine1 && (
               <p className="text-[10px] font-semibold text-gray-700 tracking-wider">
                 {custom.customHeaderLine1}
               </p>
             )}
 
-            <h3 className="font-black text-base sm:text-lg uppercase tracking-wider">
-              {settings.businessName}
-            </h3>
+            {slipHeader.showBrandName && (
+              <h3
+                className={`${slipHeader.brandBold ? 'font-black' : 'font-bold'} uppercase tracking-wider leading-tight`}
+                style={{ fontSize: `${brandNameFontPx(activeWidth === 'a4' ? 22 : 18, slipHeader.brandScale)}px` }}
+              >
+                {settings.businessName}
+              </h3>
+            )}
 
             {custom.showUrduName && settings.businessNameUrdu && (
               <h4 className="font-bold text-sm sm:text-base font-serif text-gray-900">
