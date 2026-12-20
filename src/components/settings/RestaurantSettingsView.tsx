@@ -5,6 +5,7 @@ import { restaurantSaasService, getRestaurantTenantDomain } from '../../services
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { processLogoFile, clampLogoScale, logoHeightPx, LOGO_SCALE_MIN, LOGO_SCALE_MAX } from '../../utils/logoImage';
+import { resolveSlipHeader, brandNameFontPx, clampBrandNameScale, clampHeaderImageScale, headerAlignClass, headerFlexJustifyClass, BRAND_NAME_SCALE_MIN, BRAND_NAME_SCALE_MAX, HEADER_IMAGE_SCALE_MIN, HEADER_IMAGE_SCALE_MAX } from '../../utils/slipHeader';
 import {
   Settings,
   Save,
@@ -239,6 +240,28 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
 
   const handleLogoScale = (value: number) => {
     persistInstantSettings(prev => ({ ...prev, logoScale: clampLogoScale(value) }));
+  };
+
+  const [headerImageError, setHeaderImageError] = useState('');
+  const [headerImageBusy, setHeaderImageBusy] = useState(false);
+  const headerImageInputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleHeaderImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setHeaderImageError('');
+    setHeaderImageBusy(true);
+    try {
+      // Same pipeline as logo: validates PNG/JPG/WebP, downscales to 1024px.
+      const processed = await processLogoFile(file);
+      updateReceiptSetting('headerImageUrl', processed.dataUrl);
+      updateReceiptSetting('headerMode', 'custom_image');
+    } catch (err) {
+      setHeaderImageError(err instanceof Error ? err.message : 'Header image upload nahi ho saka.');
+    } finally {
+      setHeaderImageBusy(false);
+      if (headerImageInputRef.current) headerImageInputRef.current.value = '';
+    }
   };
 
   const handleRemoveLogo = () => {
@@ -676,6 +699,101 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
               </div>
             </div>
 
+            {/* Bill Header (slip top): Logo / Brand Name / Logo + Name / Custom Image */}
+            <div className="space-y-2 rounded-2xl border border-amber-500/25 bg-amber-500/5 p-3">
+              <label className="block text-xs font-bold text-stone-200">
+                {t('Bill Header (Slip Top)', 'بل ہیڈر (سلپ کے اوپر)')}
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                {[
+                  { id: 'logo', label: 'Logo Only', labelUr: 'صرف لوگو' },
+                  { id: 'brand', label: 'Brand Name', labelUr: 'برانڈ نام' },
+                  { id: 'logo_brand', label: 'Logo + Name', labelUr: 'لوگو + نام' },
+                  { id: 'custom_image', label: 'Custom Image', labelUr: 'اپنی تصویر' },
+                ].map(m => {
+                  const activeMode = receipt.headerMode ?? (receipt.showLogo === false ? 'brand' : 'logo_brand');
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => updateReceiptSetting('headerMode', m.id as any)}
+                      className={`min-h-[44px] p-2 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                        activeMode === m.id
+                          ? 'bg-amber-500 text-black border-amber-400 shadow-md'
+                          : 'bg-stone-900 border-stone-800 text-stone-300 hover:border-amber-500/40'
+                      }`}
+                    >
+                      {isEn ? m.label : m.labelUr}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(receipt.headerMode ?? 'logo_brand') === 'custom_image' && (
+                <div className="space-y-1.5">
+                  <input ref={headerImageInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleHeaderImageUpload} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" disabled={headerImageBusy} onClick={() => headerImageInputRef.current?.click()} className="px-3 py-2 rounded-xl bg-amber-500 text-black text-xs font-bold cursor-pointer disabled:opacity-50">
+                      {headerImageBusy ? t('Uploading…', 'اپلوڈ ہو رہا ہے…') : t('Upload Header Image', 'ہیڈر تصویر اپلوڈ کریں')}
+                    </button>
+                    {receipt.headerImageUrl && (
+                      <button type="button" onClick={() => updateReceiptSetting('headerImageUrl', '')} className="px-3 py-2 rounded-xl bg-stone-800 text-stone-200 text-xs font-bold cursor-pointer">
+                        {t('Remove Image', 'تصویر ہٹائیں')}
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-stone-400">{t('PNG, JPG ya WebP — bari image khud 1024px tak choti ho jati hai.', 'PNG، JPG یا WebP — بڑی تصویر خود 1024px تک چھوٹی ہو جاتی ہے۔')}</p>
+                  {headerImageError && <p className="text-[11px] font-bold text-rose-400">{headerImageError}</p>}
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] font-bold text-stone-300">
+                      <span>{t('Header Image Size', 'ہیڈر تصویر کا سائز')}</span>
+                      <span className="text-amber-300">{clampHeaderImageScale(receipt.headerImageScale)}%</span>
+                    </div>
+                    <input type="range" min={HEADER_IMAGE_SCALE_MIN} max={HEADER_IMAGE_SCALE_MAX} step={5} value={clampHeaderImageScale(receipt.headerImageScale)} onChange={e => updateReceiptSetting('headerImageScale', clampHeaderImageScale(Number(e.target.value)))} className="w-full accent-amber-500" />
+                  </div>
+                </div>
+              )}
+
+              {((receipt.headerMode ?? 'logo_brand') === 'brand' || (receipt.headerMode ?? 'logo_brand') === 'logo_brand') && (
+                <div className="space-y-1.5">
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] font-bold text-stone-300">
+                      <span>{t('Brand Name Size', 'برانڈ نام کا سائز')}</span>
+                      <span className="text-amber-300">{clampBrandNameScale(receipt.brandNameScale)}%</span>
+                    </div>
+                    <input type="range" min={BRAND_NAME_SCALE_MIN} max={BRAND_NAME_SCALE_MAX} step={10} value={clampBrandNameScale(receipt.brandNameScale)} onChange={e => updateReceiptSetting('brandNameScale', clampBrandNameScale(Number(e.target.value)))} className="w-full accent-amber-500" />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => updateReceiptSetting('brandNameBold', receipt.brandNameBold === false ? true : false)}
+                    className={`min-h-[40px] px-3 rounded-xl border text-xs font-bold cursor-pointer ${receipt.brandNameBold !== false ? 'bg-amber-500/15 border-amber-500/50 text-white' : 'bg-stone-900 border-stone-800 text-stone-400'}`}
+                  >
+                    {t('Extra Bold Name', 'نام زیادہ موٹا')}: {receipt.brandNameBold !== false ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              )}
+
+              <div>
+                <span className="block text-[11px] font-bold text-stone-300 mb-1">{t('Header Alignment', 'ہیڈر کی سمت')}</span>
+                <div className="grid grid-cols-3 gap-2 text-xs">
+                  {[
+                    { id: 'left', label: 'Left' },
+                    { id: 'center', label: 'Center' },
+                    { id: 'right', label: 'Right' },
+                  ].map(a => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => updateReceiptSetting('headerAlign', a.id as any)}
+                      className={`min-h-[40px] p-2 rounded-xl border text-xs font-bold cursor-pointer ${(receipt.headerAlign ?? 'center') === a.id ? 'bg-amber-500 text-black border-amber-400' : 'bg-stone-900 border-stone-800 text-stone-300'}`}
+                    >
+                      {a.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
             {/* Print Elements Toggles */}
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-stone-300">
@@ -822,18 +940,22 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
               receipt.paperWidth === '58mm' ? 'max-w-[240px] text-[10px]' : 'max-w-[300px]'
             }`}>
               {/* Header */}
-              <div className="text-center border-b border-black pb-2">
-                {/* Round 15 (D5): preview mirrors print — logo + Header Line 2 */}
-                {receipt.showLogo && formData.logoUrl && (
-                  <img src={formData.logoUrl} alt="Logo" className="mx-auto object-contain" style={{ height: `${logoHeightPx(48, formData.logoScale)}px`, maxWidth: '180px' }} />
-                )}
+              <div className={`${headerAlignClass(resolveSlipHeader(formData, { imageBasePx: 48, imageMaxWidthBasePx: 180 }).align)} border-b border-black pb-2`}>
+                {/* Slip header: preview mirrors print (logo/brand/custom image) */}
+                {(() => { const sh = resolveSlipHeader(formData, { imageBasePx: 48, imageMaxWidthBasePx: 180 }); return sh.imageUrl ? (
+                  <div className={`flex ${headerFlexJustifyClass(sh.align)}`}>
+                    <img src={sh.imageUrl} alt="Header" className="object-contain" style={{ height: `${sh.imageHeightPx}px`, maxWidth: `${sh.imageMaxWidthPx}px` }} />
+                  </div>
+                ) : null; })()}
                 {receipt.customHeaderLine1 && (
                   <p className="text-[9px] font-bold text-gray-700">{receipt.customHeaderLine1}</p>
                 )}
                 {receipt.customHeaderLine2 && (
                   <p className="text-[9px] font-bold text-gray-700">{receipt.customHeaderLine2}</p>
                 )}
-                <h4 className="font-black text-sm uppercase">{formData.businessName}</h4>
+                {resolveSlipHeader(formData).showBrandName && (
+                  <h4 className={`${resolveSlipHeader(formData).brandBold ? 'font-black' : 'font-bold'} uppercase leading-tight`} style={{ fontSize: `${brandNameFontPx(14, resolveSlipHeader(formData).brandScale)}px` }}>{formData.businessName}</h4>
+                )}
                 {receipt.showUrduName && (
                   <p className="text-xs font-serif font-bold text-gray-800">{formData.businessNameUrdu}</p>
                 )}
