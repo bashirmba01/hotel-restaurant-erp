@@ -109,20 +109,25 @@ export const KotModal: React.FC<KotModalProps> = ({ kot, onClose }) => {
               <span className="w-10 text-right">QTY</span>
             </div>
             {kot.items.map((item, idx) => (
-              <div key={idx} className="flex justify-between items-start text-xs pt-0.5">
+              <div key={idx} className="print-row flex justify-between items-start text-xs pt-0.5">
                 <div className="flex-1 pe-2">
                   <span className="font-bold block">{item.name}</span>
                   {item.nameUrdu && item.nameUrdu.trim().toLowerCase() !== item.name.trim().toLowerCase() && (
                     <span className="text-[10px] block">{item.nameUrdu}</span>
                   )}
                   {item.variant && <span className="text-[10px] text-gray-600 block">[{item.variant}]</span>}
+                  {item.portion && item.portion !== 'single' && <span className="text-[10px] font-bold block">({item.portion.toUpperCase()})</span>}
                   {item.notes && <span className="text-[10px] font-bold text-red-600 block">★ {item.notes}</span>}
                 </div>
-                <span className="w-10 text-right font-black text-sm">{item.qty}</span>
+                <span className="kot-qty-print w-10 text-right font-black text-base">{item.qty}</span>
               </div>
             ))}
           </div>
 
+          <div className="print-keep flex justify-between font-bold text-[11px] pt-1">
+            <span>TOTAL ITEMS:</span>
+            <span>{kot.items.reduce((sum, i) => sum + i.qty, 0)}</span>
+          </div>
           <div className="text-center text-[10px] pt-1">
             <span>--- CHEF COPY ---</span>
           </div>

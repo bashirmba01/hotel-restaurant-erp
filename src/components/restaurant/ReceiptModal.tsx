@@ -271,7 +271,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
               const lineTotal = (unitPrice + modifiersTotal) * item.qty;
 
               return (
-                <div key={idx} className="flex justify-between text-[11px] pt-1 items-start">
+                <div key={idx} className="print-row flex justify-between text-[11px] pt-1 items-start">
                   <div className="flex-1 pe-1">
                     <div className="flex items-center gap-1 flex-wrap">
                       <span className="font-bold">{item.menuItem.name}</span>
@@ -303,7 +303,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
           </div>
 
           {/* Calculations Summary */}
-          <div className="space-y-1 text-xs border-b border-black pb-2">
+          <div className="print-keep space-y-1 text-xs border-b border-black pb-2">
             <div className="flex justify-between">
               <span>SUBTOTAL:</span>
               <span dir="ltr" className="tracking-normal tabular-nums">{formatMoney(order.subtotal, settings)}</span>

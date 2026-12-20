@@ -26,183 +26,73 @@ import {
   Check
 } from 'lucide-react';
 
-export const KitchenKdsView: React.FC = () => {
-  const { isEn, t } = useLanguage();
-  const [orders, setOrders] = useState<RestaurantOrder[]>(() => dataService.getOrders());
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [activeKot, setActiveKot] = useState<KotTicket | null>(null);
-  const [now, setNow] = useState(Date.now());
-
-  // Refresh timer every 4 seconds + live DB event for instant cook tracking
-  useEffect(() => {
-    const syncOrders = () => setOrders(dataService.getOrders());
-    window.addEventListener('restaurant_db_ready', syncOrders);
-    const timer = setInterval(() => {
-      setNow(Date.now());
-      syncOrders();
-    }, 4000);
-    return () => {
-      window.removeEventListener('restaurant_db_ready', syncOrders);
-      clearInterval(timer);
-    };
-  }, []);
-
-  const playChime = () => {
-    if (!soundEnabled) return;
-    try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.frequency.setValueAtTime(880, ctx.currentTime);
-      gain.gain.setValueAtTime(0.15, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.35);
-    } catch {}
-  };
-
-  const handleUpdateStatus = (orderId: string, nextStatus: OrderStatus) => {
-    playChime();
-    dataService.updateOrderStatus(orderId, nextStatus);
-    setOrders(dataService.getOrders());
-  };
-
-  const handleReprintKot = (order: RestaurantOrder) => {
-    const kots = dataService.getKots();
-    const existing = kots.find(k => k.orderId === order.id);
-    if (existing) {
-      setActiveKot(existing);
-    } else {
-      const tempKot: KotTicket = {
-        id: `kot_${Date.now()}`,
-        kotNumber: order.kotNumber,
-        orderId: order.id,
-        orderType: order.orderType,
-        tableNumber: order.tableNumber,
-        roomNumber: order.roomNumber,
-        waiterName: order.waiterName,
-        timestamp: order.timestamp,
-        items: order.items.map(i => ({
-          name: i.menuItem.name,
-          nameUrdu: i.menuItem.nameUrdu,
-          qty: i.qty,
-          portion: i.portionSelected,
-          variant: i.selectedVariant?.name,
-          notes: i.specialNotes
-        }))
-      };
-      setActiveKot(tempKot);
-    }
-  };
-
-  // Waiter, Order Type & Kitchen Station Filters
-  const [selectedFilterWaiter, setSelectedFilterWaiter] = useState<string>('all');
-  const [selectedOrderType, setSelectedOrderType] = useState<string>('all');
-  const [selectedStation, setSelectedStation] = useState<KitchenStation | 'all'>('all');
-  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
-  const [readyToast, setReadyToast] = useState<string | null>(null);
-
-  // Group active orders by waiter / counter
-  const waiterCounts = useMemo(() => {
-    const active = orders.filter(o => o.status !== 'completed' && o.status !== 'cancelled');
-    const map: Record<string, { id: string; name: string; count: number }> = {};
-    active.forEach(o => {
-      const id = o.waiterId || (o.waiterName ? o.waiterName.replace(/[^a-zA-Z0-9]/g, '_') : 'counter');
-      const name = o.waiterName ? o.waiterName.split('(')[0].trim() : 'Counter';
-      if (!map[id]) {
-        map[id] = { id, name, count: 0 };
-      }
-      map[id].count++;
-    });
-    return Object.values(map);
-  }, [orders]);
-
-  // Filtered orders list
-  const filteredOrders = useMemo(() => {
-    return orders.filter(o => {
-      if (selectedFilterWaiter !== 'all') {
-        const matchesWaiter = 
-          o.waiterId === selectedFilterWaiter || 
-          (o.waiterName && o.waiterName.includes(selectedFilterWaiter)) ||
-          (!o.waiterId && selectedFilterWaiter === 'counter');
-        if (!matchesWaiter) return false;
-      }
-      if (selectedOrderType !== 'all') {
-        if (o.orderType !== selectedOrderType) return false;
-      }
-      if (selectedStation !== 'all') {
-        const hasStationItem = o.items.some(it => dataService.getDishStation(it.menuItem) === selectedStation);
-        if (!hasStationItem) return false;
-      }
-      return true;
-    });
-  }, [orders, selectedFilterWaiter, selectedOrderType, selectedStation]);
-
-  // All-Day Batch Prep Aggregator (Toast / Petpooja standard: total qty per dish across New + Preparing)
-  const allDayCounts = useMemo(() => {
-    const map: Record<string, { name: string; qty: number; station: KitchenStation }> = {};
-    filteredOrders
-      .filter(o => o.status === 'booked' || o.status === 'kot_printed' || o.status === 'preparing')
-      .forEach(o => {
-        o.items.forEach(it => {
-          const st = dataService.getDishStation(it.menuItem);
-          if (selectedStation !== 'all' && st !== selectedStation) return;
-          const label = it.selectedVariant ? `${it.menuItem.name} (${it.selectedVariant.name})` : it.menuItem.name;
-          if (!map[label]) map[label] = { name: label, qty: 0, station: st };
-          map[label].qty += it.qty;
-        });
-      });
-    return Object.values(map).sort((a, b) => b.qty - a.qty).slice(0, 10);
-  }, [filteredOrders, selectedStation]);
-
-  // Pipeline categorization
-  const todayPrefix = new Date().toISOString().split('T')[0];
-  const newOrders = filteredOrders.filter(o => o.status === 'booked' || o.status === 'kot_printed');
-  const preparingOrders = filteredOrders.filter(o => o.status === 'preparing');
-  const readyOrders = filteredOrders.filter(o => o.status === 'ready');
-  const servedOrders = filteredOrders.filter(o => o.status === 'served' || (o.status === 'completed' && o.timestamp?.startsWith(todayPrefix)));
-
-  const toggleItemChecked = (itemId: string) => {
-    setCheckedItems(prev => ({ ...prev, [itemId]: !prev[itemId] }));
-  };
-
-  const getElapsedTimeStr = (startedAt?: string, fallbackTimestamp?: string) => {
-    const ref = startedAt ? new Date(startedAt).getTime() : (fallbackTimestamp ? new Date(fallbackTimestamp).getTime() : now);
-    const diffSecs = Math.max(0, Math.floor((now - ref) / 1000));
-    const mins = Math.floor(diffSecs / 60);
-    const secs = diffSecs % 60;
-    if (mins >= 1440) {
+const elapsedStrFor = (now: number, startedAt?: string, fallbackTimestamp?: string) => {
+  const ref = startedAt ? new Date(startedAt).getTime() : (fallbackTimestamp ? new Date(fallbackTimestamp).getTime() : now);
+  const diffSecs = Math.max(0, Math.floor((now - ref) / 1000));
+  const mins = Math.floor(diffSecs / 60);
+  const secs = diffSecs % 60;
+  if (mins >= 1440) {
       const days = Math.floor(mins / 1440);
       const remHours = Math.floor((mins % 1440) / 60);
       return `${days}d ${remHours}h`;
     }
-    if (mins >= 60) {
+  if (mins >= 60) {
       const hours = Math.floor(mins / 60);
       const remMins = mins % 60;
       return `${hours}h ${remMins}m`;
     }
-    return `${mins}m ${secs < 10 ? '0' : ''}${secs}s`;
+  return `${mins}m ${secs < 10 ? '0' : ''}${secs}s`;
   };
 
-  const getTimerColor = (startedAt?: string, fallbackTimestamp?: string) => {
-    const ref = startedAt ? new Date(startedAt).getTime() : (fallbackTimestamp ? new Date(fallbackTimestamp).getTime() : now);
-    const mins = Math.floor((now - ref) / 60000);
-    if (mins < 15) return 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30';
-    if (mins < 25) return 'text-amber-400 bg-amber-500/10 border-amber-500/30';
-    return 'text-rose-400 bg-rose-500/15 border-rose-500/40 animate-pulse';
+const timerColorFor = (now: number, startedAt?: string, fallbackTimestamp?: string) => {
+  const ref = startedAt ? new Date(startedAt).getTime() : (fallbackTimestamp ? new Date(fallbackTimestamp).getTime() : now);
+  const mins = Math.floor((now - ref) / 60000);
+  if (mins < 15) return 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30';
+  if (mins < 25) return 'text-amber-400 bg-amber-500/10 border-amber-500/30';
+  return 'text-rose-400 bg-rose-500/15 border-rose-500/40 animate-pulse';
   };
 
-  const renderOrderCard = (order: RestaurantOrder, currentColumn: 'new' | 'preparing' | 'ready' | 'served') => {
-    const timerColor = getTimerColor(order.prepStartedAt, order.timestamp);
-    const elapsedStr = getElapsedTimeStr(order.prepStartedAt, order.timestamp);
 
-    return (
+/** Self-ticking elapsed chip: only this chip re-renders every 5s, the
+ *  ticket card around it stays memoized. */
+const ElapsedChip: React.FC<{ startedAt?: string; fallbackTimestamp?: string }> = ({ startedAt, fallbackTimestamp }) => {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 5000);
+  return () => clearInterval(id);
+  }, []);
+  return (
+    <span className={`elapsed-chip text-[11px] font-mono font-bold px-2 py-0.5 rounded-lg border flex items-center gap-1 ${timerColorFor(now, startedAt, fallbackTimestamp)}`}>
+      <Clock className="h-3 w-3" />
+      {elapsedStrFor(now, startedAt, fallbackTimestamp)}
+    </span>
+  );
+};
+
+const isOverdue = (startedAt?: string, fallbackTimestamp?: string) => {
+  const ref = startedAt ? new Date(startedAt).getTime() : (fallbackTimestamp ? new Date(fallbackTimestamp).getTime() : Date.now());
+  return Date.now() - ref >= 25 * 60000;
+};
+interface KdsOrderCardProps {
+  order: RestaurantOrder;
+  currentColumn: 'new' | 'preparing' | 'ready' | 'served';
+  selectedStation: KitchenStation | 'all';
+  checkedItems: Record<string, boolean>;
+  isEn: boolean;
+  t: (en: string, ur: string) => string;
+  onToggleItem: (itemId: string) => void;
+  onUpdateStatus: (orderId: string, next: OrderStatus) => void;
+  onReprint: (order: RestaurantOrder) => void;
+}
+
+const KdsOrderCard = React.memo<KdsOrderCardProps>(({
+  order, currentColumn, selectedStation, checkedItems, isEn, t,
+  onToggleItem, onUpdateStatus, onReprint,
+}) => {
+
+  return (
       <div
-        key={`${order.id}-${currentColumn}`}
-        className="kot-card-enter p-4 rounded-2xl glass-card neon-card border border-stone-800 shadow-xl space-y-3 relative overflow-hidden transition-all duration-300 hover:border-amber-500/50 hover:-translate-y-0.5"
+        className={`cv-auto-kds kot-card-enter p-4 rounded-2xl glass-card neon-card border border-stone-800 shadow-xl space-y-3 relative overflow-hidden transition-all duration-300 hover:border-amber-500/50 hover:-translate-y-0.5 ${currentColumn !== 'served' && isOverdue(order.prepStartedAt, order.timestamp) ? 'kds-overdue' : ''}`}
       >
         {/* Header: Table / Destination & Timer */}
         <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-stone-800">
@@ -279,12 +169,9 @@ export const KitchenKdsView: React.FC = () => {
           </div>
 
           <div className="flex flex-col items-end gap-1">
-            <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-lg border flex items-center gap-1 ${timerColor}`}>
-              <Clock className="h-3 w-3" />
-              {elapsedStr}
-            </span>
+            <ElapsedChip startedAt={order.prepStartedAt} fallbackTimestamp={order.timestamp} />
             <button
-              onClick={() => handleReprintKot(order)}
+              onClick={() => onReprint(order)}
               className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-white transition-colors cursor-pointer"
               title={t('Reprint KOT', 'کے او ٹی دوبارہ پرنٹ کریں')}
             >
@@ -304,7 +191,7 @@ export const KitchenKdsView: React.FC = () => {
             return (
               <div
                 key={idx}
-                onClick={() => toggleItemChecked(itemKey)}
+                onClick={() => onToggleItem(itemKey)}
                 className={`min-h-[48px] p-2.5 rounded-xl border flex items-start justify-between gap-2 cursor-pointer transition-all ${
                   isDone
                     ? 'bg-emerald-950/20 border-emerald-500/30 opacity-60'
@@ -356,7 +243,7 @@ export const KitchenKdsView: React.FC = () => {
         <div className="pt-2 border-t border-stone-800">
           {currentColumn === 'new' && (
             <button
-              onClick={() => handleUpdateStatus(order.id, 'preparing')}
+              onClick={() => onUpdateStatus(order.id, 'preparing')}
               className="w-full min-h-[48px] py-2.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
             >
               <Flame className="h-4 w-4" />
@@ -366,7 +253,7 @@ export const KitchenKdsView: React.FC = () => {
 
           {currentColumn === 'preparing' && (
             <button
-              onClick={() => handleUpdateStatus(order.id, 'ready')}
+              onClick={() => onUpdateStatus(order.id, 'ready')}
               className="w-full min-h-[48px] py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-md shadow-emerald-600/30 transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
             >
               <Bell className="h-4 w-4" />
@@ -376,7 +263,7 @@ export const KitchenKdsView: React.FC = () => {
 
           {currentColumn === 'ready' && (
             <button
-              onClick={() => handleUpdateStatus(order.id, 'served')}
+              onClick={() => onUpdateStatus(order.id, 'served')}
               className="w-full min-h-[48px] py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
             >
               <CheckCircle2 className="h-4 w-4" />
@@ -393,7 +280,7 @@ export const KitchenKdsView: React.FC = () => {
                 {t('Served', 'پیش شدہ')}
               </span>
               <button
-                onClick={() => handleUpdateStatus(order.id, 'preparing')}
+                onClick={() => onUpdateStatus(order.id, 'preparing')}
                 className="min-h-[40px] px-2 text-[11px] text-stone-500 dark:text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="h-3 w-3" /> {t('Reopen', 'دوبارہ کھولیں')}
@@ -403,7 +290,216 @@ export const KitchenKdsView: React.FC = () => {
         </div>
       </div>
     );
+  }, (prev, next) => {
+  if (prev.order !== next.order || prev.currentColumn !== next.currentColumn ||
+      prev.selectedStation !== next.selectedStation || prev.isEn !== next.isEn) return false;
+  // Re-render only when THIS ticket's checklist flags changed.
+  return next.order.items.every((item, idx) => {
+    const key = `${next.order.id}_${item.id || idx}`;
+  return !!prev.checkedItems[key] === !!next.checkedItems[key];
+  });
+});
+
+
+
+export const KitchenKdsView: React.FC = () => {
+  const { isEn, t } = useLanguage();
+  const [orders, setOrders] = useState<RestaurantOrder[]>(() => dataService.getOrders());
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [activeKot, setActiveKot] = useState<KotTicket | null>(null);
+  const [readyToast, setReadyToast] = useState<string | null>(null);
+
+  // Live sync without render churn: only replace state when the order
+  // signature actually changed (the old 4s blind setOrders re-rendered
+  // every ticket card even when nothing moved). Data events give instant
+  // updates; the interval is just a safety net.
+  const ordersSigRef = React.useRef('');
+  const ordersSignature = (list: RestaurantOrder[]) =>
+    list.map(o => `${o.id}:${o.status}:${o.items.length}:${o.settledAt ?? ''}`).join('|');
+  useEffect(() => {
+    const syncOrders = () => {
+      const fresh = dataService.getOrders();
+      const sig = ordersSignature(fresh);
+      if (sig !== ordersSigRef.current) {
+        ordersSigRef.current = sig;
+        setOrders(fresh);
+      }
+    };
+    ordersSigRef.current = ordersSignature(dataService.getOrders());
+    window.addEventListener('restaurant_db_ready', syncOrders);
+    window.addEventListener('restaurant_data_updated', syncOrders);
+    const timer = setInterval(syncOrders, 8000);
+    return () => {
+      window.removeEventListener('restaurant_db_ready', syncOrders);
+      window.removeEventListener('restaurant_data_updated', syncOrders);
+      clearInterval(timer);
+    };
+  }, []);
+
+  const playChime = () => {
+    if (!soundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.35);
+    } catch {}
   };
+
+  const handleUpdateStatus = (orderId: string, nextStatus: OrderStatus) => {
+    playChime();
+    dataService.updateOrderStatus(orderId, nextStatus);
+    setOrders(dataService.getOrders());
+  };
+
+  const handleReprintKot = (order: RestaurantOrder) => {
+    const kots = dataService.getKots();
+    const existing = kots.find(k => k.orderId === order.id);
+    if (existing) {
+      setActiveKot(existing);
+    } else {
+      const tempKot: KotTicket = {
+        id: `kot_${Date.now()}`,
+        kotNumber: order.kotNumber,
+        orderId: order.id,
+        orderType: order.orderType,
+        tableNumber: order.tableNumber,
+        roomNumber: order.roomNumber,
+        waiterName: order.waiterName,
+        timestamp: order.timestamp,
+        items: order.items.map(i => ({
+          name: i.menuItem.name,
+          nameUrdu: i.menuItem.nameUrdu,
+          qty: i.qty,
+          portion: i.portionSelected,
+          variant: i.selectedVariant?.name,
+          notes: i.specialNotes
+        }))
+      };
+      setActiveKot(tempKot);
+    }
+  };
+
+  // New-KOT alert: chime + toast the moment a fresh ticket lands, so the
+  // kitchen never has to stare at the board waiting for work.
+  const knownNewIdsRef = React.useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const fresh = orders.filter(o => o.status === 'booked' || o.status === 'kot_printed');
+    if (knownNewIdsRef.current === null) {
+      knownNewIdsRef.current = new Set(fresh.map(o => o.id));
+      return;
+    }
+    const arrived = fresh.filter(o => !knownNewIdsRef.current!.has(o.id));
+    if (arrived.length > 0) {
+      arrived.forEach(o => knownNewIdsRef.current!.add(o.id));
+      playChime();
+      const first = arrived[0];
+      setReadyToast(
+        arrived.length === 1
+          ? `${t('New KOT', 'نیا KOT')} #${first.kotNumber}${first.tableNumber ? ` · ${t('Table', 'ٹیبل')} ${first.tableNumber}` : ''}`
+          : `${arrived.length} ${t('new KOTs arrived', 'نئے KOT آئے ہیں')}`,
+      );
+      window.setTimeout(() => setReadyToast(null), 6000);
+    }
+  }, [orders]);
+
+  // Waiter, Order Type & Kitchen Station Filters
+  const [selectedFilterWaiter, setSelectedFilterWaiter] = useState<string>('all');
+  const [selectedOrderType, setSelectedOrderType] = useState<string>('all');
+  const [selectedStation, setSelectedStation] = useState<KitchenStation | 'all'>('all');
+  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
+
+  // Group active orders by waiter / counter
+  const waiterCounts = useMemo(() => {
+    const active = orders.filter(o => o.status !== 'completed' && o.status !== 'cancelled');
+    const map: Record<string, { id: string; name: string; count: number }> = {};
+    active.forEach(o => {
+      const id = o.waiterId || (o.waiterName ? o.waiterName.replace(/[^a-zA-Z0-9]/g, '_') : 'counter');
+      const name = o.waiterName ? o.waiterName.split('(')[0].trim() : 'Counter';
+      if (!map[id]) {
+        map[id] = { id, name, count: 0 };
+      }
+      map[id].count++;
+    });
+    return Object.values(map);
+  }, [orders]);
+
+  // Filtered orders list
+  const filteredOrders = useMemo(() => {
+    return orders.filter(o => {
+      if (selectedFilterWaiter !== 'all') {
+        const matchesWaiter = 
+          o.waiterId === selectedFilterWaiter || 
+          (o.waiterName && o.waiterName.includes(selectedFilterWaiter)) ||
+          (!o.waiterId && selectedFilterWaiter === 'counter');
+        if (!matchesWaiter) return false;
+      }
+      if (selectedOrderType !== 'all') {
+        if (o.orderType !== selectedOrderType) return false;
+      }
+      if (selectedStation !== 'all') {
+        const hasStationItem = o.items.some(it => dataService.getDishStation(it.menuItem) === selectedStation);
+        if (!hasStationItem) return false;
+      }
+      return true;
+    });
+  }, [orders, selectedFilterWaiter, selectedOrderType, selectedStation]);
+
+  // All-Day Batch Prep Aggregator (Toast / Petpooja standard: total qty per dish across New + Preparing)
+  const allDayCounts = useMemo(() => {
+    const map: Record<string, { name: string; qty: number; station: KitchenStation }> = {};
+    filteredOrders
+      .filter(o => o.status === 'booked' || o.status === 'kot_printed' || o.status === 'preparing')
+      .forEach(o => {
+        o.items.forEach(it => {
+          const st = dataService.getDishStation(it.menuItem);
+          if (selectedStation !== 'all' && st !== selectedStation) return;
+          const label = it.selectedVariant ? `${it.menuItem.name} (${it.selectedVariant.name})` : it.menuItem.name;
+          if (!map[label]) map[label] = { name: label, qty: 0, station: st };
+          map[label].qty += it.qty;
+        });
+      });
+    return Object.values(map).sort((a, b) => b.qty - a.qty).slice(0, 10);
+  }, [filteredOrders, selectedStation]);
+
+  // Pipeline categorization (memoized: columns recompute only when the
+  // filtered list changes, not on every chip tick or toast render)
+  const { newOrders, preparingOrders, readyOrders, servedOrders } = useMemo(() => {
+    const todayPrefix = new Date().toISOString().split('T')[0];
+    return {
+      newOrders: filteredOrders.filter(o => o.status === 'booked' || o.status === 'kot_printed'),
+      preparingOrders: filteredOrders.filter(o => o.status === 'preparing'),
+      readyOrders: filteredOrders.filter(o => o.status === 'ready'),
+      servedOrders: filteredOrders.filter(o => o.status === 'served' || (o.status === 'completed' && o.timestamp?.startsWith(todayPrefix))),
+    };
+  }, [filteredOrders]);
+
+  const toggleItemChecked = (itemId: string) => {
+    setCheckedItems(prev => ({ ...prev, [itemId]: !prev[itemId] }));
+  };
+
+
+  const renderOrderCard = (order: RestaurantOrder, currentColumn: 'new' | 'preparing' | 'ready' | 'served') => (
+    <KdsOrderCard
+      key={`${order.id}-${currentColumn}`}
+      order={order}
+      currentColumn={currentColumn}
+      selectedStation={selectedStation}
+      checkedItems={checkedItems}
+      isEn={isEn}
+      t={t}
+      onToggleItem={toggleItemChecked}
+      onUpdateStatus={handleUpdateStatus}
+      onReprint={handleReprintKot}
+    />
+  );
 
   return (
     <div className="space-y-4 w-full">
@@ -570,7 +666,7 @@ export const KitchenKdsView: React.FC = () => {
 
           <div className="space-y-3">
             {newOrders.length === 0 ? (
-              <div className="text-center py-8 xl:py-16 text-stone-500 dark:text-stone-300 text-xs font-semibold">
+              <div className="empty-state text-stone-500 dark:text-stone-300 text-xs font-semibold">
                 <ChefHat className="h-8 w-8 mx-auto mb-2 opacity-40" />
                 {t('No new orders waiting', 'کوئی نیا آرڈر نہیں')}
               </div>
@@ -596,7 +692,7 @@ export const KitchenKdsView: React.FC = () => {
 
           <div className="space-y-3">
             {preparingOrders.length === 0 ? (
-              <div className="text-center py-8 xl:py-16 text-stone-500 dark:text-stone-300 text-xs font-semibold">
+              <div className="empty-state text-stone-500 dark:text-stone-300 text-xs font-semibold">
                 <Flame className="h-8 w-8 mx-auto mb-2 opacity-40" />
                 {t('No food currently cooking', 'کوئی کھانا زیرِ تیاری نہیں')}
               </div>
@@ -622,7 +718,7 @@ export const KitchenKdsView: React.FC = () => {
 
           <div className="space-y-3">
             {readyOrders.length === 0 ? (
-              <div className="text-center py-8 xl:py-16 text-stone-500 dark:text-stone-300 text-xs font-semibold">
+              <div className="empty-state text-stone-500 dark:text-stone-300 text-xs font-semibold">
                 <Bell className="h-8 w-8 mx-auto mb-2 opacity-40" />
                 {t('No plated dishes waiting', 'کوئی تیار کھانا منتظر نہیں')}
               </div>
@@ -648,7 +744,7 @@ export const KitchenKdsView: React.FC = () => {
 
           <div className="space-y-3">
             {servedOrders.length === 0 ? (
-              <div className="text-center py-8 xl:py-16 text-stone-500 dark:text-stone-300 text-xs font-semibold">
+              <div className="empty-state text-stone-500 dark:text-stone-300 text-xs font-semibold">
                 <UtensilsCrossed className="h-8 w-8 mx-auto mb-2 opacity-40" />
                 {t('No served orders yet', 'ابھی تک کوئی آرڈر پیش نہیں ہوا')}
               </div>

@@ -849,3 +849,132 @@ img, svg, video, canvas {
     overflow: visible !important;
   }
 }
+
+/* ==================================================== */
+/* MASTER UI/UX — semantic design tokens + premium      */
+/* surfaces. Components consume tokens so light/dark    */
+/* stay in sync without per-screen overrides.           */
+/* ==================================================== */
+:root {
+  --surface-1: #ffffff;
+  --surface-2: #f8fafc;
+  --surface-3: #f1f5f9;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --accent: #b45309;
+  --accent-strong: #92400e;
+  --accent-soft: #fef3c7;
+  --on-accent: #ffffff;
+  --success-fg: #047857;
+  --success-bg: #ecfdf5;
+  --warning-fg: #b45309;
+  --warning-bg: #fffbeb;
+  --danger-fg: #be123c;
+  --danger-bg: #fff1f2;
+  --info-fg: #1d4ed8;
+  --info-bg: #eff6ff;
+  --focus-ring: #047857;
+  --radius-card: 1.25rem;
+  --shadow-card: 0 10px 30px -18px rgba(15, 23, 42, 0.35);
+  --shadow-lift: 0 18px 38px -18px rgba(15, 23, 42, 0.45);
+}
+.dark {
+  --surface-1: rgba(28, 25, 23, 0.92);
+  --surface-2: rgba(20, 17, 15, 0.92);
+  --surface-3: rgba(41, 37, 36, 0.85);
+  --border-subtle: rgba(245, 158, 11, 0.18);
+  --border-strong: rgba(245, 158, 11, 0.38);
+  --accent: #f59e0b;
+  --accent-strong: #fbbf24;
+  --accent-soft: rgba(245, 158, 11, 0.14);
+  --on-accent: #1c1917;
+  --success-fg: #34d399;
+  --success-bg: rgba(16, 185, 129, 0.12);
+  --warning-fg: #fbbf24;
+  --warning-bg: rgba(245, 158, 11, 0.12);
+  --danger-fg: #fb7185;
+  --danger-bg: rgba(244, 63, 94, 0.12);
+  --info-fg: #60a5fa;
+  --info-bg: rgba(59, 130, 246, 0.12);
+  --focus-ring: #34d399;
+  --shadow-card: 0 14px 34px -18px rgba(0, 0, 0, 0.75);
+  --shadow-lift: 0 22px 44px -20px rgba(0, 0, 0, 0.85);
+}
+
+.premium-panel {
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+.premium-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  font-weight: 700;
+}
+.btn-accent {
+  background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+  color: var(--on-accent);
+  box-shadow: 0 10px 24px -12px rgba(180, 83, 9, 0.65);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+.btn-accent:hover { filter: brightness(1.06); box-shadow: var(--shadow-lift); }
+.btn-accent:active { transform: scale(0.97); }
+
+/* Premium empty state: dashed token border, calm icon well, one action */
+.empty-state {
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface-2);
+  text-align: center;
+  padding: 2rem 1.25rem;
+}
+.empty-state-icon {
+  width: 3.5rem;
+  height: 3.5rem;
+  margin-inline: auto;
+  border-radius: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Rendering performance: off-screen grid cards skip layout/paint until
+   near the viewport. Intrinsic size reserves space so scrollbars stay
+   stable on long menus / KDS boards. */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+}
+.cv-auto-kds {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+/* KDS urgency: overdue tickets get a rose leading edge + soft pulse ring */
+.kds-overdue {
+  border-inline-start: 4px solid var(--danger-fg) !important;
+  animation: kdsOverduePulse 2.2s ease-in-out infinite;
+}
+@keyframes kdsOverduePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.0); }
+  50% { box-shadow: 0 0 0 4px rgba(244, 63, 94, 0.18); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kds-overdue { animation: none; }
+}
+
+/* Print/KOT polish: rows never split across thermal pages, totals stay
+   glued, KOT quantities print extra-large for kitchen distance reading. */
+@media print {
+  .print-row { break-inside: avoid; page-break-inside: avoid; }
+  .print-keep { break-inside: avoid; page-break-inside: avoid; }
+  .print-area img { max-height: 22mm; }
+  .kot-qty-print { font-size: 16px !important; }
+}
