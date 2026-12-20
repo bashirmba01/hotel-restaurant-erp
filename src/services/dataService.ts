@@ -46,6 +46,7 @@ import { idb } from './indexedDbService';
 import { getRestaurantTenantDomain, restaurantSaasService } from './saasSubscriptionService';
 import { hashCredential, verifyCredential, isCredentialHash } from '../utils/credentialHash';
 import { computeBill, computeSubtotal, portionMultiplier } from '../utils/billing';
+import { nextOrderSeq, nextKotSeq } from '../utils/retestFixes';
 
 // Credential fields must never leave this device: not in cloud sync payloads, not in backups.
 const CREDENTIAL_FIELDS = ['loginPin', 'loginPassword', 'pinHash', 'passwordHash', 'wifiPassword', 'lanSyncPin'];
@@ -143,6 +144,13 @@ class HotelRestaurantDataService {
   // In-memory cache — instant synchronous reads for all UI calls
   private dataCache: Map<string, any> = new Map();
   private cacheReady = false;
+  // Cross-tab identity + write tracking: IDB is shared by every tab of this
+  // origin, but each tab's dataCache is private — without a refresh path a
+  // KDS tab never sees KOTs created in the POS tab.
+  private tabId = `tab_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  private lastLocalWriteAt: Map<string, number> = new Map();
+  private isRefreshingFromIdb = false;
+  private crossTabSyncStarted = false;
   private isApplyingCloudPull = false;
   private cloudSyncTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   private cloudBaseUrl = 'https://api.mbasofthub.com';
@@ -284,6 +292,7 @@ class HotelRestaurantDataService {
     // Notify UI that data is ready
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('restaurant_db_ready'));
+      this.initCrossTabSync();
       this.initCloudSync();
     }
   }
@@ -357,8 +366,10 @@ class HotelRestaurantDataService {
     try {
       if (IDB_KEYS.has(key)) {
         this.dataCache.set(key, value);
+        this.lastLocalWriteAt.set(key, Date.now());
         idb.set(key, value).catch(() => {});
         this.queueCloudPush(key, value);
+        this.pingOtherTabs(key);
       } else {
         localStorage.setItem(`${PREFIX}${key}`, JSON.stringify(value));
       }
@@ -368,6 +379,76 @@ class HotelRestaurantDataService {
     } catch (e) {
       console.error('Storage write failed:', e);
     }
+  }
+
+  private xtabPingKey(): string { return `${PREFIX}xtab_ping`; }
+
+  /** localStorage 'storage' events fire in OTHER tabs only — use a tiny
+   *  ping key to tell them which IDB table just changed. */
+  private pingOtherTabs(key: string): void {
+    try {
+      if (typeof window === 'undefined') return;
+      localStorage.setItem(this.xtabPingKey(), JSON.stringify({ key, ts: Date.now(), tab: this.tabId }));
+    } catch {}
+  }
+
+  /**
+   * Re-read tables from IndexedDB into this tab's cache (cross-tab sync).
+   * Orders merge via mergeOrdersForPull so a refresh can never clobber
+   * newer local work; keys this tab wrote within the last 1.5s are skipped
+   * because their IDB write may still be in flight. Changed keys dispatch
+   * restaurant_data_updated so every listening view (KDS included) updates.
+   */
+  async refreshFromIdb(keys?: string[]): Promise<void> {
+    if (!this.cacheReady || this.isRefreshingFromIdb) return;
+    this.isRefreshingFromIdb = true;
+    try {
+      const targets = (keys && keys.length > 0 ? keys : [...IDB_KEYS]).filter(k => IDB_KEYS.has(k));
+      for (const key of targets) {
+        const lastWrite = this.lastLocalWriteAt.get(key) || 0;
+        if (Date.now() - lastWrite < 1500) continue;
+        let fresh: any;
+        try { fresh = await idb.get<any>(key, undefined); } catch { continue; }
+        if (fresh === undefined) continue;
+        const current = this.dataCache.get(key);
+        let next = fresh;
+        if (key === 'orders') {
+          next = mergeOrdersForPull((current || []) as RestaurantOrder[], fresh as RestaurantOrder[]);
+        }
+        if (JSON.stringify(next) === JSON.stringify(current)) continue;
+        this.dataCache.set(key, next);
+        if (key === 'orders' && JSON.stringify(next) !== JSON.stringify(fresh)) {
+          // Local side held newer work — converge IDB so other tabs agree.
+          idb.set(key, next).catch(() => {});
+          this.pingOtherTabs(key);
+        }
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('restaurant_data_updated', { detail: { key, xtab: true } }));
+        }
+      }
+    } finally {
+      this.isRefreshingFromIdb = false;
+    }
+  }
+
+  /** Cross-tab listeners: storage pings (instant) + focus/visibility
+   *  refresh as a safety net for missed events. */
+  initCrossTabSync(): void {
+    if (this.crossTabSyncStarted || typeof window === 'undefined') return;
+    this.crossTabSyncStarted = true;
+    window.addEventListener('storage', (e: StorageEvent) => {
+      if (e.key !== this.xtabPingKey() || !e.newValue) return;
+      try {
+        const ping = JSON.parse(e.newValue) as { key?: string; tab?: string };
+        if (ping.tab === this.tabId || !ping.key) return;
+        void this.refreshFromIdb([ping.key]);
+      } catch {}
+    });
+    const refreshLive = () => { void this.refreshFromIdb(['orders', 'kots', 'tables']); };
+    window.addEventListener('focus', refreshLive);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') refreshLive();
+    });
   }
 
   private dirtyQueueKey(): string { return `${PREFIX}cloud_dirty_queue`; }
@@ -1097,26 +1178,50 @@ class HotelRestaurantDataService {
     return this.getStorage<RestaurantOrder[]>('orders', []);
   }
 
+  /**
+   * Reserve the next value of a monotonic counter persisted in
+   * localStorage. localStorage writes are synchronous and shared by every
+   * tab of this origin, so two tabs (or a tab whose in-memory order list
+   * is stale) can never reserve the same number. The max sequence visible
+   * in stored records floors the counter so pre-counter data is honored.
+   */
+  private reserveSeq(counterKey: string, next: number): number {
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(counterKey, String(next));
+      }
+    } catch {}
+    return next;
+  }
+
+  private readPersistedSeq(counterKey: string): number {
+    try {
+      if (typeof window === 'undefined') return 0;
+      return Math.max(0, Math.floor(Number(localStorage.getItem(counterKey)) || 0));
+    } catch { return 0; }
+  }
+
   getNextKotNumber(): number {
     const orders = this.getOrders();
     const kots = this.getKots();
-    const maxNum = Math.max(
+    const visibleMax = Math.max(
       100,
       ...kots.map(k => Number(k.kotNumber || 0)),
       ...orders.map(o => Number(o.kotNumber || 0))
     );
-    return maxNum + 1;
+    const counterKey = `${PREFIX}kot_seq`;
+    return this.reserveSeq(counterKey, nextKotSeq(visibleMax, this.readPersistedSeq(counterKey)));
   }
 
   nextOrderNumber(): string {
     const d = new Date();
     const day = `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
-    const prefix = `ORD-${day}-`;
-    const seqs = this.getOrders().map(o => {
-      const m = String(o.orderNumber || '').match(new RegExp(`^ORD-${day}-(\d+)`));
-      return m ? Number(m[1]) : 0;
-    });
-    return `${prefix}${String(Math.max(0, ...seqs) + 1).padStart(3, '0')}`;
+    const counterKey = `${PREFIX}ord_seq_${day}`;
+    const seq = this.reserveSeq(
+      counterKey,
+      nextOrderSeq(this.getOrders().map(o => String(o.orderNumber || '')), day, this.readPersistedSeq(counterKey)),
+    );
+    return `ORD-${day}-${String(seq).padStart(3, '0')}`;
   }
 
   private kotItemsOf(order: RestaurantOrder) {
@@ -2570,6 +2675,7 @@ class HotelRestaurantDataService {
     if (!pay) return { ok: false, error: 'Payment not found.' };
     k.payments = (k.payments || []).filter(p => p.id !== paymentId);
     k.paidAmount = Math.max(0, (k.paidAmount || 0) - pay.amount);
+    k.advanceBalance = Math.max(0, (k.advanceBalance || 0) - Number((pay as { advance?: number }).advance || 0));
     k.status = k.paidAmount >= k.totalAmount ? 'settled' : 'open';
     this.setStorage('khata_ledger', list);
     return { ok: true };
@@ -2599,7 +2705,10 @@ class HotelRestaurantDataService {
         ...k,
         paidAmount: newPaid,
         advanceBalance: (k.advanceBalance || 0) + advance,
-        payments: [...(k.payments || []), { id: paymentId, amount: applied, method, at: new Date().toISOString() }],
+        // `advance` records the overpayment part of this tender so drawer
+        // cash (Rokar) can count cash actually received, and reversal can
+        // unwind the advance balance too.
+        payments: [...(k.payments || []), { id: paymentId, amount: applied, method, at: new Date().toISOString(), advance }],
         status: (newPaid >= k.totalAmount ? 'settled' : 'open') as 'settled' | 'open',
         paymentMethod: method,
         proofs,

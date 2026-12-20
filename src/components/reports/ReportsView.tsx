@@ -14,6 +14,7 @@ import { dataService } from '../../services/dataService';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { computeSubtotal } from '../../utils/billing';
+import { paymentBreakdown } from '../../utils/retestFixes';
 import type { ExpenseCategory } from '../../types';
 
 /**
@@ -139,16 +140,17 @@ export const ReportsView: React.FC = () => {
     const total = settledInRange.reduce((s, o) => s + (o.totalAmount || 0), 0);
     const split = { cash: 0, card: 0, online: 0, roomFolio: 0, unspecified: 0 };
     settledInRange.forEach(o => {
-      if (o.paymentMethod === 'split' && o.splitPayments) {
-        split.cash += Number(o.splitPayments.cash || 0);
-        split.card += Number(o.splitPayments.card || 0);
-        split.online += Number(o.splitPayments.online || 0);
-        split.roomFolio += Number(o.splitPayments.room_folio || 0);
-      } else if (o.paymentMethod === 'cash') split.cash += o.totalAmount || 0;
-      else if (o.paymentMethod === 'card') split.card += o.totalAmount || 0;
-      else if (o.paymentMethod === 'online') split.online += o.totalAmount || 0;
-      else if (o.paymentMethod === 'room_folio') split.roomFolio += o.totalAmount || 0;
-      else split.unspecified += o.totalAmount || 0;
+      // Per-leg breakdown so mixed tenders (partial cash + khata remainder)
+      // attribute each part to its real method, not only the last one.
+      const legs = paymentBreakdown(o);
+      if (legs.length === 0) { split.unspecified += o.totalAmount || 0; return; }
+      legs.forEach(leg => {
+        if (leg.method === 'cash') split.cash += leg.amount;
+        else if (leg.method === 'card') split.card += leg.amount;
+        else if (leg.method === 'online') split.online += leg.amount;
+        else if (leg.method === 'room_folio') split.roomFolio += leg.amount;
+        else split.unspecified += leg.amount;
+      });
     });
     return {
       total,

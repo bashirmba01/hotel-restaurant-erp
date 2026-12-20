@@ -8,6 +8,15 @@ import { createWhatsAppLink } from '../../utils/whatsapp';
 import { resolveSlipHeader, brandNameFontPx, headerAlignClass, headerFlexJustifyClass } from '../../utils/slipHeader';
 import { RealQr } from '../common/RealQr';
 import { resolveUnitPrice } from '../../utils/billing';
+import { paymentBreakdown } from '../../utils/retestFixes';
+
+const METHOD_LABELS: Record<string, string> = {
+  cash: 'Cash',
+  card: 'Card',
+  online: 'Online',
+  khata: 'Khata',
+  room_folio: 'Room Folio',
+};
 
 interface ReceiptModalProps {
   order: RestaurantOrder | null;
@@ -17,6 +26,9 @@ interface ReceiptModalProps {
 export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) => {
   const { isEn, t } = useLanguage();
   const settings = dataService.getSettings();
+  // Mixed tenders (e.g. partial cash + khata remainder) print every leg —
+  // never just the last tender's method.
+  const breakdown = order ? paymentBreakdown(order) : [];
 
   const custom = settings.receiptCustom || {
     paperWidth: '80mm',
@@ -352,21 +364,20 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
           {/* Payment Status & Details */}
           <div className="text-center text-[10px] space-y-0.5">
             <div className="font-bold uppercase">
-              {order.paymentStatus === 'pending' ? 'UNPAID — PAYMENT PENDING' : `PAYMENT METHOD: ${(order.paymentMethod || 'cash').toUpperCase()}`}
+              {order.paymentStatus === 'pending'
+                ? 'UNPAID — PAYMENT PENDING'
+                : breakdown.length > 1
+                ? `PAYMENT: ${breakdown.map(b => (METHOD_LABELS[b.method] || b.method).toUpperCase()).join(' + ')}`
+                : `PAYMENT METHOD: ${(order.paymentMethod || 'cash').toUpperCase()}`}
             </div>
             {(order.paidAmount || 0) > 0 && (
               <div dir="ltr" className="text-[9px] text-gray-700 font-mono tracking-normal tabular-nums">
                 Paid: {formatMoney(order.paidAmount || 0, settings)}{order.paymentStatus === 'partial' ? ` · Remaining: ${formatMoney(order.totalAmount - (order.paidAmount || 0), settings)}` : ''}{(order.changeReturned || 0) > 0 ? ` · Change: ${formatMoney(order.changeReturned || 0, settings)}` : ''}
               </div>
             )}
-            {order.paymentMethod === 'split' && order.splitPayments && (
+            {breakdown.length > 1 && (
               <div dir="ltr" className="text-[9px] text-gray-700 font-mono tracking-normal tabular-nums">
-                {[
-                  order.splitPayments.cash ? `Cash: ${order.splitPayments.cash}` : '',
-                  order.splitPayments.card ? `Card: ${order.splitPayments.card}` : '',
-                  order.splitPayments.online ? `Online: ${order.splitPayments.online}` : '',
-                  order.splitPayments.room_folio ? `Room Folio: ${order.splitPayments.room_folio}` : '',
-                ].filter(Boolean).join(' • ')}
+                {breakdown.map(b => `${METHOD_LABELS[b.method] || b.method}: ${formatMoney(b.amount, settings)}`).join(' • ')}
               </div>
             )}
             {order.loyaltyPointsEarned ? (

@@ -252,7 +252,7 @@ export interface KhataTransaction {
   status: 'open' | 'settled';
   paymentMethod?: 'cash' | 'card' | 'online';
   proofs?: KhataProof[];
-  payments?: { id: string; amount: number; method: string; at: string }[];
+  payments?: { id: string; amount: number; method: string; at: string; advance?: number }[];
   advanceBalance?: number; // overpayment held as party advance credit
   orderId?: string; // linked POS order for khata-on-settle sales
   bookingDate?: string; // banquet ageing anchor

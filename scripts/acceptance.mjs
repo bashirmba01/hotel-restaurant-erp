@@ -454,5 +454,66 @@ check('SW66 settings password honest cloud flow', settingsSrc2.includes('current
 check('SW67 rider settle via settleRiderOrder', riderSrc.includes('settleRiderOrder(orderId, currentUser.employeeId)'));
 check('SW68 restaurant_only hides hotel tab', appSrc.includes("activeMode === 'restaurant_only'"));
 
+// ─── Retest round 2026-12-20: KDS cross-tab, order sequence, receipt
+// breakdown, Rokar cash legs ───
+const { cashReceivedToday, paymentBreakdown, nextOrderSeq, nextKotSeq, localDayKeyOf } = await import('../src/utils/retestFixes.ts');
+const kdsSrcRT = src('src/components/kitchen/KitchenKdsView.tsx');
+const receiptSrcRT = src('src/components/restaurant/ReceiptModal.tsx');
+
+// RT1: cross-tab sync machinery exists end-to-end
+check('RT1 KDS polls IDB refresh 3s', kdsSrcRT.includes("refreshFromIdb(['orders', 'kots'])") && kdsSrcRT.includes('}, 3000);'));
+check('RT2 storage ping listener in dataService', ds.includes("addEventListener('storage'") && ds.includes('xtab_ping') && ds.includes('pingOtherTabs'));
+check('RT3 refreshFromIdb merges orders + dispatches', ds.includes('async refreshFromIdb') && /refreshFromIdb[\s\S]{0,1500}mergeOrdersForPull/.test(ds) && ds.includes('xtab: true'));
+check('RT4 setStorage pings other tabs + write tracking', /setStorage[\s\S]{0,600}pingOtherTabs\(key\)/.test(ds) && ds.includes('lastLocalWriteAt'));
+check('RT5 cross-tab init on boot + focus refresh', ds.includes('this.initCrossTabSync()') && ds.includes("addEventListener('focus'"));
+
+// RT6: order sequence increments and never re-issues (stale list + persisted counter)
+check('RT6 seq 001 then 002', nextOrderSeq([], '20261220', 0) === 1 && nextOrderSeq(['ORD-20261220-001'], '20261220', 1) === 2);
+check('RT7 seq persisted counter beats stale orders', nextOrderSeq([], '20261220', 41) === 42);
+check('RT8 seq orders floor beats lost counter', nextOrderSeq(['ORD-20261220-007', 'ORD-20261219-099'], '20261220', 0) === 8);
+check('RT9 KOT seq persisted + floor 100', nextKotSeq(113, 113) === 114 && nextKotSeq(0, 0) === 101);
+check('RT10 dataService reserves persisted seq', ds.includes('ord_seq_${day}') && ds.includes('kot_seq') && ds.includes('reserveSeq('));
+
+// RT11: receipt breakdown — mixed cash+khata prints both legs
+const mixed = paymentBreakdown({ paymentMethod: 'khata', paidAmount: 132, totalAmount: 132, payments: [
+  { method: 'cash', amount: 50, at: '2026-12-20T10:00:00' },
+  { method: 'khata', amount: 82, at: '2026-12-20T10:05:00' },
+] });
+check('RT11 breakdown cash 50 + khata 82', mixed.length === 2 && mixed.find(b => b.method === 'cash')?.amount === 50 && mixed.find(b => b.method === 'khata')?.amount === 82);
+const single = paymentBreakdown({ paymentMethod: 'cash', paidAmount: 2014, totalAmount: 2014, payments: [{ method: 'cash', amount: 2014, at: '2026-12-20T09:00:00' }] });
+check('RT12 breakdown single cash unchanged', single.length === 1 && single[0].method === 'cash' && single[0].amount === 2014);
+const splitBd = paymentBreakdown({ paymentMethod: 'split', paidAmount: 1000, totalAmount: 1000, splitPayments: { cash: 600, card: 400 }, payments: [{ method: 'split', amount: 1000, at: '2026-12-20T09:00:00' }] });
+check('RT13 breakdown split expands parts', splitBd.length === 2 && splitBd.find(b => b.method === 'cash')?.amount === 600 && splitBd.find(b => b.method === 'card')?.amount === 400);
+check('RT14 receipt prints breakdown lines', receiptSrcRT.includes('paymentBreakdown(order)') && receiptSrcRT.includes('breakdown.length > 1') && receiptSrcRT.includes('METHOD_LABELS'));
+
+// RT15: Rokar — Rs 2,014 settled cash + Rs 50 partial cash + Rs 82 khata cash receipt = Rs 2,146
+const day = '2026-12-20';
+const rokarOrders = [
+  { status: 'completed', settledAt: '2026-12-20T09:00:00', paymentMethod: 'cash', paidAmount: 2014, totalAmount: 2014, payments: [{ method: 'cash', amount: 2014, at: '2026-12-20T09:00:00' }] },
+  { status: 'completed', settledAt: '2026-12-20T10:05:00', paymentMethod: 'khata', paidAmount: 132, totalAmount: 132, payments: [
+    { method: 'cash', amount: 50, at: '2026-12-20T10:00:00' },
+    { method: 'khata', amount: 82, at: '2026-12-20T10:05:00' },
+  ] },
+];
+const rokarKhata = [
+  { type: 'receivable', payments: [{ method: 'cash', amount: 82, at: '2026-12-20T10:10:00' }] },
+];
+check('RT15 Rokar cash legs = 2146', cashReceivedToday(rokarOrders, rokarKhata, day) === 2146, `got ${cashReceivedToday(rokarOrders, rokarKhata, day)}`);
+// Partial cash on a still-open bill is already in the drawer
+check('RT16 partial cash on open bill counts', cashReceivedToday([{ status: 'kot_printed', paymentMethod: 'cash', paidAmount: 50, totalAmount: 132, payments: [{ method: 'cash', amount: 50, at: '2026-12-20T10:00:00' }] }], [], day) === 50);
+// Yesterday's legs and card legs never inflate today's drawer
+check('RT17 old/card legs excluded', cashReceivedToday([
+  { status: 'completed', settledAt: '2026-12-19T09:00:00', paymentMethod: 'cash', paidAmount: 500, payments: [{ method: 'cash', amount: 500, at: '2026-12-19T09:00:00' }] },
+  { status: 'completed', settledAt: '2026-12-20T09:00:00', paymentMethod: 'card', paidAmount: 700, payments: [{ method: 'card', amount: 700, at: '2026-12-20T09:00:00' }] },
+], [], day) === 0);
+// Khata overpayment advance is cash in hand; payable advance is cash out
+check('RT18 khata advance cash counted', cashReceivedToday([], [
+  { type: 'receivable', payments: [{ method: 'cash', amount: 100, advance: 25, at: '2026-12-20T11:00:00' }] },
+  { type: 'payable', payments: [{ method: 'cash', amount: 200, advance: 30, at: '2026-12-20T11:05:00' }] },
+], day) === 95);
+check('RT19 dashboard Rokar uses cash legs', dashSrc.includes('cashReceivedToday(orders, khataToday, todayLocalKey)') && dashSrc.includes('const counterCash = cashInHand'));
+check('RT20 khata payment stores advance + reversal unwinds', ds.includes('advance }],') && ds.includes('advanceBalance = Math.max(0, (k.advanceBalance || 0) - Number((pay as'));
+check('RT21 localDayKeyOf sanity', localDayKeyOf('2026-12-20T23:30:00') === '2026-12-20' && localDayKeyOf('') === '');
+
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);
