@@ -248,6 +248,77 @@ check('SH8 settings Bill Header controls', settingsView.includes('Bill Header (S
 check('SH9 custom image upload downscales 1024', settingsView.includes('handleHeaderImageUpload') && settingsView.includes('processLogoFile(file)'));
 check('SH10 preview mirrors resolver', settingsView.includes('resolveSlipHeader(formData'));
 check('SH11 types carry header fields', src('src/types/index.ts').includes('headerImageUrl') && src('src/types/index.ts').includes('brandNameBold'));
+// Advanced Ops (recipe costing, table analytics, waiter report, reservations, combos, wastage)
+const adv = await import('../src/utils/advanced.ts');
+const rawMats = [
+  { id: 'raw_chicken', name: 'Chicken', nameUrdu: '', category: 'poultry_meat', unit: 'kg', currentStock: 50, minAlertStock: 5, costPerUnit: 600 },
+  { id: 'raw_oil', name: 'Oil', nameUrdu: '', category: 'oil_ghee', unit: 'liter', currentStock: 20, minAlertStock: 2, costPerUnit: 400 },
+  { id: 'raw_rice', name: 'Rice', nameUrdu: '', category: 'rice_grains', unit: 'kg', currentStock: 80, minAlertStock: 10, costPerUnit: 300 },
+];
+const dish = {
+  id: 'm_test', name: 'Chicken Karahi', nameUrdu: '', category: 'main', price: 1000, costPrice: 0, isAvailable: true,
+  recipeBOM: [
+    { rawMaterialId: 'raw_chicken', rawMaterialName: 'Chicken', qtyRequired: 500, unit: 'g' },
+    { rawMaterialId: 'raw_oil', rawMaterialName: 'Oil', qtyRequired: 100, unit: 'ml' },
+  ],
+};
+const dc = adv.computeDishCost(dish, rawMats);
+check('ADV1 unit conversion g->kg cost 300+40=340', dc.recipeCost === 340);
+check('ADV2 food cost pct 34%', dc.foodCostPct === 34);
+check('ADV3 band watch at 34%', adv.foodCostBand(dc) === 'watch');
+check('ADV4 suggested price @30% = 1140', adv.suggestedPrice(340, 30) === 1140);
+check('ADV5 convertQty ml->liter', adv.convertQty(250, 'ml', 'liter') === 0.25);
+check('ADV6 no-recipe band', adv.foodCostBand(adv.computeDishCost({ ...dish, recipeBOM: [] }, rawMats)) === 'no_recipe');
+const advOrders = [
+  { id: 'o1', orderType: 'dine_in', tableId: 't1', waiterId: 'w1', waiterName: 'Ali', status: 'completed', totalAmount: 2200, waiterCommission: 66, timestamp: '2026-12-19T19:00:00', settledAt: '2026-12-19T20:00:00', servedAt: '2026-12-19T19:20:00', items: [{ menuItem: dish, qty: 2, selectedModifiers: [] }] },
+  { id: 'o2', orderType: 'dine_in', tableId: 't1', waiterId: 'w1', waiterName: 'Ali', status: 'completed', totalAmount: 1100, waiterCommission: 33, timestamp: '2026-12-19T20:30:00', settledAt: '2026-12-19T21:00:00', servedAt: '2026-12-19T20:45:00', items: [{ menuItem: dish, qty: 1, selectedModifiers: [] }] },
+  { id: 'o3', orderType: 'dine_in', tableId: 't2', waiterId: 'w2', waiterName: 'Bilal', status: 'cancelled', totalAmount: 500, timestamp: '2026-12-19T13:00:00', items: [] },
+];
+const advTables = [
+  { id: 't1', tableNumber: 'T-1', capacity: 4, floorId: 'f1', status: 'vacant' },
+  { id: 't2', tableNumber: 'T-2', capacity: 2, floorId: 'f1', status: 'vacant' },
+];
+const ta = adv.tableAnalytics(advOrders, advTables);
+check('ADV7 table sessions 2 (cancelled excluded)', ta.totalSessions === 2);
+check('ADV8 T-1 revenue 3300 avg bill 1650', ta.rows[0].revenue === 3300 && ta.rows[0].avgBill === 1650);
+check('ADV9 avg dwell 45m', ta.rows[0].avgDwellMins === 45);
+check('ADV10 peak hour 19:00', ta.peakHour && ta.peakHour.hour === 19);
+check('ADV11 turns/table/day 1', ta.avgTurnsPerTablePerDay === 1);
+const wp = adv.waiterPerformance(advOrders, [
+  { id: 'w1', name: 'Ali', role: 'waiter' }, { id: 'w2', name: 'Bilal', role: 'waiter' },
+]);
+check('ADV12 waiter sales 3300 commission 99', wp[0].sales === 3300 && wp[0].commissionEarned === 99);
+check('ADV13 waiter avg serve 18m items 3', wp[0].avgServeMins === 18 && wp[0].itemsSold === 3);
+check('ADV14 cancelled counted separately', wp[1].cancelledOrders === 1 && wp[1].orders === 0);
+const resExisting = [{ id: 'r1', customerName: 'A', customerPhone: '0300', partySize: 4, tableId: 't1', reservedFor: '2026-12-20T19:00:00', status: 'confirmed', createdAt: '' }];
+check('ADV15 reservation conflict within 90m', adv.reservationConflicts({ id: 'r2', tableId: 't1', reservedFor: '2026-12-20T19:30:00' }, resExisting).length === 1);
+check('ADV16 no conflict 3h later', adv.reservationConflicts({ id: 'r2', tableId: 't1', reservedFor: '2026-12-20T22:00:00' }, resExisting).length === 0);
+check('ADV17 waitlist estimate queue', adv.estimatedWaitMins(2, 60, 0) === 90);
+const combo = { id: 'c1', name: 'Duo Deal', items: [{ menuItemId: 'm_test', qty: 2 }], comboPrice: 1700, isActive: true, createdAt: '' };
+check('ADV18 combo regular 2000 savings 300', adv.comboRegularPrice(combo, [dish]) === 2000 && adv.comboSavings(combo, [dish]) === 300);
+check('ADV19 combo food cost 680', adv.comboFoodCost(combo, [dish], rawMats) === 680);
+const comboLine = adv.buildComboCartItem(combo, [dish], rawMats);
+check('ADV20 combo cart priced at comboPrice', computeSubtotal([comboLine]) === 1700);
+check('ADV21 combo BOM aggregated 1000g chicken', comboLine.menuItem.recipeBOM.find(b => b.rawMaterialId === 'raw_chicken').qtyRequired === 1000);
+const kotLines = adv.expandCartItemForKot({ ...comboLine, qty: 2 });
+check('ADV22 KOT expands combo components x2', kotLines.length === 1 && kotLines[0].qty === 4 && kotLines[0].name === 'Chicken Karahi');
+check('ADV23 combo day filter', adv.comboActiveOn({ ...combo, daysOfWeek: [new Date().getDay()] }, new Date()) === true && adv.comboActiveOn({ ...combo, daysOfWeek: [(new Date().getDay() + 1) % 7] }, new Date()) === false);
+const wst = adv.wastageSummary([
+  { id: 'w1', date: '2026-12-19', type: 'raw_spoilage', name: 'Chicken', qty: 2, unit: 'kg', unitCost: 600, totalCost: 1200, reason: 'fridge', createdAt: '' },
+  { id: 'w2', date: '2026-12-19', type: 'dish_waste', name: 'Karahi', qty: 1, unit: 'piece', unitCost: 340, totalCost: 340, reason: 'unsold', createdAt: '' },
+], advOrders);
+check('ADV24 wastage total 1540', wst.totalCost === 1540);
+check('ADV25 wastage pct of sales', wst.wastagePctOfSales === 46.67);
+const advView = src('src/components/advanced/AdvancedOpsView.tsx');
+check('ADV26 advanced view has 6 tabs', ['costing', 'tables', 'waiters', 'reservations', 'combos', 'wastage'].every(k => advView.includes(`'${k}'`)));
+check('ADV27 recipe editor saves via saveMenuItem', advView.includes('saveMenuItem({ ...editDish, recipeBOM: clean'));
+check('ADV28 seat reservation opens POS table', advView.includes('seatReservation') && advView.includes('onSeatTable'));
+check('ADV29 wastage deducts stock via dataService', ds.includes('addWastage') && ds.includes('full.stockDeducted = true') && ds.includes('deleteWastage'));
+check('ADV30 new collections synced (IDB keys)', ds.includes("'reservations', 'combos', 'wastage_log'"));
+check('ADV31 POS shows active combos + adds combo line', pos.includes('activeCombos') && pos.includes('buildComboCartItem'));
+check('ADV32 KOT expands combos in dataService', (ds.match(/expandCartItemForKot/g) || []).length >= 2);
+check('ADV33 advanced tab admin/manager only', sidebar.includes("id: 'advanced'") && sidebar.includes("roles: ['admin', 'manager']"));
+check('ADV34 food cost summary weighted', adv.foodCostSummary([dish], rawMats, advOrders).salesWeightedFoodCostPct === 34);
 
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

@@ -86,6 +86,78 @@ export interface CartItem {
   selectedVariant?: MenuItemVariant;
   selectedModifiers: MenuItemModifier[];
   specialNotes?: string;
+  /** Set when this line is a combo/deal: priced at comboPrice, KOT expands components. */
+  comboId?: string;
+  comboComponents?: ComboComponentSnapshot[];
+}
+
+export interface ComboComponentSnapshot {
+  menuItemId: string;
+  name: string;
+  nameUrdu?: string;
+  qty: number;
+  variantName?: string;
+}
+
+export interface ComboDealItem {
+  menuItemId: string;
+  qty: number;
+  variantId?: string;
+}
+
+export interface ComboDeal {
+  id: string;
+  name: string;
+  nameUrdu?: string;
+  items: ComboDealItem[];
+  comboPrice: number;
+  isActive: boolean;
+  /** ISO dates (yyyy-mm-dd); empty = always valid */
+  validFrom?: string;
+  validTo?: string;
+  /** 0=Sunday … 6=Saturday; empty/undefined = every day */
+  daysOfWeek?: number[];
+  description?: string;
+  createdAt: string;
+}
+
+export type ReservationStatus = 'waiting' | 'confirmed' | 'seated' | 'cancelled' | 'no_show';
+
+export interface TableReservation {
+  id: string;
+  customerName: string;
+  customerPhone: string;
+  partySize: number;
+  tableId?: string;
+  tableNumber?: string;
+  /** ISO datetime the party wants the table */
+  reservedFor: string;
+  status: ReservationStatus;
+  notes?: string;
+  createdAt: string;
+  seatedAt?: string;
+  seatedOrderId?: string;
+}
+
+export type WastageType = 'raw_spoilage' | 'dish_waste' | 'breakage' | 'expired' | 'other';
+
+export interface WastageEntry {
+  id: string;
+  date: string; // yyyy-mm-dd
+  type: WastageType;
+  rawMaterialId?: string;
+  menuItemId?: string;
+  name: string;
+  qty: number;
+  unit: string;
+  unitCost: number;
+  totalCost: number;
+  reason: string;
+  recordedBy?: string;
+  notes?: string;
+  /** true when raw stock was deducted for this entry (delete restores it) */
+  stockDeducted?: boolean;
+  createdAt: string;
 }
 
 export interface RestaurantOrder {

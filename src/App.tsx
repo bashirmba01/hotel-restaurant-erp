@@ -44,6 +44,7 @@ const BanquetBookingView = lazy(() => import('./components/banquet/BanquetBookin
 const KhataLedgerView = lazy(() => import('./components/khata/KhataLedgerView').then(m => ({ default: m.KhataLedgerView })));
 const HotelAIAssistantWidget = lazy(() => import('./components/ai/HotelAIAssistantWidget').then(m => ({ default: m.HotelAIAssistantWidget })));
 const QrGuestMenuView = lazy(() => import('./components/restaurant/QrGuestMenuView').then(m => ({ default: m.QrGuestMenuView })));
+const AdvancedOpsView = lazy(() => import('./components/advanced/AdvancedOpsView').then(m => ({ default: m.AdvancedOpsView })));
 
 const ViewLoading: React.FC = () => (
   <div className="space-y-4 py-2" role="status" aria-label="Loading">
@@ -75,6 +76,7 @@ export type ActiveTab =
   | 'hotel' 
   | 'waiter' 
   | 'rider' 
+  | 'advanced'
   | 'settings';
 
 const getInitialTabForRole = (role?: string): ActiveTab => {
@@ -364,6 +366,10 @@ const AppContent: React.FC = () => {
 
         {activeTab === 'rider' && isTabAllowedForRole('rider', currentUser.role) && (
           <RiderPortalView currentUser={currentUser} />
+        )}
+
+        {activeTab === 'advanced' && isTabAllowedForRole('advanced', currentUser.role) && (
+          <AdvancedOpsView onSeatTable={handleSelectTableForOrder} />
         )}
 
         {activeTab === 'settings' && isTabAllowedForRole('settings', currentUser.role) && (

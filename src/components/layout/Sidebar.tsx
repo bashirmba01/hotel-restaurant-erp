@@ -24,6 +24,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   BarChart3,
+  Rocket,
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage, Language } from '../../context/LanguageContext';
@@ -126,6 +127,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'staff', label: t('Staff & Waiters', 'اسٹاف و ویٹرز', 'الموظفون'), icon: <Users className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
     { id: 'expenses', label: t('Expenses', 'اخراجات', 'المصروفات'), icon: <Wallet className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
     { id: 'reports', label: t('Reports', 'رپورٹس', 'التقارير'), icon: <BarChart3 className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
+    { id: 'advanced', label: t('Advanced Ops', 'ایڈوانسڈ آپس', 'العمليات المتقدمة'), icon: <Rocket className="h-4 w-4" />, badge: null, roles: ['admin', 'manager'] },
     ...(settings.activeMode === 'hotel_and_restaurant'
       ? [{ id: 'hotel', label: t('Hotel Rooms', 'ہوٹل رومز', 'الغرف'), icon: <Building2 className="h-4 w-4" />, badge: `${occupiedRoomCount}/${totalRoomCount}`, roles: ['admin', 'manager'] }]
       : []),
