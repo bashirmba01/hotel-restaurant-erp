@@ -258,6 +258,18 @@ export interface ReceiptCustomSettings {
   customFooterLine2?: string;
   showQrCode: boolean;
   showItemUrdu: boolean;
+  /** Bill header top mode (thermal + A4 + KOT). Default derived from showLogo. */
+  headerMode?: 'logo' | 'brand' | 'logo_brand' | 'custom_image';
+  /** Custom header image (data URL, downscaled to 1024px on upload). */
+  headerImageUrl?: string;
+  /** Brand-name font size percent 100–300 (default 100). */
+  brandNameScale?: number;
+  /** Brand-name extra bold on the slip header (default true). */
+  brandNameBold?: boolean;
+  /** Custom header image size percent 50–200 (default 100). */
+  headerImageScale?: number;
+  /** Header alignment (default center). */
+  headerAlign?: 'left' | 'center' | 'right';
 }
 
 export type RoomType = 'standard' | 'deluxe' | 'executive_suite' | 'family_suite';
