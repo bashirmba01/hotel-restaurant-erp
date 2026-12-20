@@ -22,6 +22,12 @@ import { computeBill, clampDiscount, computeSubtotal, resolveUnitPrice } from '.
 import { buildComboCartItem, comboActiveOn, comboRegularPrice, comboSavings } from '../../utils/advanced';
 import type { ComboDeal } from '../../types';
 import { createWhatsAppLink } from '../../utils/whatsapp';
+import {
+  posCartStore,
+  posCartContextKey,
+  type PosCartContext,
+  type PosCartState,
+} from '../../utils/posCartStore';
 import { KotModal } from './KotModal';
 import { ReceiptModal } from './ReceiptModal';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
@@ -86,12 +92,61 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
   const hotelRooms = dataService.getHotelRooms().filter(r => r.status === 'occupied');
   const employees = dataService.getEmployees().filter(e => e.isActive);
 
+  // Cart persistence: App unmounts this view on tab switches, so the
+  // working cart lives in posCartStore (one cart per order context —
+  // per dine-in table, takeaway, delivery, per room). Restore the last
+  // context (or the table the user just opened from Tables) and its cart.
+  const lastPosContext = posCartStore.getLastContext();
+  const initialPosContext: PosCartContext = selectedTableId
+    ? { orderType: 'dine_in', tableId: selectedTableId, roomNumber: lastPosContext?.roomNumber }
+    : (lastPosContext ?? { orderType: 'dine_in', tableId: tables[0]?.id || '' });
+  const initialTableId = initialPosContext.tableId && tables.some(t => t.id === initialPosContext.tableId)
+    ? initialPosContext.tableId
+    : (tables[0]?.id || '');
+  const initialRoomNumber = initialPosContext.roomNumber && hotelRooms.some(r => r.roomNumber === initialPosContext.roomNumber)
+    ? initialPosContext.roomNumber
+    : (hotelRooms[0]?.roomNumber || '');
+  const resolvedInitialContext: PosCartContext = {
+    orderType: initialPosContext.orderType,
+    tableId: initialTableId,
+    roomNumber: initialRoomNumber,
+  };
+  // Re-resolve dish snapshots against the current menu so restored carts
+  // bill at today's prices/variants; unknown dishes keep their snapshot.
+  const refreshCartMenuSnapshots = (state: PosCartState): PosCartState => {
+    if (state.items.length === 0) return state;
+    const freshMenu = dataService.getMenuItems();
+    return {
+      ...state,
+      items: state.items.map(item => {
+        // Portion lines carry a baked price snapshot (unitPrice + menuItem
+        // copy priced at the portion rate); refreshing the menuItem would
+        // reprice them at the full rate. Keep those snapshots untouched.
+        if (item.unitPrice !== undefined) return item;
+        const fresh = freshMenu.find(m => m.id === item.menuItem.id);
+        if (!fresh) return item;
+        const freshVariant = item.selectedVariant
+          ? (fresh.variants || []).find(v => v.id === item.selectedVariant!.id) || item.selectedVariant
+          : item.selectedVariant;
+        const freshModifiers = item.selectedModifiers.map(mod =>
+          (fresh.modifiers || []).find(m => m.id === mod.id) || mod
+        );
+        return { ...item, menuItem: fresh, selectedVariant: freshVariant, selectedModifiers: freshModifiers };
+      }),
+    };
+  };
+  const initialCartState = refreshCartMenuSnapshots(posCartStore.get(posCartContextKey(resolvedInitialContext)));
+
   const [menuItems, setMenuItems] = useState<MenuItem[]>(() => dataService.getMenuItems());
   const currentUser = dataService.getCurrentUser();
   const initialWaiterId = (currentUser && (currentUser.role === 'waiter' || currentUser.role === 'captain'))
     ? currentUser.employeeId
     : (employees.find(e => e.role === 'waiter' || e.role === 'captain')?.employeeId || employees[0]?.employeeId || 'EMP-101');
-  const [selectedWaiterId, setSelectedWaiterId] = useState<string>(initialWaiterId);
+  const [selectedWaiterId, setSelectedWaiterId] = useState<string>(
+    initialCartState.waiterId && employees.some(e => e.employeeId === initialCartState.waiterId || e.id === initialCartState.waiterId)
+      ? initialCartState.waiterId
+      : initialWaiterId
+  );
 
   useEffect(() => {
     const handleUserSync = (e: any) => {
@@ -125,20 +180,20 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
   const barcodeScanBuffer = useRef<string>('');
   const lastKeyTime = useRef<number>(0);
 
-  // Order Details
-  const [orderType, setOrderType] = useState<OrderType>('dine_in');
-  const [currentTableId, setCurrentTableId] = useState<string>(selectedTableId || tables[0]?.id || '');
-  const [currentRoomNumber, setCurrentRoomNumber] = useState<string>(hotelRooms[0]?.roomNumber || '');
-  const [customerName, setCustomerName] = useState<string>('');
-  const [customerPhone, setCustomerPhone] = useState<string>('');
-  const [deliveryAddress, setDeliveryAddress] = useState<string>('');
-  const [deliveryLocationUrl, setDeliveryLocationUrl] = useState<string>('');
-  const [selectedRiderId, setSelectedRiderId] = useState<string>('');
+  // Order Details (restored from the persisted cart context above)
+  const [orderType, setOrderType] = useState<OrderType>(resolvedInitialContext.orderType);
+  const [currentTableId, setCurrentTableId] = useState<string>(initialTableId);
+  const [currentRoomNumber, setCurrentRoomNumber] = useState<string>(initialRoomNumber);
+  const [customerName, setCustomerName] = useState<string>(initialCartState.customerName);
+  const [customerPhone, setCustomerPhone] = useState<string>(initialCartState.customerPhone);
+  const [deliveryAddress, setDeliveryAddress] = useState<string>(initialCartState.deliveryAddress);
+  const [deliveryLocationUrl, setDeliveryLocationUrl] = useState<string>(initialCartState.deliveryLocationUrl);
+  const [selectedRiderId, setSelectedRiderId] = useState<string>(initialCartState.riderId);
   const [isCapturingGps, setIsCapturingGps] = useState<boolean>(false);
 
-  // Cart State
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [discountAmount, setDiscountAmount] = useState<number>(0);
+  // Cart State (persisted per context via posCartStore — see below)
+  const [cart, setCart] = useState<CartItem[]>(initialCartState.items);
+  const [discountAmount, setDiscountAmount] = useState<number>(initialCartState.discount);
 
   // Variant/Modifier Modal
   const [selectedItemForModal, setSelectedItemForModal] = useState<MenuItem | null>(null);
@@ -281,6 +336,16 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     }
     setTableSettleModalOpen(false);
     setActiveReceipt(settled);
+    // Table freed: its working cart (unsent add-ons) belongs to the guests
+    // who just left — clear that context so it never greets the next party.
+    if (activeTableOrder.tableId) {
+      posCartStore.clear(posCartContextKey({ orderType: 'dine_in', tableId: activeTableOrder.tableId }));
+      if (cartContextKey === posCartContextKey({ orderType: 'dine_in', tableId: activeTableOrder.tableId })) {
+        setCart([]);
+        setDiscountAmount(0);
+        setDiscountApproved(false);
+      }
+    }
     setScanToast({
       message: isEn ? `Table settled & freed!` : `ٹیبل کا بل موصول ہو گیا، ٹیبل اب خالی ہے!`,
       sub: `Paid via ${method.toUpperCase()}${(settled.changeReturned || 0) > 0 ? ` · Change ${formatMoney(settled.changeReturned || 0, settings)}` : ''}`
@@ -305,6 +370,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     setActiveKot(incrementalKot);
     setCart([]);
     setDiscountAmount(0);
+    setDiscountApproved(false);
     setScanToast({
       message: isEn ? 'Additional KOT Sent to Kitchen!' : 'اضافی KOT کچن کو روانہ ہو گئی!',
       sub: `KOT #${incrementalKot.kotNumber}`
@@ -775,6 +841,85 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     return false;
   };
 
+  // --- Cart persistence across tab switches -------------------------------
+  // The cart is written through to posCartStore on every change, keyed by
+  // order context (dine-in table / takeaway / delivery / room). Switching
+  // context saves the outgoing cart and loads the incoming one, so carts
+  // never bleed across tables. Settle/KOT/hold clear the local cart, and
+  // the write-through then stores the empty cart (entry removed).
+  // Discount PIN approval is deliberately NOT persisted: a restored
+  // over-cap discount re-prompts for the manager PIN at checkout.
+  const cartContext: PosCartContext = { orderType, tableId: currentTableId, roomNumber: currentRoomNumber };
+  const cartContextKey = posCartContextKey(cartContext);
+  const snapshotCartState = (): PosCartState => ({
+    items: cart,
+    discount: discountAmount,
+    customerName,
+    customerPhone,
+    deliveryAddress,
+    deliveryLocationUrl,
+    riderId: selectedRiderId,
+    waiterId: selectedWaiterId,
+    updatedAt: Date.now(),
+  });
+  const prevCartKeyRef = useRef(cartContextKey);
+  const applyingCartRef = useRef<PosCartState | null>(null);
+
+  // Context switch: save outgoing, load incoming. Declared before the
+  // write-through effect so it runs first on a context change.
+  useEffect(() => {
+    if (prevCartKeyRef.current === cartContextKey) return;
+    const outgoingKey = prevCartKeyRef.current;
+    prevCartKeyRef.current = cartContextKey;
+    posCartStore.set(outgoingKey, snapshotCartState());
+    const loaded = refreshCartMenuSnapshots(posCartStore.get(cartContextKey));
+    applyingCartRef.current = loaded;
+    setCart(loaded.items);
+    setDiscountAmount(loaded.discount);
+    setCustomerName(loaded.customerName);
+    setCustomerPhone(loaded.customerPhone);
+    setDeliveryAddress(loaded.deliveryAddress);
+    setDeliveryLocationUrl(loaded.deliveryLocationUrl);
+    setSelectedRiderId(loaded.riderId);
+    if (loaded.waiterId && employees.some(e => e.employeeId === loaded.waiterId || e.id === loaded.waiterId)) {
+      setSelectedWaiterId(loaded.waiterId);
+    }
+    setDiscountApproved(false);
+    posCartStore.setLastContext(cartContext);
+    // snapshotCartState reads this render's (outgoing) cart fields.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartContextKey]);
+
+  // Write-through: every cart/context-field change lands in the store.
+  useEffect(() => {
+    if (applyingCartRef.current) {
+      const loaded = applyingCartRef.current;
+      const now = snapshotCartState();
+      const settled =
+        JSON.stringify(now.items) === JSON.stringify(loaded.items) &&
+        now.discount === loaded.discount &&
+        now.customerName === loaded.customerName &&
+        now.customerPhone === loaded.customerPhone &&
+        now.deliveryAddress === loaded.deliveryAddress &&
+        now.deliveryLocationUrl === loaded.deliveryLocationUrl &&
+        now.riderId === loaded.riderId;
+      applyingCartRef.current = null;
+      if (settled) return; // this render is the context load itself
+    }
+    posCartStore.set(cartContextKey, snapshotCartState());
+    posCartStore.setLastContext(cartContext);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cart, discountAmount, customerName, customerPhone, deliveryAddress, deliveryLocationUrl, selectedRiderId, selectedWaiterId, cartContextKey, currentRoomNumber]);
+
+  // Opening POS from Tables for a specific table switches context to it.
+  useEffect(() => {
+    if (selectedTableId && selectedTableId !== currentTableId) {
+      setOrderType('dine_in');
+      setCurrentTableId(selectedTableId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedTableId]);
+
   const validateDelivery = (): boolean => {
     if (orderType !== 'delivery') return true;
     if (!deliveryAddress.trim() || !customerPhone.trim()) {
@@ -887,21 +1032,47 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     setHeldOrders(dataService.getHeldOrders());
     setCart([]);
     setDiscountAmount(0);
+    setDiscountApproved(false);
     setScanToast({ message: isEn ? `Order parked: ${label}` : `آرڈر ہولڈ پر رکھ دیا گیا: ${label}` });
     setTimeout(() => setScanToast(null), 2500);
   };
 
   const handleResumeHeldBill = (held: HeldBill) => {
     if (cart.length > 0 && !window.confirm(isEn ? 'Current cart will be replaced by the held bill. Continue?' : 'موجودہ کارٹ ہولڈ بل سے بدل جائے گا۔ جاری رکھیں؟')) return;
-    setCart(held.items);
+    // Write the held bill into its own context first: if the context
+    // changes, the switch effect loads exactly this state; the outgoing
+    // context's cart is saved under its own key instead of being lost.
+    const targetContext: PosCartContext = {
+      orderType: held.orderType,
+      tableId: held.tableId || currentTableId,
+      roomNumber: held.roomNumber || currentRoomNumber,
+    };
+    const targetKey = posCartContextKey(targetContext);
+    const heldState: PosCartState = {
+      items: held.items,
+      discount: held.discount || 0,
+      customerName: held.customerName || '',
+      customerPhone: held.customerPhone || '',
+      deliveryAddress: held.deliveryAddress || '',
+      deliveryLocationUrl: '',
+      riderId: held.riderId || '',
+      waiterId: selectedWaiterId,
+      updatedAt: Date.now(),
+    };
+    posCartStore.set(targetKey, heldState);
     setOrderType(held.orderType);
     if (held.tableId) setCurrentTableId(held.tableId);
-    if (held.customerName) setCustomerName(held.customerName);
-    if (held.customerPhone) setCustomerPhone(held.customerPhone);
-    if (held.deliveryAddress) setDeliveryAddress(held.deliveryAddress);
-    if (held.riderId) setSelectedRiderId(held.riderId);
     if (held.roomNumber) setCurrentRoomNumber(held.roomNumber);
-    setDiscountAmount(held.discount || 0);
+    if (targetKey === cartContextKey) {
+      // Same context: no switch effect fires, apply directly.
+      setCart(held.items);
+      setCustomerName(held.customerName || '');
+      setCustomerPhone(held.customerPhone || '');
+      setDeliveryAddress(held.deliveryAddress || '');
+      setSelectedRiderId(held.riderId || '');
+      setDiscountAmount(held.discount || 0);
+      setDiscountApproved(false);
+    }
     dataService.deleteHeldOrder(held.id);
     setHeldOrders(dataService.getHeldOrders());
     setHeldModalOpen(false);
@@ -1112,6 +1283,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     setOrders(dataService.getOrders());
     setCart([]);
     setDiscountAmount(0);
+    setDiscountApproved(false);
     setDeliveryAddress('');
     setDeliveryLocationUrl('');
     setSelectedRiderId('');
@@ -1211,6 +1383,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     setSplitModalOpen(false);
     setCart([]);
     setDiscountAmount(0);
+    setDiscountApproved(false);
     setDeliveryAddress('');
     setDeliveryLocationUrl('');
     setSelectedRiderId('');

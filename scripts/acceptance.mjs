@@ -4,6 +4,7 @@ import { computeBill, clampDiscount, computeSubtotal, resolveUnitPrice, portionM
 import { formatMoney } from '../src/utils/money.ts';
 import { validateLogoFile, computeDownscale, clampLogoScale, logoHeightPx, logoMaxWidthPx } from '../src/utils/logoImage.ts';
 import { resolveSidebarBg, resolveSidebarBrandName, SIDEBAR_BRAND_NAME_FALLBACK, clampSidebarBgVisibility, normalizeSidebarBgMode, DEFAULT_SIDEBAR_ART_URL } from '../src/utils/sidebarBg.ts';
+import { PosCartStore, posCartContextKey, normalizePosCart, isEmptyPosCart, EMPTY_POS_CART } from '../src/utils/posCartStore.ts';
 
 let pass = 0, fail = 0;
 const check = (name, cond, extra = '') => {
@@ -663,6 +664,45 @@ check('MOB-13 modal close (X) buttons are >=40px tap targets', !pos.includes('cl
 check('MOB-14 dish-card action row fits card width (no clipped add button)', pos.includes('flex items-center gap-1 w-full') && pos.includes('flex-1 min-h-[40px] min-w-0 sm:min-w-[44px]'));
 check('MOB-15 mobile modal cap does not override max-w utilities', cssSrcArt.includes('.fixed.inset-0 > div:not(.absolute):not([class*="max-w-"])'));
 check('MOB-16 receipt preview shows real paper width on screen', cssSrcArt.includes('.print-area.width-58mm { width: 58mm; max-width: 100%;') && cssSrcArt.includes('.print-area.width-80mm { width: 80mm; max-width: 100%; }'));
+// POS cart persistence across tab switches (MenuPosView unmounts per tab)
+const fakeStorage = () => {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), _map: m };
+};
+const cartItem = (id, qty) => ({ id, menuItem: { id: `dish_${id}`, name: `Dish ${id}`, price: 500 }, qty, selectedModifiers: [] });
+const t1Key = posCartContextKey({ orderType: 'dine_in', tableId: 'tbl_1' });
+const t2Key = posCartContextKey({ orderType: 'dine_in', tableId: 'tbl_2' });
+check('CART-1 context keys separate per table/type/room', t1Key !== t2Key && posCartContextKey({ orderType: 'takeaway' }) === 'takeaway' && posCartContextKey({ orderType: 'delivery' }) === 'delivery' && posCartContextKey({ orderType: 'room_service', roomNumber: '204' }) !== posCartContextKey({ orderType: 'room_service', roomNumber: '205' }) && posCartContextKey({ orderType: 'takeaway', tableId: 'tbl_1' }) === 'takeaway');
+const cartStorage = fakeStorage();
+const storeA = new PosCartStore(cartStorage, 'test_pos_carts');
+storeA.set(t1Key, { ...EMPTY_POS_CART, items: [cartItem('a', 2), cartItem('b', 1)], discount: 150, customerName: 'QA Guest', customerPhone: '03001234567', waiterId: 'EMP-101' });
+// Tab switch away and back = MenuPosView remount = a fresh store over the same storage.
+const storeB = new PosCartStore(cartStorage, 'test_pos_carts');
+const restored = storeB.get(t1Key);
+check('CART-2 cart survives tab switch (remount restores items/qty/discount/customer)', restored.items.length === 2 && restored.items[0].qty === 2 && restored.items[1].qty === 1 && restored.discount === 150 && restored.customerName === 'QA Guest' && restored.customerPhone === '03001234567' && restored.waiterId === 'EMP-101');
+// Per-table separation: writing table 2 never touches table 1.
+storeB.set(t2Key, { ...EMPTY_POS_CART, items: [cartItem('c', 5)], discount: 0, customerName: 'Other Table' });
+const t1After = storeB.get(t1Key);
+check('CART-3 table carts do not bleed into each other', t1After.items.length === 2 && t1After.customerName === 'QA Guest' && storeB.get(t2Key).items[0].qty === 5 && storeB.get(posCartContextKey({ orderType: 'takeaway' })).items.length === 0);
+// Settle/KOT clear: storing the emptied cart removes the entry.
+storeB.set(t1Key, { ...EMPTY_POS_CART });
+check('CART-4 settle clear empties the context cart', storeB.get(t1Key).items.length === 0 && !storeB.keys().includes(t1Key) && storeB.keys().includes(t2Key));
+storeB.clear(t2Key);
+check('CART-5 explicit clear removes the context cart', storeB.get(t2Key).items.length === 0 && storeB.keys().length === 0);
+// Last context roundtrip (POS reopens where the cashier left it).
+storeB.setLastContext({ orderType: 'dine_in', tableId: 'tbl_9', roomNumber: '204' });
+check('CART-6 last context roundtrips', storeB.getLastContext()?.tableId === 'tbl_9' && storeB.getLastContext()?.orderType === 'dine_in');
+// Defensive parsing: junk and invalid items never resurrect.
+check('CART-7 junk normalizes to empty cart', isEmptyPosCart(normalizePosCart('garbage')) && isEmptyPosCart(normalizePosCart(null)) && normalizePosCart({ items: [{ id: 'x' }, cartItem('ok', 1), { id: 'y', menuItem: { id: 'd' }, qty: 0 }], discount: -50 }).items.length === 1 && normalizePosCart({ discount: -50 }).discount === 0);
+const corruptStorage = fakeStorage();
+corruptStorage.setItem('test_pos_carts', '{not json');
+check('CART-8 corrupt storage falls back to empty carts', new PosCartStore(corruptStorage, 'test_pos_carts').get(t1Key).items.length === 0);
+// Wiring: POS restores on mount, writes through, swaps on context switch.
+check('CART-9 POS restores cart from store on mount', pos.includes('posCartStore.get(posCartContextKey(resolvedInitialContext))') && pos.includes('useState<CartItem[]>(initialCartState.items)'));
+check('CART-10 POS write-through + context swap', pos.includes('posCartStore.set(outgoingKey, snapshotCartState())') && pos.includes('posCartStore.set(cartContextKey, snapshotCartState())') && pos.includes('posCartStore.setLastContext(cartContext)'));
+check('CART-11 held resume writes its target context', pos.includes('posCartStore.set(targetKey, heldState)') && pos.includes('targetKey === cartContextKey'));
+check('CART-12 table settle clears that table cart', pos.includes("posCartStore.clear(posCartContextKey({ orderType: 'dine_in', tableId: activeTableOrder.tableId }))"));
+check('CART-13 discount PIN approval is not persisted', !src('src/utils/posCartStore.ts').includes('discountApproved') && pos.includes('setDiscountApproved(false)'));
 
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);
