@@ -4,6 +4,7 @@ import { Printer, X, ChefHat, Clock } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { dataService } from '../../services/dataService';
 import { resolveSlipHeader, brandNameFontPx, headerAlignClass } from '../../utils/slipHeader';
+import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
 
 interface KotModalProps {
   kot: KotTicket | null;
@@ -14,6 +15,7 @@ export const KotModal: React.FC<KotModalProps> = ({ kot, onClose }) => {
   const { isEn, t } = useLanguage();
   const settings = dataService.getSettings();
   const slipHeader = resolveSlipHeader(settings, { imageBasePx: 36, imageMaxWidthBasePx: 120 });
+  useBodyScrollLock(!!kot);
 
   if (!kot) return null;
 
@@ -40,7 +42,7 @@ export const KotModal: React.FC<KotModalProps> = ({ kot, onClose }) => {
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer"
+            className="min-h-[40px] min-w-[40px] p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer inline-flex items-center justify-center shrink-0"
           >
             <X className="h-5 w-5" />
           </button>
