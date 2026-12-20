@@ -565,8 +565,8 @@ html:not(.dark)[dir="rtl"] .sidebar-art {
     -14px 0 34px -18px rgba(0, 0, 0, 0.45);
 }
 /* Customizable sidebar background layer (Settings → Sidebar Background):
-   cover art / logo / brand watermark under the dark shade gradient.
-   The shade (88% -> 55%) is what keeps nav text AA-readable in every mode. */
+   cover art under the dark shade gradient; logo / brand watermarks paint
+   above the shade so they stay visible. Nav text stays AA-readable. */
 .sidebar-art > .sidebar-bg-layer {
   position: absolute;
   inset: 0;
@@ -602,22 +602,24 @@ html:not(.dark)[dir="rtl"] .sidebar-art {
   line-height: 1.05;
   letter-spacing: 0.02em;
   text-transform: uppercase;
-  color: rgba(212, 175, 55, 0.85);
+  color: rgba(212, 175, 55, 0.9);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.55);
   word-break: break-word;
 }
 .sidebar-bg-shade {
   position: absolute;
   inset: 0;
+  /* Translucent gradients ONLY — an opaque base layer here would paint over
+     the art/watermarks beneath it (the panel base color comes from
+     .sidebar-art's own background). */
   background:
     linear-gradient(90deg, rgba(7, 11, 10, 0.88) 0%, rgba(7, 11, 10, 0.80) 45%, rgba(7, 11, 10, 0.55) 100%),
-    linear-gradient(0deg, rgba(7, 11, 10, 0.55) 0%, rgba(7, 11, 10, 0) 45%),
-    linear-gradient(180deg, #0d1613, #090d0c);
+    linear-gradient(0deg, rgba(7, 11, 10, 0.55) 0%, rgba(7, 11, 10, 0) 45%);
 }
 [dir="rtl"] .sidebar-bg-shade {
   background:
     linear-gradient(270deg, rgba(7, 11, 10, 0.88) 0%, rgba(7, 11, 10, 0.80) 45%, rgba(7, 11, 10, 0.55) 100%),
-    linear-gradient(0deg, rgba(7, 11, 10, 0.55) 0%, rgba(7, 11, 10, 0) 45%),
-    linear-gradient(180deg, #0d1613, #090d0c);
+    linear-gradient(0deg, rgba(7, 11, 10, 0.55) 0%, rgba(7, 11, 10, 0) 45%);
 }
 .sidebar-art::after {
   content: "";
