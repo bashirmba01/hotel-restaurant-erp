@@ -423,6 +423,12 @@ export interface HotelRestaurantSettings {
   lanSyncPin: string;
   logoUrl?: string;
   logoScale?: number; // percent 50–200, default 100 — POS bill/KOT/sidebar logo size
+  /** Sidebar background behind the glass panel (Settings → Branding). */
+  sidebarBgMode?: 'default' | 'custom' | 'logo' | 'brand' | 'none';
+  /** Custom sidebar background image (data URL, downscaled to 1024px on upload). */
+  sidebarBgImageUrl?: string;
+  /** Sidebar art visibility percent 0–100 (default 100). */
+  sidebarBgVisibility?: number;
   brandBannerUrl?: string;
   tagline?: string;
   taglineUrdu?: string;
