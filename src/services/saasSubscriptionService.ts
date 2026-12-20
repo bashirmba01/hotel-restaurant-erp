@@ -214,10 +214,16 @@ class RestaurantSaasSubscriptionService {
    * license key) for a fresh tenant token. Returns true when a usable
    * token is stored afterwards.
    */
+  private getRawTenantToken(): string {
+    try { return (localStorage.getItem(this.getTokenKey()) || '').trim(); } catch { return ''; }
+  }
+
   public async refreshTenantToken(): Promise<boolean> {
     if (!isRestaurantCloudSaasMode() || typeof navigator === 'undefined' || !navigator.onLine) return false;
     const domain = getRestaurantTenantDomain();
-    const candidates = [this.getTenantToken(), this.getSaasCache()?.licenseKey?.trim() || ''].filter(Boolean);
+    // Include the RAW token even when near expiry — the backend accepts a
+    // still-valid JWT for refresh; hiding it made refresh impossible.
+    const candidates = [this.getRawTenantToken(), this.getTenantToken(), this.getSaasCache()?.licenseKey?.trim() || ''].filter(Boolean);
     for (const cred of candidates) {
       try {
         const res = await fetch(`${CLOUD_BACKEND_URL}/api/saas/tenant-token/refresh`, {
@@ -261,7 +267,18 @@ class RestaurantSaasSubscriptionService {
     if (!isRestaurantCloudSaasMode()) return false;
     const c = this.getSaasCache();
     if (!c) return false;
-    return Boolean(c.isRevoked || c.status === 'revoked' || c.status === 'unactivated' || c.isLocked);
+    if (c.isRevoked || c.status === 'revoked' || c.status === 'unactivated') return true;
+    // Date-aware offline lock: a cached 'locked' whose expiry is still in
+    // the future (clock skew / stale cache) must not lock; an expired
+    // cache locks after the grace window even if the flag was never set.
+    const expMs = c.expiresAt && c.expiresAt !== 'lifetime' ? new Date(c.expiresAt).getTime() : NaN;
+    const graceMs = (c.graceDaysRemaining ?? 7) * 86400000;
+    if (!Number.isNaN(expMs)) {
+      if (expMs > Date.now()) return false;
+      if (Date.now() > expMs + graceMs) return true;
+      return Boolean(c.isLocked);
+    }
+    return Boolean(c.isLocked);
   }
 
   public async syncSaasDomainStatus(): Promise<{ online: boolean; updated?: boolean }> {
@@ -366,6 +383,11 @@ class RestaurantSaasSubscriptionService {
       }
       if (res.status === 403 || /revoked/i.test(data?.message || '')) {
         return { success: false, message: data?.message || 'Domain is revoked.' };
+      }
+      // A definitive server rejection (invalid/expired key) must not be
+      // bypassed by the local fallback; local verification is offline-only.
+      if (res.status >= 400 && res.status < 500) {
+        return { success: false, message: data?.message || 'Key rejected by server.' };
       }
       const local = verifySaasKeyLocally(cleanKey, domain);
       if (local.valid) {
