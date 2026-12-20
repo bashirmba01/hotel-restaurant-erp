@@ -83,11 +83,12 @@ interface KdsOrderCardProps {
   onToggleItem: (itemId: string) => void;
   onUpdateStatus: (orderId: string, next: OrderStatus) => void;
   onReprint: (order: RestaurantOrder) => void;
+  onSettle: (order: RestaurantOrder) => void;
 }
 
 const KdsOrderCard = React.memo<KdsOrderCardProps>(({
   order, currentColumn, selectedStation, checkedItems, isEn, t,
-  onToggleItem, onUpdateStatus, onReprint,
+  onToggleItem, onUpdateStatus, onReprint, onSettle,
 }) => {
 
   return (
@@ -279,12 +280,22 @@ const KdsOrderCard = React.memo<KdsOrderCardProps>(({
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 {t('Served', 'پیش شدہ')}
               </span>
-              <button
-                onClick={() => onUpdateStatus(order.id, 'preparing')}
-                className="min-h-[40px] px-2 text-[11px] text-stone-500 dark:text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 flex items-center gap-1 cursor-pointer"
-              >
-                <RotateCcw className="h-3 w-3" /> {t('Reopen', 'دوبارہ کھولیں')}
-              </button>
+              {!order.settledAt && order.paymentStatus === 'pending' && (
+                <button
+                  onClick={() => onSettle(order)}
+                  className="min-h-[40px] px-2.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                >
+                  {t('Settle', 'وصولی')}
+                </button>
+              )}
+              {!order.settledAt && (
+                <button
+                  onClick={() => onUpdateStatus(order.id, 'preparing')}
+                  className="min-h-[40px] px-2 text-[11px] text-stone-500 dark:text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 flex items-center gap-1 cursor-pointer"
+                >
+                  <RotateCcw className="h-3 w-3" /> {t('Reopen', 'دوبارہ کھولیں')}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -315,7 +326,10 @@ export const KitchenKdsView: React.FC = () => {
   // updates; the interval is just a safety net.
   const ordersSigRef = React.useRef('');
   const ordersSignature = (list: RestaurantOrder[]) =>
-    list.map(o => `${o.id}:${o.status}:${o.items.length}:${o.settledAt ?? ''}`).join('|');
+    list.map(o => {
+      const stations = o.stationDone ? Object.keys(o.stationDone).filter(k => o.stationDone?.[k]).sort().join(',') : '';
+      return `${o.id}:${o.status}:${o.items.length}:${o.settledAt ?? ''}:${o.paymentStatus ?? ''}:${stations}`;
+    }).join('|');
   useEffect(() => {
     const syncOrders = () => {
       const fresh = dataService.getOrders();
@@ -355,13 +369,60 @@ export const KitchenKdsView: React.FC = () => {
 
   const handleUpdateStatus = (orderId: string, nextStatus: OrderStatus) => {
     playChime();
-    dataService.updateOrderStatus(orderId, nextStatus);
+    const order = orders.find(o => o.id === orderId);
+    // Station-filtered advance completes only that station's items; the
+    // order becomes Ready when every station is done.
+    if (nextStatus === 'ready' && selectedStation !== 'all' && order) {
+      const stations = [...new Set(order.items.map(it => dataService.getDishStation(it.menuItem)))];
+      const done = { ...(order.stationDone || {}), [selectedStation]: true };
+      dataService.saveOrder({ ...order, stationDone: done });
+      if (!stations.every(st => done[st])) {
+        setReadyToast(`${selectedStation.toUpperCase()} done — waiting for other stations`);
+        setTimeout(() => setReadyToast(null), 3500);
+        setOrders(dataService.getOrders());
+        return;
+      }
+    }
+    const res = dataService.updateOrderStatus(orderId, nextStatus);
+    if (res && nextStatus === 'ready') {
+      setReadyToast(`Order #${res.orderNumber} is READY`);
+      setTimeout(() => setReadyToast(null), 4000);
+    }
+    setOrders(dataService.getOrders());
+  };
+
+  const handleSettleServed = (order: RestaurantOrder) => {
+    const method = order.orderType === 'room_service' ? 'room_folio' : 'cash';
+    const settled = dataService.settleOrder(order.id, method as any);
+    if (settled) {
+      setReadyToast(`Order #${order.orderNumber} settled (${method === 'room_folio' ? 'Room Folio' : 'Cash'})`);
+    } else {
+      setReadyToast(`Order #${order.orderNumber} could not settle — check room guest / status`);
+    }
+    setTimeout(() => setReadyToast(null), 4000);
     setOrders(dataService.getOrders());
   };
 
   const handleReprintKot = (order: RestaurantOrder) => {
-    const kots = dataService.getKots();
-    const existing = kots.find(k => k.orderId === order.id);
+    const kots = dataService.getKots().filter(k => k.orderId === order.id);
+    // Reprint the FULL order (all KOT batches combined), never just the
+    // latest incremental batch.
+    const existing = kots.length > 0 ? {
+      ...kots[0],
+      kotNumber: order.kotNumber,
+      items: order.items.map(i => ({
+        name: i.menuItem.name,
+        nameUrdu: i.menuItem.nameUrdu,
+        qty: i.qty,
+        portion: i.portionSelected,
+        variant: i.selectedVariant?.name,
+        notes: [
+          i.portionSelected ? `Portion: ${i.portionSelected.toUpperCase()}` : '',
+          ...(i.selectedModifiers || []).map(m => m.name),
+          i.specialNotes || ''
+        ].filter(Boolean).join(', ')
+      }))
+    } : undefined;
     if (existing) {
       setActiveKot(existing);
     } else {
@@ -472,12 +533,15 @@ export const KitchenKdsView: React.FC = () => {
   // Pipeline categorization (memoized: columns recompute only when the
   // filtered list changes, not on every chip tick or toast render)
   const { newOrders, preparingOrders, readyOrders, servedOrders } = useMemo(() => {
-    const todayPrefix = new Date().toISOString().split('T')[0];
+    // Local calendar day (not UTC): a completed order belongs to the day
+    // it was served locally, so late-evening orders don't vanish early.
+    const localDay = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+    const todayPrefix = localDay(new Date().toISOString());
     return {
       newOrders: filteredOrders.filter(o => o.status === 'booked' || o.status === 'kot_printed'),
       preparingOrders: filteredOrders.filter(o => o.status === 'preparing'),
       readyOrders: filteredOrders.filter(o => o.status === 'ready'),
-      servedOrders: filteredOrders.filter(o => o.status === 'served' || (o.status === 'completed' && o.timestamp?.startsWith(todayPrefix))),
+      servedOrders: filteredOrders.filter(o => o.status === 'served' || (o.status === 'completed' && localDay(o.servedAt || o.timestamp) === todayPrefix)),
     };
   }, [filteredOrders]);
 
@@ -498,6 +562,7 @@ export const KitchenKdsView: React.FC = () => {
       onToggleItem={toggleItemChecked}
       onUpdateStatus={handleUpdateStatus}
       onReprint={handleReprintKot}
+      onSettle={handleSettleServed}
     />
   );
 

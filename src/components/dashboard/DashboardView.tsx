@@ -129,15 +129,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
     [orders, todayLocalKey]
   );
 
+  // Revenue definition (single, shared with Reports + expense stats):
+  // orders SETTLED on the local calendar day (settledAt), amounts paid.
   const completedToday = useMemo(
-    () =>
-      todayOrders.filter(
-        o => o.status === 'completed' || o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room'
-      ),
-    [todayOrders]
+    () => orders.filter(o => o.status !== 'cancelled' && o.settledAt && localDayKey(o.settledAt) === todayLocalKey),
+    [orders, todayLocalKey]
   );
-  const todayRevenue = completedToday.reduce((s, o) => s + (o.totalAmount || 0), 0);
-  const pendingOrders = orders.filter(o => ['counter_review', 'booked', 'kot_printed', 'preparing', 'ready'].includes(o.status));
+  const todayRevenue = completedToday.reduce((s, o) => s + (o.paidAmount ?? o.totalAmount ?? 0), 0);
+  const cashCollectedToday = completedToday
+    .filter(o => o.paymentMethod === 'cash')
+    .reduce((s, o) => s + (o.paidAmount ?? o.totalAmount ?? 0), 0);
+  const riderCodHeld = orders
+    .filter(o => o.orderType === 'delivery' && o.riderSettled && o.settledAt && localDayKey(o.settledAt) === todayLocalKey)
+    .reduce((s, o) => s + (o.paidAmount ?? o.totalAmount ?? 0), 0);
+  const cashExpensesToday = expenses
+    .filter(e => localDayKey(e.date) === todayLocalKey)
+    .reduce((s, e) => s + (e.amount || 0), 0);
+  const cashInHand = (settings.openingCashFloat || 0) + cashCollectedToday - riderCodHeld - cashExpensesToday;
+  const pendingOrders = orders.filter(o => ['booked', 'kot_printed', 'preparing', 'ready'].includes(o.status));
 
   // Round-11 unified table occupancy — ONE counts object feeds the KPI card,
   // the donut center, the donut legend, the wallet card and (via App props)
@@ -219,12 +228,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
 
   // Liquid Cash at Counter & Split Cash Handover
   const counterCash = useMemo(() => {
-    return completedToday.reduce((sum, o) => {
-      if (o.paymentMethod === 'cash') return sum + (o.totalAmount || 0);
+    const cashIn = completedToday.reduce((sum, o) => {
+      if (o.paymentMethod === 'cash') return sum + (o.paidAmount ?? o.totalAmount ?? 0);
       if (o.paymentMethod === 'split' && o.splitPayments?.cash) return sum + Number(o.splitPayments.cash || 0);
       return sum;
     }, 0);
-  }, [completedToday]);
+    return (settings.openingCashFloat || 0) + cashIn - riderCodHeld - cashExpensesToday;
+  }, [completedToday, riderCodHeld, cashExpensesToday, settings.openingCashFloat]);
 
   const [chartTab, setChartTab] = useState<'rush' | 'trend'>('rush');
   const [chartVisual, setChartVisual] = useState<'capsules' | 'spline'>('capsules');
@@ -237,12 +247,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
       const dayKey = localDayKey(d);
       const dayLabel = offset === 0 ? (isUrdu ? 'آج' : isRoman ? 'Aaj' : 'Today') : d.toLocaleDateString('en-US', { weekday: 'short' });
       const dayOrders = orders.filter(
-        o =>
-          localDayKey(o.timestamp) === dayKey &&
-          o.status !== 'cancelled' &&
-          (o.status === 'completed' || o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room')
+        o => o.status !== 'cancelled' && o.settledAt && localDayKey(o.settledAt) === dayKey
       );
-      const sales = dayOrders.reduce((s, o) => s + (o.totalAmount || 0), 0);
+      const sales = dayOrders.reduce((s, o) => s + (o.paidAmount ?? o.totalAmount ?? 0), 0);
       const dayExpenses = expenses
         .filter(e => e.date === dayKey)
         .reduce((s, e) => s + (e.amount || 0), 0);
@@ -323,7 +330,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
     const catNames = new Map(cats.map(c => [c.id, isUrdu ? (c.nameUrdu || c.name) : c.name]));
     // Today only — no all-time fallback: an empty today must show the honest
     // empty state, not historical bars under a "today" heading.
-    const pool = todayOrders;
+    const pool = completedToday;
     const totals = new Map<string, { name: string; revenue: number; qty: number }>();
     let grand = 0;
     pool.forEach(o => {
@@ -380,7 +387,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
     const rawTotal = ordersByType.dineIn + ordersByType.takeaway + ordersByType.delivery + ordersByType.roomService;
     const denom = Math.max(1, rawTotal);
     const revFor = (type: string) =>
-      activeToday.filter(o => o.orderType === type).reduce((s, o) => s + (o.totalAmount || 0), 0);
+      completedToday.filter(o => o.orderType === type).reduce((s, o) => s + (o.paidAmount ?? o.totalAmount ?? 0), 0);
     return [
       { key: 'dine_in', label: t('Dine In Tables', 'ڈائن اِن ٹیبلز', 'طاولات الصالة'), count: ordersByType.dineIn, percent: rawTotal ? Math.round((ordersByType.dineIn / denom) * 100) : 0, color: 'var(--chart-gold)', icon: '🍽️', revenue: revFor('dine_in') },
       { key: 'takeaway', label: t('Takeaway Counter', 'ٹیک اوے کاؤنٹر', 'استلام سفري'), count: ordersByType.takeaway, percent: rawTotal ? Math.round((ordersByType.takeaway / denom) * 100) : 0, color: 'var(--chart-emerald)', icon: '🥡', revenue: revFor('takeaway') },
@@ -402,19 +409,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
       };
     });
 
-    todayOrders.filter(o => o.status !== 'cancelled').forEach(o => {
+    completedToday.forEach(o => {
       const wId = o.waiterId;
       if (wId && waiterMap[wId]) {
         waiterMap[wId].ordersCount += 1;
-        waiterMap[wId].salesTotal += (o.totalAmount || 0);
+        waiterMap[wId].salesTotal += (o.paidAmount ?? o.totalAmount ?? 0);
         waiterMap[wId].commissionTotal += (o.waiterCommission || 0);
       }
     });
 
     return Object.values(waiterMap).sort((a, b) => b.salesTotal - a.salesTotal);
-  }, [employees, todayOrders]);
+  }, [employees, completedToday]);
 
-  const recentOrders = orders.slice(0, 6);
+  const recentOrders = [...orders].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, 6);
 
   const orderTypeLabel = (type: string) => {
     const map: Record<string, [string, string, string]> = {
@@ -580,8 +587,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
         // Sale recognition day = settled day (settledAt, falling back to the
         // order timestamp for legacy settled orders) on the SAME local-day
         // key used everywhere else on this screen.
-        const settledToday = orders.filter(o => o.status !== 'cancelled' && (o.paymentStatus === 'paid' || o.paymentStatus === 'charged_to_room') && localDayKey(o.settledAt || o.timestamp) === todayLocalKey);
-        const aajKiSale = settledToday.reduce((s, o) => s + (o.totalAmount || 0), 0);
+        const settledToday = orders.filter(o => o.status !== 'cancelled' && o.settledAt && localDayKey(o.settledAt) === todayLocalKey);
+        const aajKiSale = settledToday.reduce((s, o) => s + (o.paidAmount ?? o.totalAmount ?? 0), 0);
         const dailyCash = weeklyTrendData.map((_, i) => {
           const d = new Date();
           d.setDate(d.getDate() - (6 - i));

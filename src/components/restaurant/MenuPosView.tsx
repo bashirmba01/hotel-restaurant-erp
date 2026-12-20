@@ -18,7 +18,7 @@ import {
 } from '../../types';
 import { dataService } from '../../services/dataService';
 import { formatMoney } from '../../utils/money';
-import { computeBill, clampDiscount, computeSubtotal } from '../../utils/billing';
+import { computeBill, clampDiscount, computeSubtotal, resolveUnitPrice } from '../../utils/billing';
 import { buildComboCartItem, comboActiveOn, comboRegularPrice, comboSavings } from '../../utils/advanced';
 import type { ComboDeal } from '../../types';
 import { createWhatsAppLink } from '../../utils/whatsapp';
@@ -245,9 +245,18 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
   useEffect(() => { refreshOrders(); }, [currentTableId]);
 
-  const handleSettleActiveTable = (method: 'cash' | 'card' | 'online' = 'cash') => {
+  const [tableSettleAmount, setTableSettleAmount] = useState<string>('');
+  const [tableTendered, setTableTendered] = useState<string>('');
+  const handleSettleActiveTable = (method: 'cash' | 'card' | 'online' | 'khata' = 'cash') => {
     if (!activeTableOrder) return;
-    const settled = dataService.settleOrder(activeTableOrder.id, method);
+    const amt = tableSettleAmount.trim() === '' ? undefined : Math.max(0, Math.round(Number(tableSettleAmount) || 0));
+    const tendered = tableTendered.trim() === '' ? undefined : Math.max(0, Math.round(Number(tableTendered) || 0));
+    const settled = dataService.settleOrder(activeTableOrder.id, method, undefined, false, {
+      amount: amt,
+      tendered,
+      khataParty: activeTableOrder.customerName && activeTableOrder.customerName !== 'Walk-in Guest' ? activeTableOrder.customerName : (customerName.trim() || `Table ${activeTableOrder.tableNumber || ''} Guest`),
+      khataPhone: activeTableOrder.customerPhone || customerPhone || undefined,
+    });
     if (!settled) {
       setScanToast({
         message: isEn ? 'Settlement rejected — order already settled or cancelled.' : 'ادائیگی مسترد — آرڈر پہلے ہی مکمل/منسوخ ہے۔',
@@ -260,10 +269,20 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     }
     const updated = dataService.getOrders();
     setOrders(updated);
+    setTableSettleAmount(''); setTableTendered('');
+    if (settled.paymentStatus === 'partial') {
+      setScanToast({
+        message: isEn ? `Partial payment recorded — remaining ${formatMoney(settled.totalAmount - (settled.paidAmount || 0), settings)}` : `جزوی ادائیگی درج — باقی ${formatMoney(settled.totalAmount - (settled.paidAmount || 0), settings)}`,
+        sub: `Paid via ${method.toUpperCase()}`
+      });
+      setTimeout(() => setScanToast(null), 4000);
+      return;
+    }
     setTableSettleModalOpen(false);
+    setActiveReceipt(settled);
     setScanToast({
       message: isEn ? `Table settled & freed!` : `ٹیبل کا بل موصول ہو گیا، ٹیبل اب خالی ہے!`,
-      sub: `Paid via ${method.toUpperCase()}`
+      sub: `Paid via ${method.toUpperCase()}${(settled.changeReturned || 0) > 0 ? ` · Change ${formatMoney(settled.changeReturned || 0, settings)}` : ''}`
     });
     setTimeout(() => setScanToast(null), 3000);
     if (onOrderCompleted) onOrderCompleted();
@@ -271,53 +290,15 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
     const handleAddIncrementalKotToTable = () => {
     if (!activeTableOrder || cart.length === 0) return;
-    // Recompute the WHOLE bill from all items with the accumulated discount,
-    // so subtotal - discount + tax + service = total always holds and the
-    // incremental discount is never lost (and rounding matches one-shot entry).
-    const mergedItems = [...activeTableOrder.items, ...cart];
-    const mergedBill = computeBill({
-      subtotal: (activeTableOrder.subtotal || 0) + cartSubtotal,
-      discount: (activeTableOrder.discount || 0) + effectiveDiscount,
-      gstRate: activeTableOrder.gstRateSnapshot ?? settings.gstRate,
-      serviceChargeRate: activeTableOrder.serviceRateSnapshot ?? settings.serviceChargeRate,
-      serviceApplies: activeTableOrder.orderType === 'dine_in',
-      deliveryFee: activeTableOrder.deliveryFee || 0,
-    });
-
-    const updatedOrder: RestaurantOrder = {
-      ...activeTableOrder,
-      items: mergedItems,
-      subtotal: mergedBill.subtotal,
-      discount: mergedBill.discount,
-      taxAmount: mergedBill.taxAmount,
-      serviceCharges: mergedBill.serviceCharges,
-      totalAmount: mergedBill.total,
-    };
-
-    const nextKotNumber = dataService.getNextKotNumber();
-    const incrementalKot: KotTicket = {
-      id: `kot_${Date.now()}`,
-      kotNumber: nextKotNumber,
-      orderId: updatedOrder.id,
-      orderType: updatedOrder.orderType,
-      tableNumber: updatedOrder.tableNumber,
-      waiterName: updatedOrder.waiterName,
-      timestamp: new Date().toISOString(),
-      items: cart.map(item => ({
-        name: item.menuItem.name,
-        nameUrdu: item.menuItem.nameUrdu,
-        qty: item.qty,
-        portion: item.portionSelected,
-        variant: item.selectedVariant?.name,
-        notes: item.specialNotes
-      }))
-    };
-
-    dataService.deductRecipeInventoryForOrder({ ...updatedOrder, items: cart });
-    dataService.saveKot(incrementalKot);
-    dataService.saveOrder(updatedOrder);
-    // Round 15 (D1): reload from the store so Chalta Bill / Settle / Print
-    // show the combined total immediately, without navigation.
+    // Append through the service: it re-reads the FRESH stored order (items
+    // a waiter added after our last refresh survive), recomputes the bill
+    // from all items, deducts stock for the new batch only, and writes the
+    // KOT with modifiers + portion in the notes.
+    const { order: updatedOrder, kot: incrementalKot } = dataService.appendItemsToOrder(
+      activeTableOrder.id,
+      cart,
+      { discount: (activeTableOrder.discount || 0) + effectiveDiscount }
+    );
     setOrders(dataService.getOrders());
     refreshOrders();
     setActiveKot(incrementalKot);
@@ -325,7 +306,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     setDiscountAmount(0);
     setScanToast({
       message: isEn ? 'Additional KOT Sent to Kitchen!' : 'اضافی KOT کچن کو روانہ ہو گئی!',
-      sub: `KOT #${nextKotNumber}`
+      sub: `KOT #${incrementalKot.kotNumber}`
     });
     setTimeout(() => setScanToast(null), 3500);
   };
@@ -432,6 +413,15 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
     if (matched) {
       playBeep();
+      if (!matched.isAvailable) {
+        setScanToast({ message: isEn ? 'Item is sold out.' : 'یہ آئٹم ختم ہے۔' });
+        setTimeout(() => setScanToast(null), 2500);
+        return;
+      }
+      if (matched.portionType === 'half_full' || (matched.modifiers && matched.modifiers.length > 0)) {
+        handleOpenItem(matched);
+        return;
+      }
       addToCartDirect(matched);
       setScanToast({
         message: isEn ? `Scanned: ${matched.name}` : `بارکوڈ اسکین: ${matched.nameUrdu}`,
@@ -672,6 +662,10 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
         menuItem: { ...item, price: unitPrice },
         qty: 1,
         portionSelected: portion,
+        // Snapshot the charged portion price: resolveUnitPrice/computeSubtotal
+        // must return it as-is instead of re-deriving a portion price from the
+        // baked menuItem copy (which would halve an already-halved price).
+        unitPrice,
         selectedModifiers: []
       }];
     });
@@ -767,6 +761,29 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     deliveryFee: orderType === 'delivery' ? settings.deliveryFeeDefault : 0,
   });
   const effectiveDiscount = bill.discount;
+  // Discount control: above the settings cap a manager PIN is required.
+  const discountCapPercent = settings.discountCapPercent ?? 30;
+  const discountPercent = cartSubtotal > 0 ? (effectiveDiscount / cartSubtotal) * 100 : 0;
+  const discountNeedsPin = discountPercent > discountCapPercent;
+  const [discountPinOpen, setDiscountPinOpen] = useState(false);
+  const [discountPinInput, setDiscountPinInput] = useState('');
+  const [discountApproved, setDiscountApproved] = useState(false);
+  const guardDiscount = (): boolean => {
+    if (!discountNeedsPin || discountApproved) return true;
+    setDiscountPinOpen(true);
+    return false;
+  };
+
+  const validateDelivery = (): boolean => {
+    if (orderType !== 'delivery') return true;
+    if (!deliveryAddress.trim() || !customerPhone.trim()) {
+      setScanToast({ message: isEn ? 'Delivery needs address + phone.' : 'ڈیلیوری کے لیے پتہ اور فون ضروری ہے۔' });
+      setTimeout(() => setScanToast(null), 3500);
+      return false;
+    }
+    return true;
+  };
+
   const taxAmount = bill.taxAmount;
   const serviceCharges = bill.serviceCharges;
   const deliveryFee = bill.deliveryFee;
@@ -857,8 +874,12 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       label,
       orderType,
       tableId: orderType === 'dine_in' ? currentTableId : undefined,
+      tableNumber: orderType === 'dine_in' ? selectedTable?.tableNumber : undefined,
       customerName: customerName || undefined,
       customerPhone: customerPhone || undefined,
+      deliveryAddress: orderType === 'delivery' ? deliveryAddress : undefined,
+      riderId: orderType === 'delivery' ? selectedRiderId : undefined,
+      roomNumber: orderType === 'room_service' ? currentRoomNumber : undefined,
       discount: effectiveDiscount,
       items: cart,
     });
@@ -870,11 +891,15 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
   };
 
   const handleResumeHeldBill = (held: HeldBill) => {
+    if (cart.length > 0 && !window.confirm(isEn ? 'Current cart will be replaced by the held bill. Continue?' : 'موجودہ کارٹ ہولڈ بل سے بدل جائے گا۔ جاری رکھیں؟')) return;
     setCart(held.items);
     setOrderType(held.orderType);
     if (held.tableId) setCurrentTableId(held.tableId);
     if (held.customerName) setCustomerName(held.customerName);
     if (held.customerPhone) setCustomerPhone(held.customerPhone);
+    if (held.deliveryAddress) setDeliveryAddress(held.deliveryAddress);
+    if (held.riderId) setSelectedRiderId(held.riderId);
+    if (held.roomNumber) setCurrentRoomNumber(held.roomNumber);
     setDiscountAmount(held.discount || 0);
     dataService.deleteHeldOrder(held.id);
     setHeldOrders(dataService.getHeldOrders());
@@ -1049,8 +1074,10 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
   // KOT Generation Handler
   const handleGenerateKot = () => {
     if (cart.length === 0) return;
+    if (!validateDelivery()) return;
+    if (!guardDiscount()) return;
 
-    const orderNumber = `ORD-${Date.now().toString().slice(-4)}`;
+    const orderNumber = dataService.nextOrderNumber();
     const assignedRider = employees.find(e => e.employeeId === selectedRiderId || e.id === selectedRiderId);
 
     const { order, kot } = dataService.createOrder({
@@ -1101,8 +1128,34 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     splitPayments?: RestaurantOrder['splitPayments']
   ) => {
     if (cart.length === 0) return;
+    // A running table order must settle through its running bill — a cart
+    // settle here would create a second order and free the table under
+    // the dining guests. Route the cart to an incremental KOT instead.
+    if (activeTableOrder) {
+      handleAddIncrementalKotToTable();
+      setScanToast({ message: isEn ? 'Cart added to running table bill — settle from Chalta Bill.' : 'کارٹ چلتے بل میں شامل — چلتا بل سے وصولی کریں۔' });
+      setTimeout(() => setScanToast(null), 4000);
+      return;
+    }
+    if (!validateDelivery()) return;
+    if (!guardDiscount()) return;
+    // Pre-validate before creating anything: room folio needs a checked-in
+    // guest; split parts must be non-negative.
+    if (method === 'room_folio') {
+      const guest = dataService.getGuests().find(g => g.roomNumber === currentRoomNumber && g.status === 'checked_in');
+      if (!guest) {
+        setScanToast({ message: isEn ? 'No checked-in guest in this room.' : 'اس کمرے میں کوئی مہمان نہیں۔' });
+        setTimeout(() => setScanToast(null), 4000);
+        return;
+      }
+    }
+    if (method === 'split' && splitPayments && [splitPayments.cash || 0, splitPayments.card || 0, splitPayments.online || 0, splitPayments.room_folio || 0].some(p => p < 0)) {
+      setScanToast({ message: isEn ? 'Split amounts cannot be negative.' : 'اسپلٹ رقم منفی نہیں ہو سکتی۔' });
+      setTimeout(() => setScanToast(null), 4000);
+      return;
+    }
 
-    const orderNumber = `ORD-${Date.now().toString().slice(-4)}`;
+    const orderNumber = dataService.nextOrderNumber();
     const isRoomCharged = method === 'room_folio' && orderType === 'room_service';
     const assignedRider = employees.find(e => e.employeeId === selectedRiderId || e.id === selectedRiderId);
 
@@ -1136,8 +1189,13 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       status: 'kot_printed'
     });
 
-    const settled = dataService.settleOrder(order.id, method, splitPayments, orderType !== 'dine_in');
+    // Dine-in pay-first: payment is recorded but the kitchen flow and the
+    // table stay live until the food is served/completed.
+    const settled = dataService.settleOrder(order.id, method, splitPayments, true);
     if (!settled) {
+      // Roll back the just-created order so a retry never duplicates the
+      // KOT, stock deduction, or folio post.
+      dataService.updateOrderStatus(order.id, 'cancelled');
       setScanToast({
         message: isEn ? 'Settlement rejected — check split amounts / room guest.' : 'ادائیگی مسترد — رقم یا مہمان چیک کریں۔',
         sub: `Order #${order.orderNumber}`
@@ -1839,6 +1897,11 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                       onClick={() => {
                         if (item.variants && item.variants.length > 0) {
                           handleOpenItem(item);
+                        } else if (!item.isAvailable) {
+                          setScanToast({ message: isEn ? 'Item is sold out.' : 'یہ آئٹم ختم ہے۔' });
+                          setTimeout(() => setScanToast(null), 2500);
+                        } else if (item.portionType === 'half_full' || (item.modifiers && item.modifiers.length > 0)) {
+                          handleOpenItem(item);
                         } else {
                           addToCartDirect(item);
                         }
@@ -2049,10 +2112,18 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                     {settleBill.discount > 0 && <div className="flex justify-between"><span>{t('Discount', 'رعایت')}</span><span dir="ltr" className="money-num tabular-nums">−{formatMoney(settleBill.discount, settings)}</span></div>}
                     <div className="flex justify-between"><span>{t('Tax + Service', 'ٹیکس + سروس')}</span><span dir="ltr" className="money-num tabular-nums">{formatMoney(settleBill.taxAmount + settleBill.serviceCharges, settings)}</span></div>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  {(freshOrder.paidAmount || 0) > 0 && (
+                    <div className="flex justify-between text-amber-300"><span>{t('Already paid', 'پہلے ادا')}</span><span dir="ltr" className="money-num tabular-nums">{formatMoney(freshOrder.paidAmount || 0, settings)}</span></div>
+                  )}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input type="number" min={0} value={tableSettleAmount} onChange={e => setTableSettleAmount(e.target.value)} placeholder={t('Amount (blank = full)', 'رقم (خالی = مکمل)')} className="bg-stone-950 border border-stone-700 rounded-lg px-2 py-2 text-emerald-400 font-mono text-xs" />
+                    <input type="number" min={0} value={tableTendered} onChange={e => setTableTendered(e.target.value)} placeholder={t('Cash received', 'موصول نقد')} className="bg-stone-950 border border-stone-700 rounded-lg px-2 py-2 text-emerald-400 font-mono text-xs" />
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
                     <button type="button" onClick={() => handleSettleActiveTable('cash')} className="min-h-[44px] py-2 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer">Cash</button>
                     <button type="button" onClick={() => handleSettleActiveTable('card')} className="min-h-[44px] py-2 rounded-lg bg-blue-600 text-white font-bold cursor-pointer">Card</button>
                     <button type="button" onClick={() => handleSettleActiveTable('online')} className="min-h-[44px] py-2 rounded-lg bg-purple-600 text-white font-bold cursor-pointer">Online</button>
+                    <button type="button" onClick={() => handleSettleActiveTable('khata')} className="min-h-[44px] py-2 rounded-lg bg-amber-600 text-white font-bold cursor-pointer">Khata</button>
                   </div>
                 </div>
                 );
@@ -2069,7 +2140,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
               </div>
             ) : (
               cart.map((item) => {
-                const unitPrice = item.selectedVariant ? item.selectedVariant.price : item.menuItem.price;
+                const unitPrice = resolveUnitPrice(item);
                 const modifiersSum = item.selectedModifiers.reduce((s, m) => s + m.price, 0);
                 const lineTotal = (unitPrice + modifiersSum) * item.qty;
 
@@ -3606,6 +3677,32 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                 </div>
               );
             })()}
+          </div>
+        </div>
+      )}
+
+      {/* Manager PIN for above-cap discounts */}
+      {discountPinOpen && (
+        <div className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4" onClick={() => setDiscountPinOpen(false)}>
+          <div className="bg-stone-900 border border-amber-500/40 rounded-2xl p-5 w-full max-w-sm space-y-3" onClick={e => e.stopPropagation()}>
+            <h3 className="text-white font-bold text-sm">{t(`Discount ${Math.round(discountPercent)}% exceeds the ${discountCapPercent}% cashier cap`, 'رعایت حد سے زیادہ ہے')}</h3>
+            <p className="text-stone-400 text-xs">{t('Enter manager PIN to approve this discount.', 'منیجر پن درج کریں۔')}</p>
+            <input type="password" autoFocus value={discountPinInput} inputMode="numeric" autoComplete="off" onChange={e => setDiscountPinInput(e.target.value.replace(/\D/g, ''))} placeholder="••••" className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-amber-400 font-mono tracking-widest text-center" />
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setDiscountPinOpen(false)} className="min-h-[44px] rounded-lg bg-stone-800 text-stone-300 font-bold text-xs cursor-pointer">{t('Cancel', 'منسوخ')}</button>
+              <button type="button" onClick={() => {
+                if (dataService.verifyManagerPin(discountPinInput)) {
+                  setDiscountApproved(true);
+                  setDiscountPinOpen(false);
+                  setDiscountPinInput('');
+                  setScanToast({ message: isEn ? 'Discount approved by manager.' : 'رعایت منظور ہو گئی۔' });
+                  setTimeout(() => setScanToast(null), 3000);
+                } else {
+                  setScanToast({ message: isEn ? 'Invalid manager PIN.' : 'غلط منیجر پن۔' });
+                  setTimeout(() => setScanToast(null), 3000);
+                }
+              }} className="min-h-[44px] rounded-lg bg-amber-600 text-white font-bold text-xs cursor-pointer">{t('Approve', 'منظور')}</button>
+            </div>
           </div>
         </div>
       )}

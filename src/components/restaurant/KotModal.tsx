@@ -11,11 +11,11 @@ interface KotModalProps {
 }
 
 export const KotModal: React.FC<KotModalProps> = ({ kot, onClose }) => {
-  if (!kot) return null;
-
   const { isEn, t } = useLanguage();
   const settings = dataService.getSettings();
   const slipHeader = resolveSlipHeader(settings, { imageBasePx: 36, imageMaxWidthBasePx: 120 });
+
+  if (!kot) return null;
 
   const handlePrint = () => {
     window.print();
@@ -116,7 +116,7 @@ export const KotModal: React.FC<KotModalProps> = ({ kot, onClose }) => {
                     <span className="text-[10px] block">{item.nameUrdu}</span>
                   )}
                   {item.variant && <span className="text-[10px] text-gray-600 block">[{item.variant}]</span>}
-                  {item.portion && item.portion !== 'single' && <span className="text-[10px] font-bold block">({item.portion.toUpperCase()})</span>}
+                  {item.portion && item.portion !== 'single' && <span className="text-[10px] font-black text-red-600 block">PORTION: {String(item.portion).toUpperCase()}</span>}
                   {item.notes && <span className="text-[10px] font-bold text-red-600 block">★ {item.notes}</span>}
                 </div>
                 <span className="kot-qty-print w-10 text-right font-black text-base">{item.qty}</span>

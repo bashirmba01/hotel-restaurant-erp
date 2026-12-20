@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { ExpenseItem, ExpenseCategory } from '../../types';
 import { dataService } from '../../services/dataService';
 import { useLanguage } from '../../context/LanguageContext';
@@ -28,10 +28,26 @@ import {
 } from 'lucide-react';
 import { formatMoney } from '../../utils/money';
 
+const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+const nextReceiptNumber = () => {
+  const all = dataService.getExpenses();
+  const seq = all.reduce((mx, x) => { const m = /EXP-(\d+)/.exec(x.receiptNumber || ''); return m ? Math.max(mx, Number(m[1])) : mx; }, 100);
+  return `EXP-${seq + 1}`;
+};
+
 export const ExpenseManagementView: React.FC = () => {
   const { isEn, t } = useLanguage();
   const settings = dataService.getSettings();
   const [expenses, setExpenses] = useState<ExpenseItem[]>(() => dataService.getExpenses());
+  useEffect(() => {
+    const refresh = () => setExpenses(dataService.getExpenses());
+    window.addEventListener('restaurant_data_updated', refresh);
+    window.addEventListener('restaurant_db_ready', refresh);
+    return () => {
+      window.removeEventListener('restaurant_data_updated', refresh);
+      window.removeEventListener('restaurant_db_ready', refresh);
+    };
+  }, []);
   const [search, setSearch] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<ExpenseCategory | 'all'>('all');
   const [selectedDateFilter, setSelectedDateFilter] = useState<'all' | 'today' | 'month'>('today');
@@ -48,14 +64,14 @@ export const ExpenseManagementView: React.FC = () => {
     amount: 1500,
     paymentMethod: 'cash',
     paidTo: '',
-    date: new Date().toISOString().split('T')[0],
+    date: localToday(),
     time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    receiptNumber: `EXP-${Math.floor(100 + Math.random() * 900)}`,
+    receiptNumber: nextReceiptNumber(),
     notes: '',
     recordedBy: 'Admin / Cashier'
   });
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = localToday();
   const currentMonthStr = todayStr.slice(0, 7);
 
   // Filtered Expenses
@@ -92,9 +108,9 @@ export const ExpenseManagementView: React.FC = () => {
       amount: 1000,
       paymentMethod: 'cash',
       paidTo: '',
-      date: new Date().toISOString().split('T')[0],
+      date: localToday(),
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      receiptNumber: `EXP-${Math.floor(100 + Math.random() * 900)}`,
+      receiptNumber: nextReceiptNumber(),
       notes: '',
       recordedBy: 'Admin / Cashier'
     });
@@ -107,9 +123,14 @@ export const ExpenseManagementView: React.FC = () => {
     setModalOpen(true);
   };
 
+  const [expError, setExpError] = useState('');
+  const isLinkedExpense = (exp: ExpenseItem) => exp.id.startsWith('exp_kht_') || exp.id.startsWith('exp_restock_') || exp.id.startsWith('exp_adjust_');
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.title || !formData.amount) return;
+    if (!formData.title?.trim() || !(Number(formData.amount) > 0)) { setExpError(isEn ? 'Title and a positive amount are required.' : 'عنوان اور مثبت رقم لازم ہے۔'); return; }
+    if (editingExpense && isLinkedExpense(editingExpense)) { setExpError(isEn ? 'This expense is linked to Khata/Inventory — manage it from that screen.' : 'یہ خرچ کھاتہ/انوینٹری سے منسلک ہے — وہیں سے تبدیل کریں۔'); return; }
+    if ((formData.date || '') > localToday() && !window.confirm(isEn ? 'This expense date is in the future. Save anyway?' : 'تاریخ مستقبل کی ہے۔ پھر بھی محفوظ کریں؟')) return;
+    setExpError('');
 
     const expToSave: ExpenseItem = {
       id: editingExpense ? editingExpense.id : `exp_${Date.now()}`,
@@ -132,6 +153,7 @@ export const ExpenseManagementView: React.FC = () => {
 
   const handleConfirmDelete = () => {
     if (!deleteConfirm) return;
+    if (isLinkedExpense(deleteConfirm)) { setExpError(isEn ? 'Linked expenses cannot be deleted here — reverse them from Khata/Inventory.' : 'منسلک خرچ یہاں حذف نہیں ہو سکتا۔'); setDeleteConfirm(null); return; }
     dataService.deleteExpense(deleteConfirm.id);
     setExpenses(dataService.getExpenses());
     setDeleteConfirm(null);

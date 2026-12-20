@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { MenuItem, MenuCategory, CartItem, MenuItemVariant, MenuItemModifier, HotelRestaurantSettings } from '../../types';
 import { dataService } from '../../services/dataService';
 import { formatMoney } from '../../utils/money';
-import { computeBill } from '../../utils/billing';
+import { computeBill, computeSubtotal } from '../../utils/billing';
 import {
   UtensilsCrossed,
   Search,
@@ -43,10 +43,19 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
   const [submitting, setSubmitting] = useState(false);
   const [submittedOrderInfo, setSubmittedOrderInfo] = useState<{ orderNumber: string; kotNumber: number } | null>(null);
 
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const resolveTenant = () => {
+    try {
+      const qp = new URLSearchParams(window.location.search).get('tenant');
+      if (qp) return qp.toLowerCase();
+    } catch {}
+    return window.location.hostname.toLowerCase();
+  };
+
   useEffect(() => {
     const host = window.location.hostname;
     if (host === 'localhost' || host === '127.0.0.1') return;
-    const tenant = host.toLowerCase();
+    const tenant = resolveTenant();
     fetch(`https://api.mbasofthub.com/api/restaurant/public-menu?tenant=${encodeURIComponent(tenant)}`)
       .then(r => (r.ok ? r.json() : null))
       .then(json => {
@@ -73,13 +82,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
     });
   }, [menuItems, activeCategory, search]);
 
-  const subtotal = useMemo(() => {
-    return cart.reduce((s, item) => {
-      const base = item.selectedVariant ? item.selectedVariant.price : item.menuItem.price;
-      const mods = item.selectedModifiers.reduce((ms, m) => ms + m.price, 0);
-      return s + (base + mods) * item.qty;
-    }, 0);
-  }, [cart]);
+  const subtotal = useMemo(() => computeSubtotal(cart), [cart]);
 
   // Same billing engine as POS (dine-in QR orders carry service charges).
   const bill = computeBill({
@@ -93,8 +96,10 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
   const serviceCharges = bill.serviceCharges;
   const totalAmount = bill.total;
 
+  const [chosenPortion, setChosenPortion] = useState<'half' | 'full' | undefined>(undefined);
   const handleTapItem = (item: MenuItem) => {
-    if ((item.variants && item.variants.length > 0) || (item.modifiers && item.modifiers.length > 0)) {
+    if (item.portionType === 'half_full' || (item.variants && item.variants.length > 0) || (item.modifiers && item.modifiers.length > 0)) {
+      setChosenPortion(item.portionType === 'half_full' ? 'full' : undefined);
       setCustomModalItem(item);
       setChosenVariant(item.variants?.[0]);
       setChosenModifiers([]);
@@ -117,6 +122,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
         menuItem: customModalItem,
         qty: 1,
         selectedVariant: chosenVariant,
+        portionSelected: chosenPortion,
         selectedModifiers: chosenModifiers,
         specialNotes: specialNote.trim() || undefined,
       },
@@ -127,7 +133,8 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
   const handleSubmitQrOrder = async () => {
     if (cart.length === 0 || submitting) return;
     setSubmitting(true);
-    const orderNumber = `QR-${Date.now().toString().slice(-4)}`;
+    setSubmitError(null);
+    const orderNumber = dataService.nextOrderNumber().replace('ORD-', 'QR-');
     const tables = dataService.getTables();
     const matchedTbl = tables.find(t => t.tableNumber.toLowerCase() === tableNumber.toLowerCase() || t.id === tableNumber);
 
@@ -155,10 +162,11 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
       const kotNumber = order.kotNumber;
       const host = window.location.hostname;
       if (host !== 'localhost' && host !== '127.0.0.1') {
-        await fetch(`https://api.mbasofthub.com/api/restaurant/qr-order?tenant=${encodeURIComponent(host.toLowerCase())}`, {
+        const resp = await fetch(`https://api.mbasofthub.com/api/restaurant/qr-order?tenant=${encodeURIComponent(resolveTenant())}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            orderId: order.id,
             orderNumber,
             kotNumber,
             tableId: matchedTbl?.id,
@@ -171,11 +179,19 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
             serviceCharges,
             totalAmount,
           }),
-        }).catch(() => {});
+        });
+        const payload = await resp.json().catch(() => null);
+        if (!resp.ok || (payload && payload.ok === false)) {
+          // Roll the local ghost back — the restaurant never received it.
+          dataService.updateOrderStatus(order.id, 'cancelled');
+          throw new Error('Order could not reach the restaurant. Please try again or call the waiter.');
+        }
       }
       setSubmittedOrderInfo({ orderNumber, kotNumber });
       setCart([]);
       setCartDrawerOpen(false);
+    } catch (err: any) {
+      setSubmitError(err?.message || 'Order could not be sent. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -225,7 +241,7 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
             <CheckCircle2 className="h-8 w-8 text-emerald-400 shrink-0" />
             <div className="flex-1">
               <h3 className="font-black text-sm text-emerald-300">
-                {isUrdu ? 'آپ کا آرڈر کچن کو موصول ہو گیا ہے!' : 'Order Sent to Kitchen & Counter!'}
+                {isUrdu ? 'آرڈر کاؤنٹر کو بھیج دیا گیا ہے — منظوری کے بعد کچن میں جائے گا۔' : 'Order sent to the counter for approval — it goes to the kitchen once approved.'}
               </h3>
               <p className="text-xs text-stone-300 mt-0.5">
                 Order <strong>#{submittedOrderInfo.orderNumber}</strong> • Table <strong>{tableNumber}</strong> — Our team is preparing your meal fresh.
@@ -331,6 +347,19 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
               <h3 className="font-black text-base text-white">{isUrdu ? customModalItem.nameUrdu : customModalItem.name}</h3>
               <button onClick={() => setCustomModalItem(null)} className="text-stone-400"><X className="h-5 w-5" /></button>
             </div>
+            {customModalItem.portionType === 'half_full' && (
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-amber-400">Portion:</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['half', 'full'] as const).map(p => (
+                    <button key={p} type="button" onClick={() => setChosenPortion(p)}
+                      className={`min-h-[44px] rounded-xl border text-xs font-bold cursor-pointer ${chosenPortion === p ? 'bg-amber-500/15 border-amber-500 text-amber-300' : 'bg-stone-950 border-stone-800 text-stone-300'}`}>
+                      {p === 'half' ? `Half — ${formatMoney(customModalItem.halfPrice || Math.round(customModalItem.price * 0.55), settings)}` : `Full — ${formatMoney(customModalItem.fullPrice || customModalItem.price, settings)}`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {customModalItem.variants && customModalItem.variants.length > 0 && (
               <div className="space-y-2">
                 <p className="text-xs font-bold text-amber-400 flex items-center gap-1"><Sparkles className="h-3.5 w-3.5" /> Choose Option:</p>
@@ -426,12 +455,15 @@ export const QrGuestMenuView: React.FC<QrGuestMenuViewProps> = ({ tableNumber, o
               <div className="flex justify-between text-stone-400"><span>Tax &amp; Service:</span><span className="money-num">{formatMoney(taxAmount + serviceCharges, settings)}</span></div>
               <div className="flex justify-between text-sm font-black text-white pt-1 border-t border-stone-800"><span>Total:</span><span className="money-num text-amber-400">{formatMoney(totalAmount, settings)}</span></div>
             </div>
+            {submitError && (
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs font-bold text-rose-300">{submitError}</div>
+            )}
             <button
               onClick={handleSubmitQrOrder}
               disabled={submitting}
               className="w-full min-h-[52px] py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-black text-sm cursor-pointer disabled:opacity-50"
             >
-              {submitting ? 'Sending to Kitchen...' : `Send Order to Kitchen (Table ${tableNumber})`}
+              {submitting ? 'Sending...' : `Send Order (Table ${tableNumber})`}
             </button>
           </div>
         </div>

@@ -128,9 +128,36 @@ export const BanquetBookingView: React.FC = () => {
       createdAt: editingBooking?.createdAt || new Date().toISOString().split('T')[0],
     };
 
-    dataService.saveBanquetBooking(bookingItem);
+    const res = dataService.saveBanquetBooking(bookingItem);
+    if (!res.ok) { setBanquetError(res.error || 'Booking could not be saved.'); return; }
+    setBanquetError('');
     setBookings(dataService.getBanquetBookings());
     setIsModalOpen(false);
+  };
+
+  const [banquetError, setBanquetError] = useState('');
+  const [payBookingId, setPayBookingId] = useState<string | null>(null);
+  const [payAmount, setPayAmount] = useState('');
+  const handleRecordPayment = (id: string) => {
+    const res = dataService.recordBanquetPayment(id, Number(payAmount) || 0, 'cash');
+    if (!res.ok) { setBanquetError(res.error || 'Payment failed.'); return; }
+    setBanquetError('');
+    setPayBookingId(null);
+    setPayAmount('');
+    setBookings(dataService.getBanquetBookings());
+  };
+  const handleSetStatus = (bk: BanquetBooking, status: BanquetBooking['status']) => {
+    if (status === 'cancelled') {
+      const refundStr = window.prompt(isEn ? `Refund amount (advance paid ${bk.advancePaid})?` : `رقم واپسی (ایڈوانس ${bk.advancePaid})؟`, String(bk.advancePaid));
+      if (refundStr === null) return;
+      const res = dataService.cancelBanquetBooking(bk.id, Number(refundStr) || 0);
+      if (!res.ok) { setBanquetError(res.error || 'Cancel failed.'); return; }
+    } else {
+      const res = dataService.saveBanquetBooking({ ...bk, status });
+      if (!res.ok) { setBanquetError(res.error || 'Status update failed.'); return; }
+    }
+    setBanquetError('');
+    setBookings(dataService.getBanquetBookings());
   };
 
   const handleDelete = (id: string) => {
@@ -150,12 +177,16 @@ export const BanquetBookingView: React.FC = () => {
     return matchSearch && matchStatus;
   });
 
-  const totalAdvance = bookings.reduce((sum, b) => sum + b.advancePaid, 0);
-  const totalDue = bookings.reduce((sum, b) => sum + b.remainingDue, 0);
-  const totalGuests = bookings.reduce((sum, b) => sum + b.guestCount, 0);
+  const activeBookings = bookings.filter(x => x.status !== 'cancelled');
+  const totalAdvance = activeBookings.reduce((sum, x) => sum + x.advancePaid, 0);
+  const totalDue = bookings.filter(x => x.status === 'tentative' || x.status === 'confirmed').reduce((sum, x) => sum + x.remainingDue, 0);
+  const totalGuests = bookings.filter(x => x.status === 'confirmed' || x.status === 'completed').reduce((sum, x) => sum + x.guestCount, 0);
 
   return (
     <div className="space-y-6 pb-12 animate-fade-in">
+      {banquetError && (
+        <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/40 text-xs font-bold text-rose-300">{banquetError}</div>
+      )}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -256,7 +287,14 @@ export const BanquetBookingView: React.FC = () => {
           </div>
         ) : (
           filteredBookings.map((b) => {
-            const waMsg = `محترم ${b.customerName} صاحب! ${settings.businessName || 'DineFlow & GrandStay'} کی جانب سے آپ کی بینکوئٹ بکنگ بنام "${b.hallName}" بتاریخ ${b.eventDate} (${b.timeSlot.toUpperCase()}) برائے ${b.eventType.toUpperCase()} تصدیق کر دی گئی ہے۔ کل رقم: ${formatMoney(b.totalAmount, settings)}، ایڈوانس وصول شدہ: ${formatMoney(b.advancePaid, settings)}، بقیہ واجب الادا: ${formatMoney(b.remainingDue, settings)}۔ بکنگ نمبر: ${b.bookingNumber}۔ شکریہ!`;
+            const statusLine = b.status === 'cancelled'
+              ? `آپ کی بینکوئٹ بکنگ منسوخ کر دی گئی ہے۔ واپسی: ${formatMoney(b.refundAmount || 0, settings)}۔`
+              : b.status === 'completed'
+                ? `آپ کی تقریب مکمل ہو گئی ہے۔ شکریہ! بقایا: ${formatMoney(b.remainingDue, settings)}۔`
+                : b.status === 'tentative'
+                  ? `آپ کی بینکوئٹ بکنگ عارضی (tentative) ہے — تصدیق کے لیے ایڈوانس جمع کروائیں۔ کل رقم: ${formatMoney(b.totalAmount, settings)}، ایڈوانس: ${formatMoney(b.advancePaid, settings)}، بقایا: ${formatMoney(b.remainingDue, settings)}۔`
+                  : `آپ کی بینکوئٹ بکنگ تصدیق کر دی گئی ہے۔ کل رقم: ${formatMoney(b.totalAmount, settings)}، ایڈوانس وصول شدہ: ${formatMoney(b.advancePaid, settings)}، بقیہ واجب الادا: ${formatMoney(b.remainingDue, settings)}۔`;
+            const waMsg = `محترم ${b.customerName} صاحب! ${settings.businessName} کی جانب سے "${b.hallName}" بتاریخ ${b.eventDate} (${b.timeSlot.toUpperCase()}) برائے ${b.eventType.toUpperCase()}: ${statusLine} بکنگ نمبر: ${b.bookingNumber}۔ شکریہ!`;
             const waUrl = createWhatsAppLink(b.customerPhone, waMsg, settings.countryPhoneCode || '92');
 
             return (
@@ -362,7 +400,26 @@ export const BanquetBookingView: React.FC = () => {
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {b.status !== 'cancelled' && b.status !== 'completed' && b.remainingDue > 0 && (
+                      payBookingId === b.id ? (
+                        <span className="flex items-center gap-1">
+                          <input type="number" min={0} value={payAmount} onChange={e => setPayAmount(e.target.value)} placeholder={String(b.remainingDue)} className="w-24 bg-stone-950 border border-stone-700 rounded-lg px-2 py-1.5 text-white font-mono text-xs" />
+                          <button type="button" onClick={() => handleRecordPayment(b.id)} className="min-h-[40px] px-2.5 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer">{isEn ? 'Save' : 'محفوظ'}</button>
+                        </span>
+                      ) : (
+                        <button type="button" onClick={() => { setPayBookingId(b.id); setPayAmount(''); }} className="min-h-[40px] px-2.5 rounded-lg bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold cursor-pointer">{isEn ? 'Record Payment' : 'ادائیگی درج'}</button>
+                      )
+                    )}
+                    {b.status === 'tentative' && (
+                      <button type="button" onClick={() => handleSetStatus(b, 'confirmed')} className="min-h-[40px] px-2.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-bold cursor-pointer">{isEn ? 'Confirm' : 'تصدیق'}</button>
+                    )}
+                    {b.status === 'confirmed' && (
+                      <button type="button" onClick={() => handleSetStatus(b, 'completed')} className="min-h-[40px] px-2.5 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-xs font-bold cursor-pointer">{isEn ? 'Complete' : 'مکمل'}</button>
+                    )}
+                    {b.status !== 'cancelled' && (
+                      <button type="button" onClick={() => handleSetStatus(b, 'cancelled')} className="min-h-[40px] px-2.5 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/40 text-xs font-bold cursor-pointer">{isEn ? 'Cancel' : 'منسوخ'}</button>
+                    )}
                     <button
                       onClick={() => handleOpenEdit(b)}
                       className="p-2 rounded-xl text-stone-400 hover:text-amber-400 hover:bg-stone-800 transition-colors cursor-pointer"
@@ -429,6 +486,17 @@ export const BanquetBookingView: React.FC = () => {
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">{isEn ? 'Customer CNIC' : 'کسٹمر شناختی کارڈ'}</label>
+                  <input type="text" placeholder="35202-1234567-1" value={formData.customerCnic || ''} onChange={(e) => setFormData({ ...formData, customerCnic: e.target.value })} className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 focus:ring-2 focus:ring-amber-500 outline-none" />
+                </div>
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">{isEn ? 'Special Arrangements' : 'خصوصی انتظامات'}</label>
+                  <input type="text" placeholder="Stage, sound, VIP lounge…" value={formData.specialArrangements || ''} onChange={(e) => setFormData({ ...formData, specialArrangements: e.target.value })} className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 focus:ring-2 focus:ring-amber-500 outline-none" />
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-stone-300 font-bold mb-1">
@@ -458,6 +526,9 @@ export const BanquetBookingView: React.FC = () => {
                     onChange={(e) => setFormData({ ...formData, eventDate: e.target.value })}
                     className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-200 outline-none"
                   />
+                  {formData.eventDate && formData.eventDate < new Date().toLocaleDateString('en-CA') && (
+                    <p className="text-[10px] font-bold text-amber-400 mt-1">{isEn ? '⚠️ This date is in the past.' : '⚠️ یہ تاریخ گزر چکی ہے۔'}</p>
+                  )}
                 </div>
 
                 <div>

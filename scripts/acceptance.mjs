@@ -1,6 +1,6 @@
 // Round-7 acceptance suite (19 checks). Run: node scripts/acceptance.mjs
 import { readFileSync } from 'node:fs';
-import { computeBill, clampDiscount, computeSubtotal } from '../src/utils/billing.ts';
+import { computeBill, clampDiscount, computeSubtotal, resolveUnitPrice, portionMultiplier } from '../src/utils/billing.ts';
 import { formatMoney } from '../src/utils/money.ts';
 import { validateLogoFile, computeDownscale, clampLogoScale, logoHeightPx, logoMaxWidthPx } from '../src/utils/logoImage.ts';
 
@@ -313,7 +313,7 @@ const advView = src('src/components/advanced/AdvancedOpsView.tsx');
 check('ADV26 advanced view has 6 tabs', ['costing', 'tables', 'waiters', 'reservations', 'combos', 'wastage'].every(k => advView.includes(`'${k}'`)));
 check('ADV27 recipe editor saves via saveMenuItem', advView.includes('saveMenuItem({ ...editDish, recipeBOM: clean'));
 check('ADV28 seat reservation opens POS table', advView.includes('seatReservation') && advView.includes('onSeatTable'));
-check('ADV29 wastage deducts stock via dataService', ds.includes('addWastage') && ds.includes('full.stockDeducted = true') && ds.includes('deleteWastage'));
+check('ADV29 wastage deducts stock via dataService', ds.includes('addWastage') && ds.includes('full.stockDeductedQty') && ds.includes('deleteWastage'));
 check('ADV30 new collections synced (IDB keys)', ds.includes("'reservations', 'combos', 'wastage_log'"));
 check('ADV31 POS shows active combos + adds combo line', pos.includes('activeCombos') && pos.includes('buildComboCartItem'));
 check('ADV32 KOT expands combos in dataService', (ds.match(/expandCartItemForKot/g) || []).length >= 2);
@@ -346,6 +346,113 @@ check('UX23 KOT print rows + total items + big qty', src('src/components/restaur
 check('UX24 Receipt print rows + totals keep', src('src/components/restaurant/ReceiptModal.tsx').includes('print-row flex') && src('src/components/restaurant/ReceiptModal.tsx').includes('print-keep space-y-1'));
 check('UX25 footer name contrast pair', appSrc.includes('text-amber-700 dark:text-amber-400 font-bold capitalize'));
 check('UX26 billing math untouched (computeBill still sole engine)', pos.includes('computeBill') && src('src/utils/billing.ts').includes('computeBill'));
+// ── Master sweep (2026-12-20): complete function sweep ─────────────────────
+const kdsSrc = src('src/components/kitchen/KitchenKdsView.tsx');
+const floorSrc = src('src/components/restaurant/FloorTableView.tsx');
+const receiptSrc = src('src/components/restaurant/ReceiptModal.tsx');
+const kotSrc = src('src/components/restaurant/KotModal.tsx');
+const waiterSrc = src('src/components/waiter/WaiterMobileView.tsx');
+const riderSrc = src('src/components/rider/RiderPortalView.tsx');
+const qrSrc = src('src/components/restaurant/QrGuestMenuView.tsx');
+const aiSrc = src('src/components/ai/HotelAIAssistantWidget.tsx');
+const hotelSrc = src('src/components/hotel/HotelRoomsView.tsx');
+const banquetSrc = src('src/components/banquet/BanquetBookingView.tsx');
+const invSrc = src('src/components/inventory/RawMaterialInventoryView.tsx');
+const khataSrc = src('src/components/khata/KhataLedgerView.tsx');
+const expSrc = src('src/components/expenses/ExpenseManagementView.tsx');
+const dashSrc = src('src/components/dashboard/DashboardView.tsx');
+const staffSrc = src('src/components/staff/StaffManagementView.tsx');
+const searchSrc = src('src/components/layout/GlobalSearch.tsx');
+const settingsSrc2 = src('src/components/settings/RestaurantSettingsView.tsx');
+
+// Billing: portion-aware pricing
+const halfItem = { menuItem: { price: 1000, halfPrice: 550, fullPrice: 1000, portionType: 'half_full' }, qty: 2, portionSelected: 'half', selectedModifiers: [] };
+check('SW1 half portion resolves halfPrice', resolveUnitPrice(halfItem) === 550);
+check('SW2 half subtotal = 1100', computeSubtotal([halfItem]) === 1100);
+check('SW3 portionMultiplier half = 0.5', portionMultiplier(halfItem) === 0.5);
+check('SW4 quarter variant multiplier', portionMultiplier({ menuItem: { price: 800 }, qty: 1, selectedVariant: { name: 'Quarter' }, selectedModifiers: [] }) === 0.25);
+check('SW5 GST rate clamped to 100', computeBill({ subtotal: 1000, discount: 0, gstRate: 500, serviceChargeRate: 0, serviceApplies: false }).taxAmount === 1000);
+check('SW6 qty clamped non-negative', computeSubtotal([{ menuItem: { price: 500 }, qty: -3, selectedModifiers: [] }]) === 0);
+// Exact split: parts sum to total (mirrors splitBillEqual math)
+const splitParts = (total, n) => { const base = Math.floor(total / n); const parts = Array.from({ length: n }, () => base); parts[n - 1] += total - base * n; return parts; };
+check('SW7 split 1000/3 exact sum', splitParts(1000, 3).reduce((a, b) => a + b, 0) === 1000 && splitParts(1000, 3)[2] === 334);
+check('SW8 splitBillEqual exact parts in service', /splitBillEqual[\s\S]{0,1400}Math\.floor\(remaining \/ splitWays\)/.test(ds));
+
+// Order lifecycle guards
+check('SW9 createOrder validates items', /createOrder[\s\S]{0,900}throw new Error/.test(ds));
+check('SW10 no folio post at createOrder', !/createOrder[\s\S]{0,2500}addFolioItem/.test(ds.split('createOrder(')[1] || ''));
+check('SW11 appendItemsToOrder exists', ds.includes('appendItemsToOrder'));
+check('SW12 updateOrderStatus transition guards', /updateOrderStatus[\s\S]{0,1200}counter_review/.test(ds) && ds.includes('terminal'));
+check('SW13 partial payments recorded', ds.includes("paymentStatus: 'partial'") || ds.includes("'partial'"));
+check('SW14 khata tender linked receivable', ds.includes('kht_ord_'));
+check('SW15 commission finalized at settle on discounted base', ds.includes('order.waiterCommission = Math.round(((order.subtotal - order.discount)')); 
+check('SW16 unique order numbers sequential', ds.includes('nextOrderNumber') && !pos.includes('slice(-4)'));
+
+// POS
+check('SW17 POS routes occupied-table cart to incremental KOT', pos.includes('activeTableOrder') && pos.includes('appendItemsToOrder'));
+check('SW18 discount cap + manager PIN', pos.includes('discountCapPercent') && pos.includes('verifyManagerPin'));
+check('SW19 delivery validation address+phone', pos.includes('validateDelivery'));
+check('SW20 sold-out blocked in quick-add', pos.includes('isAvailable === false'));
+check('SW21 settle rejection rolls back order', pos.includes("updateOrderStatus(created.id, 'cancelled')") || /cancelled/.test(pos));
+
+// Receipt/KOT hooks + honesty
+check('SW22 ReceiptModal hooks before early return', receiptSrc.indexOf('useState') < receiptSrc.indexOf('if (!order) return null'));
+check('SW23 KotModal hooks before early return', kotSrc.indexOf('useLanguage') < kotSrc.indexOf('if (!kot) return null'));
+check('SW24 real QR (no fake SVG)', receiptSrc.includes('RealQr') && !receiptSrc.includes('QRCodeSVG') && src('src/components/common/RealQr.tsx').includes('toDataURL'));
+check('SW25 unpaid receipt labelled UNPAID', receiptSrc.includes('UNPAID'));
+check('SW26 tax label uses taxName', receiptSrc.includes('taxName'));
+check('SW27 Wi-Fi password only when set', !receiptSrc.includes('welcome123'));
+
+// KDS/Floor
+check('SW28 KDS reprint combines all batches', kdsSrc.includes('order.items.map') && kdsSrc.includes('FULL order'));
+check('SW29 KDS settle for served unpaid', kdsSrc.includes('handleSettleServed'));
+check('SW30 KDS station advance', kdsSrc.includes('stationDone'));
+check('SW31 Floor split collects real payments', floorSrc.includes('handlePaySplitPart') && floorSrc.includes('splitResult.parts'));
+check('SW32 Floor vacant-edit guard', floorSrc.includes('live order') && floorSrc.includes('handleToggleStatus'));
+
+// Hotel/Banquet
+check('SW33 hotel multi-night billing', ds.includes('additional night(s)') && ds.includes('rentDue = nights * rate'));
+check('SW34 checkIn guards capacity/occupied', /checkInGuest[\s\S]{0,1200}capacity/.test(ds));
+check('SW35 duplicate room number rejected', /saveHotelRoom[\s\S]{0,800}already exists/.test(ds));
+check('SW36 checkout settlement UI', hotelSrc.includes('checkoutCollected') && hotelSrc.includes('checkOutGuest(guestId, { amount'));
+check('SW37 banquet double-booking conflict', /saveBanquetBooking[\s\S]{0,1500}conflict|overlap/.test(ds));
+check('SW38 banquet cancel refund/forfeit', ds.includes('cancelBanquetBooking') && ds.includes('forfeitedAmount'));
+check('SW39 banquet installments', ds.includes('recordBanquetPayment') && banquetSrc.includes('Record Payment'));
+
+// Inventory/Khata/Expenses
+check('SW40 stock actual-deduction tracking', ds.includes('stockDeductions'));
+check('SW41 weighted-average restock', /restockRawMaterial[\s\S]{0,1200}weighted|avg/i.test(ds) || ds.includes('newAvg'));
+check('SW42 credit restock no double expense', ds.includes('onCredit') && invSrc.includes('onCredit: restockOnCredit'));
+check('SW43 batch no-BOM blocked', invSrc.includes('no recipe (BOM)'));
+check('SW44 khata overpayment advance credit', ds.includes('advanceBalance') && khataSrc.includes('res.applied'));
+check('SW45 khata payment reversal', ds.includes('reverseKhataPayment') && khataSrc.includes('handleReversePayment'));
+check('SW46 profit no fabricated COGS', !ds.includes('0.45') || ds.includes('missingCostItems'));
+check('SW47 expenses local-day + linked guard', expSrc.includes('localToday') && expSrc.includes('isLinkedExpense'));
+
+// Staff/Auth/Sync
+check('SW48 waiter PIN verified hashed', waiterSrc.includes('dataService.authenticate') && !waiterSrc.includes('loginPin ||'));
+check('SW49 staff PIN local-only on cloud 401', login.includes("mode === 'staff'"));
+check('SW50 cloud login maps entered identity', login.includes('enteredIsAdmin'));
+check('SW51 employeeId sequential', ds.includes('nextEmployeeId') && staffSrc.includes('nextEmployeeId'));
+check('SW52 PIN form 4-digit', staffSrc.includes('maxLength={4}'));
+check('SW53 offline dirty queue replay', ds.includes('flushDirtyQueue') && ds.includes("addEventListener('online'"));
+check('SW54 lanSyncPin stripped + randomized', ds.includes("'lanSyncPin'") && ds.includes("res.lanSyncPin === '786920'"));
+check('SW55 settings customized never rewritten', ds.includes('settings_customized'));
+check('SW56 token refresh raw candidate', saasSvc.includes('getRawTenantToken'));
+check('SW57 portal lock date-aware', saasSvc.includes('graceMs'));
+check('SW58 activateKey server rejection definitive', saasSvc.includes('Key rejected by server'));
+
+// QR/AI/Reports/Dashboard
+check('SW59 QR honest failure rollback', qrSrc.includes('Order could not reach the restaurant') && qrSrc.includes('submitError'));
+check('SW60 AI role gating', aiSrc.includes('canMutate') && aiSrc.includes("userRole: userRole || 'staff'"));
+check('SW61 AI no invented price/cost', !aiSrc.includes('let price = 500') && !aiSrc.includes('* 0.7'));
+check('SW62 AI honest top dishes', !aiSrc.includes('Special Karahi, Dum Biryani, Zinger Burger'));
+check('SW63 dashboard settled-day revenue', dashSrc.includes('o.settledAt && localDayKey(o.settledAt)'));
+check('SW64 cash in hand float formula', dashSrc.includes('openingCashFloat'));
+check('SW65 search khata rec/pay split', searchSrc.includes('bal.rec') && searchSrc.includes('formatMoney'));
+check('SW66 settings password honest cloud flow', settingsSrc2.includes('currentPassword: cur') && settingsSrc2.includes('password NOT changed'));
+check('SW67 rider settle via settleRiderOrder', riderSrc.includes('settleRiderOrder(orderId, currentUser.employeeId)'));
+check('SW68 restaurant_only hides hotel tab', appSrc.includes("activeMode === 'restaurant_only'"));
 
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

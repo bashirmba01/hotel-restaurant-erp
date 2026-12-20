@@ -6,6 +6,8 @@ import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { createWhatsAppLink } from '../../utils/whatsapp';
 import { resolveSlipHeader, brandNameFontPx, headerAlignClass, headerFlexJustifyClass } from '../../utils/slipHeader';
+import { RealQr } from '../common/RealQr';
+import { resolveUnitPrice } from '../../utils/billing';
 
 interface ReceiptModalProps {
   order: RestaurantOrder | null;
@@ -13,10 +15,8 @@ interface ReceiptModalProps {
 }
 
 export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) => {
-  if (!order) return null;
-
-  const settings = dataService.getSettings();
   const { isEn, t } = useLanguage();
+  const settings = dataService.getSettings();
 
   const custom = settings.receiptCustom || {
     paperWidth: '80mm',
@@ -42,6 +42,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
   const [activeWidth, setActiveWidth] = useState<'58mm' | '80mm' | 'a4'>(custom.paperWidth || '80mm');
   const slipHeader = resolveSlipHeader(settings, { imageBasePx: activeWidth === 'a4' ? 64 : 48, imageMaxWidthBasePx: activeWidth === 'a4' ? 220 : 140 });
 
+  if (!order) return null;
+
   const handlePrint = () => {
     window.print();
   };
@@ -62,7 +64,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
     if (order.deliveryLocationUrl) msg += `📍 Live Location: ${order.deliveryLocationUrl}\n`;
     msg += `--------------------------\n`;
     order.items.forEach(i => {
-      const unit = i.selectedVariant ? i.selectedVariant.price : i.menuItem.price;
+      const unit = resolveUnitPrice(i);
       const mods = (i.selectedModifiers || []).reduce((s, m) => s + m.price, 0);
       const variantLabel = i.selectedVariant ? ` [${i.selectedVariant.name}]` : '';
       const portionLabel = i.portionSelected && i.portionSelected !== 'single' ? ` (${i.portionSelected.toUpperCase()})` : '';
@@ -70,7 +72,13 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
       msg += `${i.qty}x ${i.menuItem.name}${variantLabel}${portionLabel}${modLabel} - ${formatMoney((unit + mods) * i.qty, settings)}\n`;
     });
     msg += `--------------------------\n`;
+    msg += `Subtotal: ${formatMoney(order.subtotal, settings)}\n`;
+    if (order.discount > 0) msg += `Discount: -${formatMoney(order.discount, settings)}\n`;
+    if (order.taxAmount > 0) msg += `${settings.taxName || 'GST'}: ${formatMoney(order.taxAmount, settings)}\n`;
+    if (order.serviceCharges > 0) msg += `Service: ${formatMoney(order.serviceCharges, settings)}\n`;
+    if (order.deliveryFee > 0) msg += `Delivery: ${formatMoney(order.deliveryFee, settings)}\n`;
     msg += `Total Amount: ${formatMoney(order.totalAmount, settings)}\n`;
+    if ((order.paidAmount || 0) > 0 && order.paymentStatus === 'partial') msg += `Paid: ${formatMoney(order.paidAmount || 0, settings)} · Remaining: ${formatMoney(order.totalAmount - (order.paidAmount || 0), settings)}\n`;
     msg += `Thank you for choosing ${settings.businessName}!`;
 
     const link = createWhatsAppLink(order.customerPhone, msg);
@@ -266,7 +274,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
               <span className="w-16 text-right">TOTAL</span>
             </div>
             {order.items.map((item, idx) => {
-              const unitPrice = item.selectedVariant ? item.selectedVariant.price : (item.portionSelected === 'half' && item.menuItem.halfPrice ? item.menuItem.halfPrice : item.menuItem.price);
+              const unitPrice = resolveUnitPrice(item);
               const modifiersTotal = item.selectedModifiers.reduce((s, m) => s + m.price, 0);
               const lineTotal = (unitPrice + modifiersTotal) * item.qty;
 
@@ -275,9 +283,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
                   <div className="flex-1 pe-1">
                     <div className="flex items-center gap-1 flex-wrap">
                       <span className="font-bold">{item.menuItem.name}</span>
-                      {item.portionSelected && (
+                      {item.portionSelected && item.portionSelected !== 'single' && (
                         <span className="px-1 py-0.2 rounded text-[9px] bg-amber-100 text-amber-900 border border-amber-300 font-bold uppercase">
-                          {item.portionSelected === 'half' ? (isEn ? 'Half' : 'Half / نصف') : (isEn ? 'Full' : 'Full / مکمل')}
+                          {item.portionSelected === 'half' ? (isEn ? 'Half' : 'Half / نصف')
+                            : item.portionSelected === 'full' ? (isEn ? 'Full' : 'Full / مکمل')
+                            : item.portionSelected === 'quarter' ? (isEn ? 'Quarter' : 'Quarter / چوتھائی')
+                            : (isEn ? 'Family' : 'Family / فیملی')}
                         </span>
                       )}
                     </div>
@@ -316,7 +327,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
             )}
             {order.taxAmount > 0 && (
               <div className="flex justify-between">
-                <span>GST / SALES TAX ({order.gstRateSnapshot ?? settings.gstRate}%):</span>
+                <span>{(settings.taxName || 'GST / SALES TAX').toUpperCase()} ({order.gstRateSnapshot ?? settings.gstRate}%):</span>
                 <span dir="ltr" className="tracking-normal tabular-nums">{formatMoney(order.taxAmount, settings)}</span>
               </div>
             )}
@@ -341,14 +352,20 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
           {/* Payment Status & Details */}
           <div className="text-center text-[10px] space-y-0.5">
             <div className="font-bold uppercase">
-              PAYMENT METHOD: {order.paymentMethod ? order.paymentMethod.toUpperCase() : 'CASH'}
+              {order.paymentStatus === 'pending' ? 'UNPAID — PAYMENT PENDING' : `PAYMENT METHOD: ${(order.paymentMethod || 'cash').toUpperCase()}`}
             </div>
+            {(order.paidAmount || 0) > 0 && (
+              <div dir="ltr" className="text-[9px] text-gray-700 font-mono tracking-normal tabular-nums">
+                Paid: {formatMoney(order.paidAmount || 0, settings)}{order.paymentStatus === 'partial' ? ` · Remaining: ${formatMoney(order.totalAmount - (order.paidAmount || 0), settings)}` : ''}{(order.changeReturned || 0) > 0 ? ` · Change: ${formatMoney(order.changeReturned || 0, settings)}` : ''}
+              </div>
+            )}
             {order.paymentMethod === 'split' && order.splitPayments && (
               <div dir="ltr" className="text-[9px] text-gray-700 font-mono tracking-normal tabular-nums">
                 {[
                   order.splitPayments.cash ? `Cash: ${order.splitPayments.cash}` : '',
                   order.splitPayments.card ? `Card: ${order.splitPayments.card}` : '',
                   order.splitPayments.online ? `Online: ${order.splitPayments.online}` : '',
+                  order.splitPayments.room_folio ? `Room Folio: ${order.splitPayments.room_folio}` : '',
                 ].filter(Boolean).join(' • ')}
               </div>
             )}
@@ -362,6 +379,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
                 ? '★ CHARGED TO GUEST ROOM FOLIO ★'
                 : order.paymentStatus === 'paid'
                 ? '★ PAID IN FULL ★'
+                : order.paymentStatus === 'partial'
+                ? '★ PARTIALLY PAID ★'
                 : 'PENDING PAYMENT'}
             </div>
           </div>
@@ -374,7 +393,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
                 <span>Complimentary Guest Wi-Fi</span>
               </div>
               <span className="block font-mono">Network: {custom.wifiSsid || 'Guest-WiFi'}</span>
-              <span className="block font-mono font-bold">Password: {custom.wifiPassword || 'welcome123'}</span>
+              {custom.wifiPassword ? <span className="block font-mono font-bold">Password: {custom.wifiPassword}</span> : null}
             </div>
           )}
 
@@ -382,37 +401,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
           {custom.showQrCode && (
             <div className="flex flex-col items-center justify-center pt-1 text-center">
               <div className="p-2 bg-white border border-black rounded inline-block">
-                {/* SVG QR Code Simulation */}
-                <svg className="w-16 h-16" viewBox="0 0 100 100" fill="none">
-                  <rect width="100" height="100" fill="white" />
-                  {/* Outer corner 1 */}
-                  <rect x="5" y="5" width="28" height="28" fill="black" />
-                  <rect x="9" y="9" width="20" height="20" fill="white" />
-                  <rect x="13" y="13" width="12" height="12" fill="black" />
-                  {/* Outer corner 2 */}
-                  <rect x="67" y="5" width="28" height="28" fill="black" />
-                  <rect x="71" y="9" width="20" height="20" fill="white" />
-                  <rect x="75" y="13" width="12" height="12" fill="black" />
-                  {/* Outer corner 3 */}
-                  <rect x="5" y="67" width="28" height="28" fill="black" />
-                  <rect x="9" y="71" width="20" height="20" fill="white" />
-                  <rect x="13" y="75" width="12" height="12" fill="black" />
-                  {/* Random QR pixels */}
-                  <rect x="40" y="8" width="6" height="6" fill="black" />
-                  <rect x="50" y="14" width="6" height="6" fill="black" />
-                  <rect x="42" y="24" width="6" height="6" fill="black" />
-                  <rect x="52" y="32" width="6" height="6" fill="black" />
-                  <rect x="15" y="42" width="6" height="6" fill="black" />
-                  <rect x="25" y="50" width="6" height="6" fill="black" />
-                  <rect x="42" y="44" width="14" height="14" fill="black" />
-                  <rect x="65" y="44" width="6" height="6" fill="black" />
-                  <rect x="75" y="52" width="6" height="6" fill="black" />
-                  <rect x="85" y="42" width="6" height="6" fill="black" />
-                  <rect x="42" y="65" width="6" height="6" fill="black" />
-                  <rect x="52" y="75" width="6" height="6" fill="black" />
-                  <rect x="65" y="70" width="10" height="6" fill="black" />
-                  <rect x="80" y="80" width="8" height="8" fill="black" />
-                </svg>
+                <RealQr value={`${settings.businessName} | Bill ${order.orderNumber} | ${formatMoney(order.totalAmount, settings)} | ${new Date(order.timestamp).toLocaleString()}`} size={64} />
               </div>
               <p className="text-[8px] text-gray-600 mt-1">Scan for E-Bill &amp; Feedback</p>
             </div>

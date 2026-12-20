@@ -115,6 +115,10 @@ const getInitialTabForRole = (role?: string): ActiveTab => {
 const isTabAllowedForRole = (tab: ActiveTab, role?: string): boolean => {
   // Default-deny: a missing/unknown role gets NO tabs, never full access.
   if (!role) return false;
+  // restaurant_only mode hides the hotel module everywhere (sidebar, search, AI).
+  if (tab === 'hotel') {
+    try { if (dataService.getSettings().activeMode === 'restaurant_only') return false; } catch {}
+  }
   if (role === 'admin' || role === 'manager') return true;
   if (role === 'captain' || role === 'waiter') {
     // Hotel folios hold guest personal data — not waiter scope.
@@ -413,7 +417,7 @@ const AppContent: React.FC = () => {
 
       {/* Global Hotel & Restaurant AI Copilot Widget */}
       <Suspense fallback={null}>
-        <HotelAIAssistantWidget onNavigateTab={handleTabChange} />
+        <HotelAIAssistantWidget onNavigateTab={handleTabChange} userRole={currentUser?.role} />
       </Suspense>
 
       {/* Footer - Full Width Desktop */}
