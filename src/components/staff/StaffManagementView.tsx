@@ -60,7 +60,7 @@ export const StaffManagementView: React.FC = () => {
 
   // Form State
   const [formData, setFormData] = useState<Partial<Employee>>({
-    employeeId: `EMP-${Math.floor(100 + Math.random() * 900)}`,
+    employeeId: dataService.nextEmployeeId(),
     name: '',
     nameUrdu: '',
     role: 'waiter',
@@ -90,7 +90,7 @@ export const StaffManagementView: React.FC = () => {
     setEditingEmp(null);
     const pin = `${Math.floor(1000 + Math.random() * 9000)}`;
     setFormData({
-      employeeId: `EMP-${Math.floor(100 + Math.random() * 900)}`,
+      employeeId: dataService.nextEmployeeId(),
       name: '',
       nameUrdu: '',
       role: 'waiter',
@@ -116,9 +116,19 @@ export const StaffManagementView: React.FC = () => {
     setModalOpen(true);
   };
 
+  const [staffFormError, setStaffFormError] = useState('');
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name || !formData.employeeId) return;
+    if (!formData.name?.trim() || !formData.employeeId) return;
+    const pin = (formData.loginPin || '').trim();
+    if (pin && !/^\d{4}$/.test(pin)) {
+      setStaffFormError(isEn ? 'PIN must be exactly 4 digits.' : 'پن ٹھیک 4 ہندسوں کا ہونا چاہیے۔');
+      return;
+    }
+    if ((Number(formData.baseSalary) || 0) < 0) { setStaffFormError('Salary cannot be negative.'); return; }
+    const comm = Number(formData.commissionRate) || 0;
+    if (comm < 0 || comm > 100) { setStaffFormError('Commission must be between 0 and 100%.'); return; }
+    setStaffFormError('');
 
     const empToSave: Employee = {
       id: editingEmp ? editingEmp.id : `emp_${Date.now()}`,
@@ -133,8 +143,8 @@ export const StaffManagementView: React.FC = () => {
       // employee cannot log in until a PIN is explicitly entered here.
       loginPin: formData.loginPin || undefined,
       loginPassword: formData.loginPassword || formData.loginPin || undefined,
-      baseSalary: Number(formData.baseSalary) || 0,
-      commissionRate: Number(formData.commissionRate) || 0,
+      baseSalary: Math.max(0, Number(formData.baseSalary) || 0),
+      commissionRate: Math.max(0, Math.min(100, Number(formData.commissionRate) || 0)),
       isActive: formData.isActive ?? true,
       joiningDate: formData.joiningDate || new Date().toISOString().split('T')[0],
       avatarUrl: formData.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'
@@ -151,7 +161,8 @@ export const StaffManagementView: React.FC = () => {
   const handleDelete = (emp: Employee) => setDeleteTarget(emp);
   const confirmDelete = () => {
     if (!deleteTarget) return;
-    dataService.deleteEmployee(deleteTarget.id);
+    const res = dataService.deleteEmployee(deleteTarget.id);
+    if (!res.ok) setStaffFormError(res.error || 'Staff member could not be deleted.');
     setEmployees(dataService.getEmployees());
     setDeleteTarget(null);
   };
@@ -509,6 +520,31 @@ export const StaffManagementView: React.FC = () => {
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 gap-3 items-end">
+                <div>
+                  <label className="block text-stone-300 font-bold mb-1">{t('Joining Date', 'شمولیت کی تاریخ')}</label>
+                  <input
+                    type="date"
+                    value={formData.joiningDate || ''}
+                    onChange={e => setFormData({ ...formData, joiningDate: e.target.value })}
+                    className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white font-mono"
+                  />
+                </div>
+                <label className="flex items-center gap-2 min-h-[44px] text-stone-300 font-bold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.isActive ?? true}
+                    onChange={e => setFormData({ ...formData, isActive: e.target.checked })}
+                    className="h-5 w-5 accent-emerald-500"
+                  />
+                  {t('Active (can log in)', 'فعال (لاگ ان کر سکتا ہے)')}
+                </label>
+              </div>
+
+              {staffFormError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs font-bold text-rose-300">{staffFormError}</div>
+              )}
+
               {/* Photo Upload & Presets */}
               <div className="space-y-2">
                 <label className="block text-stone-300 font-bold">
@@ -606,12 +642,12 @@ export const StaffManagementView: React.FC = () => {
                         type={showStaffPin ? 'text' : 'password'}
                         required={!editingEmp}
                         placeholder={editingEmp ? t('PIN set hai — badalne ke liye naya likhein', 'پن سیٹ ہے — بدلنے کے لیے نیا لکھیں') : 'e.g. 1002'}
-                        value={formData.loginPin || formData.loginPassword || ''}
-                        onChange={e => setFormData({ ...formData, loginPin: e.target.value, loginPassword: e.target.value })}
-                        className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 pe-10 py-1.5 text-xs font-mono font-bold text-amber-400"
+                        value={formData.loginPin || ''}
                         inputMode="numeric"
+                        onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(0, 4); setFormData({ ...formData, loginPin: v, loginPassword: v }); }}
+                        className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 pe-10 py-1.5 text-xs font-mono font-bold text-amber-400"
                         autoComplete="new-password"
-                        maxLength={12}
+                        maxLength={4}
                       />
                       <button type="button" onClick={() => setShowStaffPin(!showStaffPin)} aria-label={showStaffPin ? 'Hide PIN' : 'Show PIN'} className="absolute inset-y-0 end-0 pe-3 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer">
                         {showStaffPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -745,7 +781,8 @@ export const StaffManagementView: React.FC = () => {
             <div className="print-area bg-white text-black p-4 rounded-xl font-mono text-xs shadow-inner space-y-2.5">
               <div className="text-center border-b border-black pb-2">
                 <h4 className="font-black text-sm uppercase">SALARY &amp; COMMISSION SLIP</h4>
-                <p className="text-[10px]">DineFlow &amp; GrandStay ERP Suite</p>
+                <p className="text-[10px] font-bold">{settings.businessName}</p>
+                <p className="text-[9px] text-gray-600">{settings.address}{settings.phone ? ` · ${settings.phone}` : ''}</p>
                 <p className="text-[9px] text-gray-600">Month: {new Date().toLocaleString('default', { month: 'long', year: 'numeric' })}</p>
               </div>
 
