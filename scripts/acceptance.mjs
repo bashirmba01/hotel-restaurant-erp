@@ -248,6 +248,33 @@ check('SH8 settings Bill Header controls', settingsView.includes('Bill Header (S
 check('SH9 custom image upload downscales 1024', settingsView.includes('handleHeaderImageUpload') && settingsView.includes('processLogoFile(file)'));
 check('SH10 preview mirrors resolver', settingsView.includes('resolveSlipHeader(formData'));
 check('SH11 types carry header fields', src('src/types/index.ts').includes('headerImageUrl') && src('src/types/index.ts').includes('brandNameBold'));
+// Master UI/UX premium + performance pass
+check('UX1 semantic design tokens light+dark', css.includes('--surface-1') && css.includes('--accent: #b45309') && css.includes('--accent: #f59e0b') && css.includes('--focus-ring'));
+check('UX2 premium panel/chip/accent utilities', css.includes('.premium-panel') && css.includes('.premium-chip') && css.includes('.btn-accent'));
+check('UX3 empty-state system', css.includes('.empty-state') && css.includes('.empty-state-icon'));
+check('UX4 content-visibility perf utilities', css.includes('.cv-auto') && css.includes('content-visibility: auto') && css.includes('.cv-auto-kds'));
+check('UX5 KDS overdue urgency style', css.includes('.kds-overdue') && kds.includes('kds-overdue'));
+check('UX6 print rows never split', css.includes('.print-row { break-inside: avoid') && css.includes('.print-keep'));
+check('UX7 App header counts memoized', appSrc.includes('useMemo(() => {') && appSrc.includes('[settingsVersion]'));
+check('UX8 idle prefetch hot routes', appSrc.includes('prefetchHotRoutes') && appSrc.includes('requestIdleCallback'));
+check('UX9 skeleton aria-busy', appSrc.includes('aria-busy="true"'));
+check('UX10 POS deferred search', pos.includes('useDeferredValue(search)') && pos.includes('deferredSearch'));
+check('UX11 POS category counts memoized once', pos.includes('categoryCounts') && pos.includes('catCountFor(cat.id)') && !pos.includes("menuItems.filter(m => m.category === cat.id).length"));
+check('UX12 POS slash-to-search + Esc clear', pos.includes("e.key === '/'") && pos.includes('searchInputRef'));
+check('UX13 POS empty state with actions', pos.includes('empty-state mt-3') && pos.includes('Clear search & show all'));
+check('UX14 POS dish images lazy + cv-auto cards', pos.includes('loading="lazy"') && pos.includes('cv-auto group'));
+check('UX15 POS cart count memoized', pos.includes('cartItemCount'));
+check('UX16 KDS signature sync (no blind 4s churn)', kds.includes('ordersSignature') && kds.includes('ordersSigRef') && !kds.includes('setInterval(() => {\n      setNow'));
+check('UX17 KDS memoized ticket cards', kds.includes('React.memo<KdsOrderCardProps>') && kds.includes('KdsOrderCard'));
+check('UX18 KDS elapsed chip self-ticks', kds.includes('ElapsedChip') && kds.includes('elapsedStrFor'));
+check('UX19 KDS new-KOT chime alert', kds.includes('knownNewIdsRef') && kds.includes('New KOT'));
+check('UX20 KDS columns memoized', kds.includes('const { newOrders, preparingOrders, readyOrders, servedOrders } = useMemo'));
+check('UX21 KDS premium empty states', (kds.match(/empty-state text-stone/g) || []).length >= 4);
+check('UX22 Floor counts + filtered memoized', floor.includes('statusCounts') && floor.includes('cv-auto table-card-enter'));
+check('UX23 KOT print rows + total items + big qty', src('src/components/restaurant/KotModal.tsx').includes('print-row flex') && src('src/components/restaurant/KotModal.tsx').includes('TOTAL ITEMS:') && src('src/components/restaurant/KotModal.tsx').includes('kot-qty-print'));
+check('UX24 Receipt print rows + totals keep', src('src/components/restaurant/ReceiptModal.tsx').includes('print-row flex') && src('src/components/restaurant/ReceiptModal.tsx').includes('print-keep space-y-1'));
+check('UX25 footer name contrast pair', appSrc.includes('text-amber-700 dark:text-amber-400 font-bold capitalize'));
+check('UX26 billing math untouched (computeBill still sole engine)', pos.includes('computeBill') && src('src/utils/billing.ts').includes('computeBill'));
 
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);
