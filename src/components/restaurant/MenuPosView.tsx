@@ -19,6 +19,8 @@ import {
 import { dataService } from '../../services/dataService';
 import { formatMoney } from '../../utils/money';
 import { computeBill, clampDiscount, computeSubtotal } from '../../utils/billing';
+import { buildComboCartItem, comboActiveOn, comboRegularPrice, comboSavings } from '../../utils/advanced';
+import type { ComboDeal } from '../../types';
 import { createWhatsAppLink } from '../../utils/whatsapp';
 import { KotModal } from './KotModal';
 import { ReceiptModal } from './ReceiptModal';
@@ -588,6 +590,23 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
       });
       setTimeout(() => setScanToast(null), 2200);
     }
+  };
+
+  const activeCombos: ComboDeal[] = dataService.getCombos().filter(c => comboActiveOn(c, new Date()));
+
+  const addComboToCart = (combo: ComboDeal) => {
+    const line = buildComboCartItem(combo, dataService.getMenuItems(), dataService.getRawMaterials());
+    setCart(prev => {
+      const existing = prev.find(c => c.comboId === combo.id);
+      if (existing) return prev.map(c => c === existing ? { ...c, qty: c.qty + 1 } : c);
+      return [...prev, line];
+    });
+    playBeep();
+    setScanToast({
+      message: `${isEn ? combo.name : (combo.nameUrdu || combo.name)} Added!`,
+      sub: formatMoney(combo.comboPrice, settings),
+    });
+    setTimeout(() => setScanToast(null), 1800);
   };
 
   const addToCartDirect = (item: MenuItem) => {
@@ -1559,6 +1578,42 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
 
           {/* Food Items Grid - Independently Scrollable Menu Cards */}
           <div className="w-full lg:flex-1 min-w-0 lg:max-h-[calc(100vh-11.5rem)] lg:overflow-y-auto lg:pe-1.5 custom-scrollbar">
+            {activeCombos.length > 0 && (
+              <div className="mb-3">
+                <p className="text-xs font-black uppercase tracking-wide text-amber-600 dark:text-amber-400 mb-2">
+                  {isEn ? 'Combos & Deals' : 'کومبو ڈیلز'}
+                </p>
+                <div className="grid grid-cols-2 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-3">
+                  {activeCombos.map(combo => {
+                    const regular = comboRegularPrice(combo, menuItems);
+                    const saveAmt = comboSavings(combo, menuItems);
+                    return (
+                      <button
+                        key={combo.id}
+                        type="button"
+                        onClick={() => addComboToCart(combo)}
+                        className="text-start p-3 rounded-2xl bg-gradient-to-br from-amber-500/20 to-emerald-500/10 border border-amber-500/40 hover:border-amber-500 shadow-xs transition-all cursor-pointer min-h-[110px]"
+                      >
+                        <span className="block text-xs font-black text-stone-900 dark:text-white line-clamp-2 break-words">
+                          {isEn ? combo.name : (combo.nameUrdu || combo.name)}
+                        </span>
+                        <span className="block text-[11px] text-stone-600 dark:text-stone-400 line-clamp-2 break-words mt-1">
+                          {combo.items.map(ci => {
+                            const item = menuItems.find(m => m.id === ci.menuItemId);
+                            return `${ci.qty}× ${item?.name || '?'}`;
+                          }).join(' + ')}
+                        </span>
+                        <span className="block mt-2">
+                          <span className="money-num font-black">{formatMoney(combo.comboPrice, settings)}</span>{' '}
+                          <span className="money-num line-through text-stone-500 text-xs">{formatMoney(regular, settings)}</span>{' '}
+                          <span className="money-num text-emerald-600 dark:text-emerald-400 text-xs font-bold">−{formatMoney(saveAmt, settings)}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-2 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-3">
             {filteredItems.map(item => (
               <div
