@@ -564,23 +564,59 @@ html:not(.dark)[dir="rtl"] .sidebar-art {
     inset 20px 0 30px -22px rgba(212, 175, 55, 0.38),
     -14px 0 34px -18px rgba(0, 0, 0, 0.45);
 }
-.sidebar-art::before {
-  content: "";
+/* Customizable sidebar background layer (Settings → Sidebar Background):
+   cover art / logo / brand watermark under the dark shade gradient.
+   The shade (88% -> 55%) is what keeps nav text AA-readable in every mode. */
+.sidebar-art > .sidebar-bg-layer {
   position: absolute;
   inset: 0;
   z-index: 0;
   pointer-events: none;
+  overflow: hidden;
+}
+.sidebar-bg-img {
+  position: absolute;
+  inset: 0;
+  background-position: right bottom;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+[dir="rtl"] .sidebar-bg-img { background-position: left bottom; }
+.sidebar-bg-logo {
+  position: absolute;
+  inset-inline-end: 7%;
+  bottom: 5%;
+  width: 74%;
+  max-height: 48%;
+  object-fit: contain;
+  filter: saturate(0.85);
+}
+.sidebar-bg-brand {
+  position: absolute;
+  inset-inline-end: 6%;
+  bottom: 5%;
+  max-width: 90%;
+  text-align: end;
+  font-weight: 900;
+  font-size: clamp(24px, 3vw, 38px);
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: rgba(212, 175, 55, 0.85);
+  word-break: break-word;
+}
+.sidebar-bg-shade {
+  position: absolute;
+  inset: 0;
   background:
     linear-gradient(90deg, rgba(7, 11, 10, 0.88) 0%, rgba(7, 11, 10, 0.80) 45%, rgba(7, 11, 10, 0.55) 100%),
     linear-gradient(0deg, rgba(7, 11, 10, 0.55) 0%, rgba(7, 11, 10, 0) 45%),
-    url('/sidebar-art.webp') right bottom / cover no-repeat,
     linear-gradient(180deg, #0d1613, #090d0c);
 }
-[dir="rtl"] .sidebar-art::before {
+[dir="rtl"] .sidebar-bg-shade {
   background:
     linear-gradient(270deg, rgba(7, 11, 10, 0.88) 0%, rgba(7, 11, 10, 0.80) 45%, rgba(7, 11, 10, 0.55) 100%),
     linear-gradient(0deg, rgba(7, 11, 10, 0.55) 0%, rgba(7, 11, 10, 0) 45%),
-    url('/sidebar-art.webp') left bottom / cover no-repeat,
     linear-gradient(180deg, #0d1613, #090d0c);
 }
 .sidebar-art::after {
