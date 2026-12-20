@@ -212,5 +212,19 @@ check('D12 singular entry grammar', reports.includes('entriesLabel') && reports.
 check('D13 served items struck through', kds.includes("currentColumn === 'served'"));
 check('D13 preview hides empty NTN', settingsView.includes('receipt.showNtn && formData.ntnNumber'));
 
+// Sync-auth fix (HTTP 401 root cause)
+const saasSvc = src('src/services/saasSubscriptionService.ts');
+check('SA1 tenant token storage tenant-scoped', saasSvc.includes('mba_res_tenant_token_') && saasSvc.includes('setTenantToken'));
+check('SA2 getCloudToken prefers tenant token over license', /getCloudToken\(\)[\s\S]{0,200}getTenantToken\(\)[\s\S]{0,120}licenseKey/.test(saasSvc));
+check('SA3 token expiry decoded client-side', saasSvc.includes('tokenExpiryMs') && saasSvc.includes("split('.')[1]"));
+check('SA4 refresh exchanges via tenant-token/refresh', saasSvc.includes('/api/saas/tenant-token/refresh') && saasSvc.includes('refreshTenantToken'));
+check('SA5 status request presents credential', saasSvc.includes("Authorization: `Bearer ${cred}`"));
+check('SA6 cached license key never wiped by status', saasSvc.includes('data.licenseKey || prev?.licenseKey'));
+check('SA7 login stores tenantToken from verify-tenant-login', login.includes('setTenantToken(d.tenantToken || d.token)'));
+check('SA8 cloudFetch retries once after 401 refresh', ds.includes('cloudFetch') && /first\.status !== 401[\s\S]{0,200}refreshTenantToken/.test(ds));
+check('SA9 all sync paths use cloudFetch', (ds.match(/cloudFetch\(/g) || []).length >= 5);
+check('SA10 login success triggers immediate sync', /onLoginSuccess=\{\(user\) => \{[\s\S]{0,500}void dataService\.initCloudSync\(\)/.test(appSrc));
+check('SA11 initCloudSync ensures token before pull', /ensureCloudToken\(\)[\s\S]{0,300}cloudFetch/.test(ds));
+
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);
