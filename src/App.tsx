@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 
 /** Round 15 (D6): a crashing view must show a retry card, never a blank page. */
 class ViewErrorBoundary extends React.Component<{ children: React.ReactNode; resetKey: string }, { failed: boolean }> {
@@ -46,8 +46,14 @@ const HotelAIAssistantWidget = lazy(() => import('./components/ai/HotelAIAssista
 const QrGuestMenuView = lazy(() => import('./components/restaurant/QrGuestMenuView').then(m => ({ default: m.QrGuestMenuView })));
 
 const ViewLoading: React.FC = () => (
-  <div className="space-y-4 py-2" role="status" aria-label="Loading">
-    <div className="skeleton h-8 w-40 sm:w-56 max-w-full rounded-2xl" />
+  <div className="space-y-4 py-2" role="status" aria-label="Loading" aria-busy="true">
+    <div className="flex items-center gap-3">
+      <div className="skeleton h-10 w-10 rounded-2xl shrink-0" />
+      <div className="space-y-2 min-w-0">
+        <div className="skeleton h-5 w-40 sm:w-56 max-w-full rounded-xl" />
+        <div className="skeleton h-3.5 w-28 max-w-full rounded-lg" />
+      </div>
+    </div>
     <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
       {[0, 1, 2, 3].map(i => <div key={i} className="skeleton h-28 rounded-3xl" />)}
     </div>
@@ -55,8 +61,17 @@ const ViewLoading: React.FC = () => (
       <div className="skeleton h-64 rounded-3xl" />
       <div className="skeleton h-64 rounded-3xl" />
     </div>
+    <span className="sr-only">Loading screen…</span>
   </div>
 );
+
+/** Idle-prefetch the hot counter routes so the first POS/KDS/Tables tap
+ *  after login never waits on a chunk download. */
+const prefetchHotRoutes = () => {
+  void import('./components/restaurant/MenuPosView');
+  void import('./components/kitchen/KitchenKdsView');
+  void import('./components/restaurant/FloorTableView');
+};
 import { isRestaurantCloudSaasMode, restaurantSaasService } from './services/saasSubscriptionService';
 import { dataService } from './services/dataService';
 import { Employee } from './types';
@@ -200,31 +215,47 @@ const AppContent: React.FC = () => {
     if (tab !== 'pos') setSelectedTableId(undefined);
   };
 
-  const tables = dataService.getTables();
-  const rooms = dataService.getHotelRooms();
+  // Header counts recompute only when data actually changed
+  // (settingsVersion bumps on restaurant_data_updated), not on every
+  // unrelated re-render of the shell.
+  const { tables, rooms, occupiedTableCount, occupiedRoomCount } = useMemo(() => {
+    const tables = dataService.getTables();
+    const rooms = dataService.getHotelRooms();
+    // Round-11 unified busy-table count — same definition as DashboardView's
+    // tableCounts: busy = active unsettled order (not cancelled, not
+    // counter-review, no settledAt, payment pending) OR status occupied/billed.
+    // Reserved is not busy. This feeds the sidebar badge + topbar chip so all
+    // three surfaces (badge, KPI, donut) always agree.
+    const activeOrderTableIds = new Set<string>();
+    const activeOrderIds = new Set<string>();
+    dataService.getOrders().forEach(o => {
+      const unsettled = !o.settledAt && o.paymentStatus === 'pending';
+      if (o.status !== 'cancelled' && o.status !== 'counter_review' && unsettled) {
+        if (o.tableId) activeOrderTableIds.add(o.tableId);
+        activeOrderIds.add(o.id);
+      }
+    });
+    const occupiedTableCount = tables.filter(tb =>
+      tb.status === 'occupied' ||
+      tb.status === 'billed' ||
+      activeOrderTableIds.has(tb.id) ||
+      (!!tb.currentOrderId && activeOrderIds.has(tb.currentOrderId))
+    ).length;
+    const occupiedRoomCount = rooms.filter(r => r.status === 'occupied').length;
+    return { tables, rooms, occupiedTableCount, occupiedRoomCount };
+  }, [settingsVersion]);
 
-  // Round-11 unified busy-table count — same definition as DashboardView's
-  // tableCounts: busy = active unsettled order (not cancelled, not
-  // counter-review, no settledAt, payment pending) OR status occupied/billed.
-  // Reserved is not busy. This feeds the sidebar badge + topbar chip so all
-  // three surfaces (badge, KPI, donut) always agree.
-  const ordersForTables = dataService.getOrders();
-  const activeOrderTableIds = new Set<string>();
-  const activeOrderIds = new Set<string>();
-  ordersForTables.forEach(o => {
-    const unsettled = !o.settledAt && o.paymentStatus === 'pending';
-    if (o.status !== 'cancelled' && o.status !== 'counter_review' && unsettled) {
-      if (o.tableId) activeOrderTableIds.add(o.tableId);
-      activeOrderIds.add(o.id);
+  // Warm the POS/KDS/Tables chunks during idle time after login.
+  useEffect(() => {
+    if (!currentUser) return;
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
+    if (ric) {
+      const id = ric(prefetchHotRoutes);
+      return () => (window as unknown as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(id);
     }
-  });
-  const occupiedTableCount = tables.filter(tb =>
-    tb.status === 'occupied' ||
-    tb.status === 'billed' ||
-    activeOrderTableIds.has(tb.id) ||
-    (!!tb.currentOrderId && activeOrderIds.has(tb.currentOrderId))
-  ).length;
-  const occupiedRoomCount = rooms.filter(r => r.status === 'occupied').length;
+    const t = window.setTimeout(prefetchHotRoutes, 1200);
+    return () => window.clearTimeout(t);
+  }, [currentUser]);
 
   const handleSelectTableForOrder = (tableId: string) => {
     setSelectedTableId(tableId);
@@ -385,7 +416,7 @@ const AppContent: React.FC = () => {
           <span className="break-words">{dataService.getSettings().businessName || 'Hospitality ERP Suite'} • {cloudOk ? 'Cloud Connected' : 'Cloud Offline — data is device par mehfooz hai'}</span>
           <span className={`h-2 w-2 rounded-full shrink-0 ${cloudOk ? 'bg-emerald-500' : 'bg-rose-500'}`} aria-hidden="true" />
           <span className="text-stone-700 hidden sm:inline">•</span>
-          <span className="text-amber-500/80 font-bold capitalize break-words">
+          <span className="text-amber-700 dark:text-amber-400 font-bold capitalize break-words">
             {currentUser.name} ({currentUser.role})
           </span>
         </div>
