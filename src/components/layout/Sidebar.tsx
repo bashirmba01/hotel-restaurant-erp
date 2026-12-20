@@ -29,6 +29,8 @@ import {
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage, Language } from '../../context/LanguageContext';
 import { dataService } from '../../services/dataService';
+import { resolveSidebarBg } from '../../utils/sidebarBg';
+import { SidebarBgArt } from './SidebarBgArt';
 import { Employee } from '../../types';
 
 interface SidebarProps {
@@ -141,6 +143,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const mobileRest = tabs.slice(4);
 
   const brandLogoPx = Math.min(64, Math.max(24, logoHeightPx(40, settings.logoScale)));
+  // Customizable sidebar background (Settings → Sidebar Background).
+  const sidebarBg = resolveSidebarBg(settings);
+  const sidebarBrandName = (language === 'ur' || language === 'ar')
+    ? (settings.businessNameUrdu || settings.businessName || '')
+    : (settings.businessName || '');
+  const sidebarBgArt = (
+    <SidebarBgArt bg={sidebarBg} logoUrl={settings.logoUrl} brandName={sidebarBrandName} />
+  );
   const brand = (
     <div className="flex items-center gap-2.5 min-w-0 flex-1">
       <div
@@ -205,6 +215,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <>
       {/* Desktop / tablet glass sidebar (collapsible icon-rail) */}
       <aside className={`glass-sidebar sidebar-art dark preserve-dark no-print hidden lg:flex flex-col ${collapsed ? 'w-[76px]' : 'w-60 xl:w-64'} shrink-0 sticky top-0 h-screen z-40 transition-[width] duration-300`}>
+        {sidebarBgArt}
         <div className={`border-b border-emerald-500/15 ${collapsed ? 'p-3 flex flex-col items-center gap-2' : 'p-4 flex items-start justify-between gap-2'}`}>
           {collapsed ? (
             <div
@@ -324,6 +335,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="absolute inset-0 bg-black/70 cursor-pointer"
           />
           <div className="absolute start-0 top-0 h-full w-[86vw] max-w-xs glass-sidebar sidebar-art dark preserve-dark shadow-2xl flex flex-col overflow-hidden">
+            {sidebarBgArt}
             <div className="flex items-center justify-between gap-2 p-3 border-b border-emerald-500/20">
               {brand}
               <button
