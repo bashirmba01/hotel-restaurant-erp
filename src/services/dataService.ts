@@ -86,12 +86,29 @@ export function mergeOrdersForPull(local: RestaurantOrder[], remote: RestaurantO
 function cloudAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   try {
-    const token = (restaurantSaasService as any)?.getCloudToken?.()
-      || (restaurantSaasService as any)?.getLicenseKey?.()
-      || '';
+    const token = restaurantSaasService.getCloudToken();
     if (token) headers['Authorization'] = `Bearer ${token}`;
   } catch {}
   return headers;
+}
+
+/**
+ * Cloud fetch with tenant-auth recovery: on HTTP 401, refresh the tenant
+ * token once (valid token or stored license key exchange) and retry the
+ * request once with fresh headers. This is the fix for sync dying with
+ * "Server returned error (HTTP 401)" after token expiry/rotation.
+ */
+async function cloudFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const tenant = getRestaurantTenantDomain();
+  const build = (): RequestInit => ({
+    ...init,
+    headers: { ...cloudAuthHeaders(), 'x-tenant-domain': tenant, ...(init.headers as Record<string, string> || {}) },
+  });
+  const first = await fetch(url, build());
+  if (first.status !== 401) return first;
+  const refreshed = await restaurantSaasService.refreshTenantToken().catch(() => false);
+  if (!refreshed) return first;
+  return fetch(url, build());
 }
 
 const getTenantStoragePrefix = () => {
@@ -330,9 +347,8 @@ class HotelRestaurantDataService {
     const timer = setTimeout(() => {
       this.cloudSyncTimers.delete(key);
       const tenant = this.getTenantDomain();
-      fetch(`${this.cloudBaseUrl}/api/restaurant/update?tenant=${encodeURIComponent(tenant)}`, {
+      cloudFetch(`${this.cloudBaseUrl}/api/restaurant/update?tenant=${encodeURIComponent(tenant)}`, {
         method: 'POST',
-        headers: { ...cloudAuthHeaders(), 'x-tenant-domain': tenant },
         body: JSON.stringify({ table: key, data: stripCredentials(data) }),
       }).then((r) => {
         if (r.ok) {
@@ -1952,9 +1968,10 @@ class HotelRestaurantDataService {
     if (h === 'localhost' || h === '127.0.0.1') return;
     try {
       const tenant = this.getTenantDomain();
-      const res = await fetch(`${this.cloudBaseUrl}/api/restaurant/sync?tenant_id=${encodeURIComponent(tenant)}`, {
-        headers: { ...cloudAuthHeaders(), 'x-tenant-domain': tenant }
-      });
+      // Make sure a usable tenant credential exists before pulling
+      // (refreshes an expired token via the license-key exchange).
+      await restaurantSaasService.ensureCloudToken().catch(() => '');
+      const res = await cloudFetch(`${this.cloudBaseUrl}/api/restaurant/sync?tenant_id=${encodeURIComponent(tenant)}`);
       if (res.ok) {
         const json = await res.json();
         this.isCloudConnected = true;
@@ -2054,9 +2071,8 @@ class HotelRestaurantDataService {
     if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) return;
     try {
       const tenant = this.getTenantDomain();
-      fetch(`${this.cloudBaseUrl}/api/restaurant/orders?tenant_id=${encodeURIComponent(tenant)}`, {
+      cloudFetch(`${this.cloudBaseUrl}/api/restaurant/orders?tenant_id=${encodeURIComponent(tenant)}`, {
         method: 'POST',
-        headers: { ...cloudAuthHeaders(), 'x-tenant-domain': tenant },
         body: JSON.stringify(stripCredentials(order))
       }).then(r => {
         if (r.ok) {
@@ -2091,16 +2107,13 @@ class HotelRestaurantDataService {
           tablesSnapshot[k] = this.dataCache.get(k);
         }
       }
-      const headers = { ...cloudAuthHeaders(), 'x-tenant-domain': tenant };
       const [batchRes, storeRes] = await Promise.all([
-        fetch(`${this.cloudBaseUrl}/api/restaurant/sync-batch?tenant_id=${encodeURIComponent(tenant)}`, {
+        cloudFetch(`${this.cloudBaseUrl}/api/restaurant/sync-batch?tenant_id=${encodeURIComponent(tenant)}`, {
           method: 'POST',
-          headers,
           body: JSON.stringify({ orders: stripCredentials(orders) })
         }),
-        fetch(`${this.cloudBaseUrl}/api/restaurant/update?tenant=${encodeURIComponent(tenant)}`, {
+        cloudFetch(`${this.cloudBaseUrl}/api/restaurant/update?tenant=${encodeURIComponent(tenant)}`, {
           method: 'POST',
-          headers,
           body: JSON.stringify({ tables: stripCredentials(tablesSnapshot) })
         }),
       ]);
