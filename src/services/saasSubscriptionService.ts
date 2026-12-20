@@ -163,13 +163,96 @@ class RestaurantSaasSubscriptionService {
     } catch {}
   }
 
+  // ── Tenant session token (cloud sync auth) ─────────────────────────────
+  // Backend sync endpoints require tenant auth. The credential is the
+  // tenant_session JWT issued by /api/saas/verify-tenant-login at owner
+  // login. Sync-auth fix: that token was previously discarded, and the
+  // status endpoint only reveals the license key to already-authenticated
+  // requests — so sync sent no credential and died with HTTP 401 forever.
+  private getTokenKey(): string {
+    return `mba_res_tenant_token_${getRestaurantTenantDomain().replace(/[^a-z0-9]/gi, '_')}`;
+  }
+
+  public setTenantToken(token: string): void {
+    try {
+      const t = String(token || '').trim();
+      if (t) localStorage.setItem(this.getTokenKey(), t);
+    } catch {}
+  }
+
+  public clearTenantToken(): void {
+    try { localStorage.removeItem(this.getTokenKey()); } catch {}
+  }
+
+  private tokenExpiryMs(token: string): number {
+    try {
+      const payload = token.split('.')[1];
+      if (!payload) return 0;
+      const json = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+      return Number(json?.exp || 0) * 1000;
+    } catch {
+      return 0;
+    }
+  }
+
+  public getTenantToken(): string {
+    try {
+      if (typeof window === 'undefined') return '';
+      const t = (localStorage.getItem(this.getTokenKey()) || '').trim();
+      if (!t) return '';
+      const exp = this.tokenExpiryMs(t);
+      // Treat tokens expiring within 5 minutes as already expired.
+      if (exp && exp < Date.now() + 5 * 60 * 1000) return '';
+      return t;
+    } catch {
+      return '';
+    }
+  }
+
   /**
-   * Tenant-scoped credential for cloud API calls. The backend must verify
-   * this server-side; the client only presents it. Returns '' when the
-   * tenant has no license key yet (trial bootstrap), in which case callers
-   * send no Authorization header and the backend decides.
+   * Exchange the current credential (valid tenant token, else the stored
+   * license key) for a fresh tenant token. Returns true when a usable
+   * token is stored afterwards.
+   */
+  public async refreshTenantToken(): Promise<boolean> {
+    if (!isRestaurantCloudSaasMode() || typeof navigator === 'undefined' || !navigator.onLine) return false;
+    const domain = getRestaurantTenantDomain();
+    const candidates = [this.getTenantToken(), this.getSaasCache()?.licenseKey?.trim() || ''].filter(Boolean);
+    for (const cred of candidates) {
+      try {
+        const res = await fetch(`${CLOUD_BACKEND_URL}/api/saas/tenant-token/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cred}` },
+          body: JSON.stringify({ domain }),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.tenantToken) {
+          this.setTenantToken(data.tenantToken);
+          return true;
+        }
+      } catch {}
+    }
+    return false;
+  }
+
+  /** Ensure a usable cloud credential exists (refresh if missing/expired). */
+  public async ensureCloudToken(): Promise<string> {
+    const current = this.getCloudToken();
+    if (current) return current;
+    await this.refreshTenantToken();
+    return this.getCloudToken();
+  }
+
+  /**
+   * Tenant-scoped credential for cloud API calls: tenant session token
+   * first, stored license key as fallback (backend accepts both). Returns
+   * '' only when the device has neither — i.e. the owner has never
+   * completed a cloud password login on this device; sync then stays
+   * honestly offline until they do.
    */
   public getCloudToken(): string {
+    const t = this.getTenantToken();
+    if (t) return t;
     const c = this.getSaasCache();
     return c?.licenseKey?.trim() || '';
   }
@@ -189,9 +272,13 @@ class RestaurantSaasSubscriptionService {
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 10000);
+      // Present our credential: the backend only includes the license key
+      // in status responses for authenticated tenant requests, and caching
+      // it here is what lets sync recover after token expiry.
+      const cred = this.getCloudToken();
       const res = await fetch(`${CLOUD_BACKEND_URL}/api/saas/status?domain=${encodeURIComponent(domain)}&product=RES&app=DineFlow`, {
         signal: controller.signal,
-        headers: { Accept: 'application/json' },
+        headers: { Accept: 'application/json', ...(cred ? { Authorization: `Bearer ${cred}` } : {}) },
       }).catch(() => null);
       clearTimeout(timer);
       if (!res || !res.ok) return { online: false };
@@ -219,7 +306,9 @@ class RestaurantSaasSubscriptionService {
         expiresAt: data.expiresAt || 'Unactivated',
         daysRemaining: Number(data.daysRemaining ?? 0),
         graceDaysRemaining: Number(data.graceDaysRemaining ?? 0),
-        licenseKey: data.licenseKey || '',
+        // Never wipe a cached license key when an unauthenticated status
+        // response omits it — sync refresh depends on it.
+        licenseKey: data.licenseKey || prev?.licenseKey || '',
         ipTrialUsed: Boolean(data.ipTrialUsed),
         trialClaimedOnDomain: data.trialClaimedOnDomain || '',
         lastSyncedAt: Date.now(),
