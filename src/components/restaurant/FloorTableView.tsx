@@ -5,6 +5,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { computeBill, computeSubtotal } from '../../utils/billing';
 import { ReceiptModal } from './ReceiptModal';
+import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
 import {
   LayoutGrid,
   Users,
@@ -424,6 +425,9 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
     '#06b6d4', // Cyan
   ];
 
+  // Any open table modal locks background scroll (mobile jump prevention).
+  useBodyScrollLock(tableModalOpen || floorModalOpen || !!deleteConfirm || !!settleTableConfirm || !!qrTableModal || shiftModalOpen || mergeSplitModalOpen);
+
   return (
     <div className="space-y-6">
       {/* Floor & Table Management Bar */}
@@ -773,7 +777,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
               </div>
               <button
                 onClick={() => setTableModalOpen(false)}
-                className="p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer"
+                className="min-h-[40px] min-w-[40px] p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer inline-flex items-center justify-center shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -883,7 +887,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
               </div>
               <button
                 onClick={() => setFloorModalOpen(false)}
-                className="p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer"
+                className="min-h-[40px] min-w-[40px] p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer inline-flex items-center justify-center shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1022,7 +1026,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
               </div>
               <button
                 onClick={() => setShiftModalOpen(false)}
-                className="p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer"
+                className="min-h-[40px] min-w-[40px] p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer inline-flex items-center justify-center shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1088,7 +1092,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
               </div>
               <button
                 onClick={() => setMergeSplitModalOpen(false)}
-                className="p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer"
+                className="min-h-[40px] min-w-[40px] p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer inline-flex items-center justify-center shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
