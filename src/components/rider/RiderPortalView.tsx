@@ -56,11 +56,27 @@ export const RiderPortalView: React.FC<RiderPortalViewProps> = ({ currentUser })
   const completedCount = myDeliveries.filter(o => o.status === 'completed').length;
   const pendingCount = myDeliveries.filter(o => o.status !== 'completed' && o.status !== 'cancelled').length;
   const totalDeliveryFeeEarned = myDeliveries
-    .filter(o => o.status === 'completed')
-    .reduce((sum, o) => sum + (o.deliveryFee || 150), 0);
+    .filter(o => o.status === 'completed' && o.riderSettled)
+    .reduce((sum, o) => sum + (o.deliveryFee || 0), 0);
 
+  const [riderMsg, setRiderMsg] = useState<string | null>(null);
   const handleMarkDelivered = (orderId: string) => {
-    dataService.settleOrder(orderId, 'cash');
+    const order = orders.find(o => o.id === orderId);
+    if (!order) return;
+    if (order.status !== 'ready' && order.status !== 'served') {
+      setRiderMsg(isEn ? 'Order is not ready yet — kitchen must mark it Ready first.' : 'آرڈر ابھی تیار نہیں۔');
+      return;
+    }
+    if (order.settledAt) {
+      // Prepaid: delivery completes without a second cash settle.
+      dataService.updateOrderStatus(orderId, 'completed');
+      setRiderMsg(isEn ? 'Delivered (prepaid).' : 'ڈیلیور ہو گیا (پیشگی ادائیگی)۔');
+    } else {
+      const settled = dataService.settleRiderOrder(orderId, currentUser.employeeId);
+      setRiderMsg(settled
+        ? (isEn ? 'Delivered — cash collected.' : 'ڈیلیور — نقد وصول۔')
+        : (isEn ? 'Could not settle — order state changed.' : 'وصولی ناکام۔'));
+    }
     setOrders(dataService.getOrders());
   };
 
@@ -123,10 +139,14 @@ export const RiderPortalView: React.FC<RiderPortalViewProps> = ({ currentUser })
           </div>
           <div className="p-2.5 sm:p-3 rounded-2xl bg-stone-950/80 border border-stone-800 text-center min-w-0">
             <span className="block text-[10px] font-bold text-stone-400 uppercase">Earnings</span>
-            <span dir="ltr" className="text-base sm:text-lg font-black text-purple-400 money-num tabular-nums break-words">Rs. {totalDeliveryFeeEarned}</span>
+            <span dir="ltr" className="text-base sm:text-lg font-black text-purple-400 money-num tabular-nums break-words">{formatMoney(totalDeliveryFeeEarned, settings)}</span>
           </div>
         </div>
       </div>
+
+      {riderMsg && (
+        <div className="p-3 rounded-2xl bg-purple-500/10 border border-purple-500/30 text-xs font-bold text-purple-200">{riderMsg}</div>
+      )}
 
       {/* Filter Tabs */}
       <div className="flex items-center justify-between gap-3 border-b border-stone-800 pb-3">
