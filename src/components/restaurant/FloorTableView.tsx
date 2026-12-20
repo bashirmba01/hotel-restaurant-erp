@@ -3,6 +3,7 @@ import { RestaurantTable, TableStatus, FloorArea, RestaurantOrder } from '../../
 import { dataService } from '../../services/dataService';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
+import { computeBill, computeSubtotal } from '../../utils/billing';
 import { ReceiptModal } from './ReceiptModal';
 import {
   LayoutGrid,
@@ -80,7 +81,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
   const [mergeSplitModalOpen, setMergeSplitModalOpen] = useState(false);
   const [mergeTargetTableId, setMergeTargetTableId] = useState<string>('');
   const [splitCount, setSplitCount] = useState<number>(2);
-  const [splitResult, setSplitResult] = useState<{ splitAmount: number; receiptNumbers: string[] } | null>(null);
+  const [splitResult, setSplitResult] = useState<{ parts: number[]; splitAmount: number; receiptNumbers: string[] } | null>(null);
   const [mergeSplitTab, setMergeSplitTab] = useState<'merge' | 'split'>('merge');
 
   // Table Add / Edit Modal State
@@ -215,6 +216,10 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
   };
 
   const handleToggleStatus = (table: RestaurantTable, nextStatus: TableStatus) => {
+    if (table.currentOrderId && nextStatus === 'vacant') {
+      alert(isEn ? 'This table has a live order — settle or void it first.' : 'اس ٹیبل پر فعال آرڈر ہے — پہلے وصولی کریں۔');
+      return;
+    }
     dataService.updateTableStatus(table.id, nextStatus);
     setTables(dataService.getTables());
   };
@@ -257,10 +262,27 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
     }
   };
 
+  const [splitPaidParts, setSplitPaidParts] = useState<number[]>([]);
   const handleExecuteSplit = () => {
     if (!sourceTable || !sourceTable.currentOrderId) return;
     const result = dataService.splitBillEqual(sourceTable.currentOrderId, splitCount);
     setSplitResult(result);
+    setSplitPaidParts([]);
+  };
+
+  const handlePaySplitPart = (partIndex: number, amount: number) => {
+    if (!sourceTable?.currentOrderId) return;
+    const settled = dataService.settleOrder(sourceTable.currentOrderId, 'cash', undefined, false, { amount });
+    if (settled) {
+      setSplitPaidParts(prev => [...prev, partIndex]);
+      setTables(dataService.getTables());
+      if (settled.paymentStatus === 'paid' || settled.settledAt) {
+        setMergeSplitModalOpen(false);
+        alert(isEn ? 'Bill fully settled — table freed.' : 'بل مکمل وصول — ٹیبل خالی ہو گئی۔');
+      }
+    } else {
+      alert(isEn ? 'Payment rejected — order may already be settled.' : 'ادائیگی مسترد ہو گئی۔');
+    }
   };
 
   // Table CRUD Handlers
@@ -291,12 +313,18 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
     e.preventDefault();
     if (!tableFormData.tableNumber.trim()) return;
 
+    // An occupied table with a live order can never be edited to vacant —
+    // that strands the order invisibly.
+    if (editingTable?.currentOrderId && tableFormData.status === 'vacant') {
+      alert(isEn ? 'This table has a live order — settle or void it before marking vacant.' : 'اس ٹیبل پر فعال آرڈر ہے — پہلے وصولی کریں۔');
+      return;
+    }
     const tableToSave: RestaurantTable = {
       id: editingTable ? editingTable.id : `tbl_${Date.now()}`,
       tableNumber: tableFormData.tableNumber.trim().toUpperCase(),
       capacity: Number(tableFormData.capacity) || 4,
       floorId: tableFormData.floorId || activeFloorId,
-      status: tableFormData.status,
+      status: editingTable?.currentOrderId ? 'occupied' : tableFormData.status,
       currentOrderId: editingTable?.currentOrderId,
       occupiedSince: editingTable?.occupiedSince,
       waiterId: editingTable?.waiterId,
@@ -371,7 +399,8 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
   const handleConfirmDelete = () => {
     if (!deleteConfirm) return;
     if (deleteConfirm.type === 'table') {
-      dataService.deleteTable(deleteConfirm.id);
+      const res = dataService.deleteTable(deleteConfirm.id);
+      if (!res.ok) alert(res.error || (isEn ? 'Table could not be deleted.' : 'ٹیبل حذف نہیں ہوئی۔'));
       setTables(dataService.getTables());
     } else if (deleteConfirm.type === 'floor') {
       dataService.deleteFloor(deleteConfirm.id);
@@ -1179,14 +1208,20 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                       </span>
                     </div>
 
-                    <div className="space-y-1 pt-1 border-t border-stone-800">
+                    <div className="space-y-1.5 pt-1 border-t border-stone-800">
                       <span className="text-[10px] text-stone-500 block uppercase font-bold">
-                        {isEn ? 'Generated Split Receipts:' : 'جاری شدہ رسید واؤچر نمبرز:'}
+                        {isEn ? 'Collect each share (exact split):' : 'ہر حصہ وصول کریں:'}
                       </span>
-                      {splitResult.receiptNumbers.map((rec, i) => (
-                        <div key={i} className="flex justify-between font-mono text-[11px] text-stone-300">
-                          <span>Person #{i + 1}</span>
-                          <span className="text-amber-400">{rec}</span>
+                      {splitResult.parts.map((amt, i) => (
+                        <div key={i} className="flex justify-between items-center font-mono text-[11px] text-stone-300">
+                          <span>Person #{i + 1} · {splitResult.receiptNumbers[i]}</span>
+                          {splitPaidParts.includes(i) ? (
+                            <span className="text-emerald-400 font-bold">PAID {formatMoney(amt, settings)}</span>
+                          ) : (
+                            <button type="button" onClick={() => handlePaySplitPart(i, amt)} className="min-h-[40px] px-3 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer">
+                              {isEn ? 'Collect' : 'وصول'} {formatMoney(amt, settings)}
+                            </button>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1228,10 +1263,32 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                 <span>{t('Waiter / Server:', 'ویٹر:')}</span>
                 <span className="text-amber-400 font-bold">{settleTableConfirm.order.waiterName || 'Staff'}</span>
               </div>
-              <div className="flex justify-between text-base font-black text-white pt-2 border-t border-stone-800">
-                <span>{t('Total Bill Amount:', 'کل رقم:')}</span>
-                <span className="money-num text-emerald-400 font-bold">{formatMoney(settleTableConfirm.order.totalAmount, settings)}</span>
-              </div>
+              {(() => {
+                const o = settleTableConfirm.order;
+                const bill = computeBill({
+                  subtotal: computeSubtotal(o.items || []),
+                  discount: o.discount || 0,
+                  gstRate: o.gstRateSnapshot ?? settings.gstRate,
+                  serviceChargeRate: o.serviceRateSnapshot ?? settings.serviceChargeRate,
+                  serviceApplies: o.orderType === 'dine_in',
+                  deliveryFee: o.deliveryFee || 0,
+                });
+                const remaining = Math.max(0, bill.total - (o.paidAmount || 0));
+                return (
+                  <>
+                    <div className="flex justify-between text-base font-black text-white pt-2 border-t border-stone-800">
+                      <span>{t('Total Bill Amount:', 'کل رقم:')}</span>
+                      <span className="money-num text-emerald-400 font-bold">{formatMoney(bill.total, settings)}</span>
+                    </div>
+                    {(o.paidAmount || 0) > 0 && (
+                      <div className="flex justify-between text-amber-300">
+                        <span>{t('Already paid / Remaining:', 'ادا شدہ / باقی:')}</span>
+                        <span className="money-num">{formatMoney(o.paidAmount || 0, settings)} / {formatMoney(remaining, settings)}</span>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             <p className="text-xs text-stone-400">
