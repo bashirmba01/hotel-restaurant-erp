@@ -23,7 +23,11 @@ import {
   CartItem,
   KhataTransaction,
   BatchCookingLog,
+  ComboDeal,
+  TableReservation,
+  WastageEntry,
 } from '../types';
+import { expandCartItemForKot, reservationConflicts, wastageLineCost } from '../utils/advanced';
 import { 
   INITIAL_MENU_ITEMS, 
   INITIAL_FLOORS, 
@@ -130,7 +134,7 @@ const IDB_KEYS = new Set([
   'hotel_rooms', 'hotel_guests', 'room_folios', 'employees',
   'categories', 'expenses', 'raw_materials', 'banquet_bookings',
   'customers', 'held_orders', 'void_audits', 'khata_ledger', 'batch_logs',
-  'settings',
+  'settings', 'reservations', 'combos', 'wastage_log',
 ]);
 
 const PREFIX = getTenantStoragePrefix();
@@ -236,6 +240,9 @@ class HotelRestaurantDataService {
       void_audits: [],
       khata_ledger: [],
       batch_logs: [],
+      reservations: [],
+      combos: [],
+      wastage_log: [],
       settings: primary ? INITIAL_SETTINGS : cleanSettings,
     };
 
@@ -1083,18 +1090,8 @@ class HotelRestaurantDataService {
       roomNumber: newOrder.roomNumber,
       waiterName: newOrder.waiterName,
       timestamp: now,
-      items: newOrder.items.map(item => ({
-        name: item.menuItem.name,
-        nameUrdu: item.menuItem.nameUrdu,
-        qty: item.qty,
-        portion: item.portionSelected,
-        variant: item.selectedVariant?.name,
-        notes: [
-          item.portionSelected ? `Portion: ${item.portionSelected.toUpperCase()}` : '',
-          ...item.selectedModifiers.map(m => m.name),
-          item.specialNotes || ''
-        ].filter(Boolean).join(', ')
-      }))
+      // Combo lines expand into their component dishes for the kitchen.
+      items: newOrder.items.flatMap(item => expandCartItemForKot(item))
     };
 
     if (!awaitingApproval) {
@@ -1678,14 +1675,7 @@ class HotelRestaurantDataService {
         roomNumber: order.roomNumber,
         waiterName: order.waiterName,
         timestamp: new Date().toISOString(),
-        items: order.items.map(i => ({
-          name: i.menuItem.name,
-          nameUrdu: i.menuItem.nameUrdu,
-          qty: i.qty,
-          portion: i.portionSelected,
-          variant: i.selectedVariant?.name,
-          notes: i.specialNotes
-        }))
+        items: order.items.flatMap(i => expandCartItemForKot(i))
       };
       this.setStorage('kots', [existingKot, ...kots]);
     }
@@ -1862,6 +1852,101 @@ class HotelRestaurantDataService {
   }
 
   // --- Khata / Ledger Accounts (Receivables & Mandi Vendors Payables) ---
+  // --- Advanced Ops: Reservations / Waitlist ---
+  getReservations(): TableReservation[] {
+    return this.getStorage<TableReservation[]>('reservations', []);
+  }
+
+  saveReservation(res: TableReservation): { ok: boolean; conflicts: TableReservation[] } {
+    const list = this.getReservations();
+    const conflicts = reservationConflicts(res, list);
+    if (conflicts.length > 0 && (res.status === 'confirmed' || res.status === 'seated')) {
+      return { ok: false, conflicts };
+    }
+    const idx = list.findIndex(r => r.id === res.id);
+    const next = idx >= 0 ? list.map((r, i) => (i === idx ? res : r)) : [res, ...list];
+    this.setStorage('reservations', next);
+    return { ok: true, conflicts: [] };
+  }
+
+  deleteReservation(id: string): void {
+    this.setStorage('reservations', this.getReservations().filter(r => r.id !== id));
+  }
+
+  /** Seat a reservation: mark seated and occupy its table (POS opens next). */
+  seatReservation(id: string, tableId: string): TableReservation | null {
+    const list = this.getReservations();
+    const res = list.find(r => r.id === id);
+    if (!res) return null;
+    const table = this.getTables().find(t => t.id === tableId);
+    if (!table) return null;
+    const seated: TableReservation = {
+      ...res, status: 'seated', tableId, tableNumber: table.tableNumber,
+      seatedAt: new Date().toISOString(),
+    };
+    const saved = this.saveReservation(seated);
+    if (!saved.ok) return null;
+    this.updateTableStatus(tableId, 'occupied', undefined, undefined, seated.partySize, undefined);
+    return seated;
+  }
+
+  // --- Advanced Ops: Combo / Deal builder ---
+  getCombos(): ComboDeal[] {
+    return this.getStorage<ComboDeal[]>('combos', []);
+  }
+
+  saveCombo(combo: ComboDeal): void {
+    const list = this.getCombos();
+    const idx = list.findIndex(c => c.id === combo.id);
+    const next = idx >= 0 ? list.map((c, i) => (i === idx ? combo : c)) : [combo, ...list];
+    this.setStorage('combos', next);
+  }
+
+  deleteCombo(id: string): void {
+    this.setStorage('combos', this.getCombos().filter(c => c.id !== id));
+  }
+
+  // --- Advanced Ops: Wastage log ---
+  getWastageLog(): WastageEntry[] {
+    return this.getStorage<WastageEntry[]>('wastage_log', []);
+  }
+
+  /** Log wastage; raw-material entries deduct stock immediately. */
+  addWastage(entry: Omit<WastageEntry, 'id' | 'totalCost' | 'createdAt' | 'stockDeducted'>): WastageEntry {
+    const full: WastageEntry = {
+      ...entry,
+      id: `wst_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      totalCost: wastageLineCost(entry.qty, entry.unitCost),
+      createdAt: new Date().toISOString(),
+      stockDeducted: false,
+    };
+    if (full.rawMaterialId && full.qty > 0) {
+      const mats = this.getRawMaterials();
+      const idx = mats.findIndex(m => m.id === full.rawMaterialId);
+      if (idx >= 0) {
+        mats[idx] = { ...mats[idx], currentStock: Math.max(0, Math.round((mats[idx].currentStock - full.qty) * 100) / 100) };
+        this.setStorage('raw_materials', mats);
+        full.stockDeducted = true;
+      }
+    }
+    this.setStorage('wastage_log', [full, ...this.getWastageLog()]);
+    return full;
+  }
+
+  /** Delete a wastage entry; stock deducted for it is restored. */
+  deleteWastage(id: string): void {
+    const entry = this.getWastageLog().find(w => w.id === id);
+    if (entry?.stockDeducted && entry.rawMaterialId) {
+      const mats = this.getRawMaterials();
+      const idx = mats.findIndex(m => m.id === entry.rawMaterialId);
+      if (idx >= 0) {
+        mats[idx] = { ...mats[idx], currentStock: Math.round((mats[idx].currentStock + entry.qty) * 100) / 100 };
+        this.setStorage('raw_materials', mats);
+      }
+    }
+    this.setStorage('wastage_log', this.getWastageLog().filter(w => w.id !== id));
+  }
+
   getKhataTransactions(): KhataTransaction[] {
     return this.getStorage<KhataTransaction[]>('khata_ledger', []);
   }
