@@ -757,9 +757,34 @@ html:not(.dark) .glass-topbar {
 
 @keyframes pageEnter {
   from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  /* End state must be transform:none (and fill backwards, not both):
+     a persistent transform on .page-enter makes it the containing block
+     for every position:fixed descendant (modals, sticky checkout bar),
+     so modals center on the whole page instead of the viewport. */
+  to { opacity: 1; transform: none; }
 }
-.page-enter { animation: pageEnter 0.28s ease both; }
+.page-enter { animation: pageEnter 0.28s ease backwards; }
+
+/* Modal backdrops (fixed inset-0 + flex centering): on short mobile
+   viewports a tall card must scroll inside the backdrop instead of
+   clipping its top off-screen. Auto margins center the card when it
+   fits and collapse to 0 when it overflows, keeping the top reachable. */
+div.fixed.inset-0[class*="items-center"] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+div.fixed.inset-0[class*="items-center"] > div {
+  margin-top: auto;
+  margin-bottom: auto;
+}
+
+/* Receipt preview: show the real paper width on screen too (the mm
+   widths previously existed only in @media print, so 58mm/80mm/A4
+   previews all rendered full-card width). Print rules use !important
+   and are unaffected. */
+.print-area.width-58mm { width: 58mm; max-width: 100%; font-size: 10.5px; }
+.print-area.width-80mm { width: 80mm; max-width: 100%; }
+.print-area.width-a4 { width: 100%; }
 
 @keyframes skeletonShimmer {
   0% { background-position: -400px 0; }
@@ -783,10 +808,10 @@ html:not(.dark) .glass-topbar {
 
 @keyframes cardEnter {
   from { opacity: 0; transform: translateY(10px) scale(0.985); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 1; transform: none; }
 }
-.table-card-enter { animation: cardEnter 0.35s ease both; }
-.kot-card-enter { animation: cardEnter 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.table-card-enter { animation: cardEnter 0.35s ease backwards; }
+.kot-card-enter { animation: cardEnter 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 
 @keyframes glowOccupied {
   0%, 100% { box-shadow: 0 0 22px rgba(244, 63, 94, 0.18); }
@@ -948,8 +973,11 @@ img, svg, video, canvas {
   /* Modals: every fixed overlay panel fits the viewport and scrolls.
      Bottom sheets (rounded-t) and absolutely-positioned drawers keep
      their full-width anchoring. */
-  .fixed.inset-0 > div:not(.absolute),
-  .fixed.inset-0 > form {
+  .fixed.inset-0 > div:not(.absolute):not([class*="max-w-"]),
+  .fixed.inset-0 > form:not([class*="max-w-"]) {
+    /* Safety cap only for panels without their own max-w utility:
+       applying it to all panels overrides smaller utilities (e.g. the
+       58mm receipt card max-w-xs) and forces every modal to 95vw. */
     max-width: min(95vw, 100%);
     max-height: 92dvh;
   }
@@ -1096,7 +1124,10 @@ img, svg, video, canvas {
    stable on long menus / KDS boards. */
 .cv-auto {
   content-visibility: auto;
-  contain-intrinsic-size: auto 260px;
+  /* Match the real rendered dish-card height (~430px on mobile 2-col):
+     a too-small intrinsic size makes the scrollbar jump and cards
+     "appear" late while scrolling the POS menu. */
+  contain-intrinsic-size: auto 430px;
 }
 .cv-auto-kds {
   content-visibility: auto;
