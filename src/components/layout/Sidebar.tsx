@@ -204,7 +204,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <>
       {/* Desktop / tablet glass sidebar (collapsible icon-rail) */}
-      <aside className={`glass-sidebar no-print hidden lg:flex flex-col ${collapsed ? 'w-[76px]' : 'w-60 xl:w-64'} shrink-0 sticky top-0 h-screen z-40 transition-[width] duration-300`}>
+      <aside className={`glass-sidebar sidebar-art dark preserve-dark no-print hidden lg:flex flex-col ${collapsed ? 'w-[76px]' : 'w-60 xl:w-64'} shrink-0 sticky top-0 h-screen z-40 transition-[width] duration-300`}>
         <div className={`border-b border-emerald-500/15 ${collapsed ? 'p-3 flex flex-col items-center gap-2' : 'p-4 flex items-start justify-between gap-2'}`}>
           {collapsed ? (
             <div
@@ -323,7 +323,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={() => setDrawerOpen(false)}
             className="absolute inset-0 bg-black/70 cursor-pointer"
           />
-          <div className="absolute start-0 top-0 h-full w-[86vw] max-w-xs glass-sidebar shadow-2xl flex flex-col overflow-hidden">
+          <div className="absolute start-0 top-0 h-full w-[86vw] max-w-xs glass-sidebar sidebar-art dark preserve-dark shadow-2xl flex flex-col overflow-hidden">
             <div className="flex items-center justify-between gap-2 p-3 border-b border-emerald-500/20">
               {brand}
               <button
