@@ -64,13 +64,25 @@ export const RawMaterialInventoryView: React.FC = () => {
     supplier: '',
   });
 
+  const [menuTick, setMenuTick] = useState(0);
+  useEffect(() => {
+    const refresh = () => setMenuTick(t => t + 1);
+    window.addEventListener('restaurant_data_updated', refresh);
+    window.addEventListener('restaurant_menu_updated', refresh);
+    return () => {
+      window.removeEventListener('restaurant_data_updated', refresh);
+      window.removeEventListener('restaurant_menu_updated', refresh);
+    };
+  }, []);
   const menuItems = dataService.getMenuItems();
+  void menuTick;
   const [batchDishId, setBatchDishId] = useState<string>(() => menuItems.find(m => (m.recipeBOM || []).length > 0)?.id || menuItems[0]?.id || '');
   const [batchQty, setBatchQty] = useState<number>(10);
   const [batchWaste, setBatchWaste] = useState<number>(0);
   const [batchActualOverrides, setBatchActualOverrides] = useState<Record<string, number>>({});
   const [batchNotes, setBatchNotes] = useState<string>('');
   const [batchSavedBanner, setBatchSavedBanner] = useState<string | null>(null);
+  const [batchAllowShortfall, setBatchAllowShortfall] = useState(false);
   const [restockOnCredit, setRestockOnCredit] = useState<boolean>(false);
 
   const selectedBatchDish = menuItems.find(m => m.id === batchDishId) || menuItems[0];
@@ -86,20 +98,7 @@ export const RawMaterialInventoryView: React.FC = () => {
   const handleSaveRestock = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedMaterial || Number(restockQty) <= 0) return;
-    dataService.restockRawMaterial(selectedMaterial.id, Number(restockQty), Number(restockCost));
-    if (restockOnCredit) {
-      dataService.saveKhataTransaction({
-        id: `kht_stk_${Date.now()}`,
-        type: 'payable',
-        partyName: selectedMaterial.supplier || 'Mandi Vendor',
-        phone: '',
-        description: `Restock ${restockQty} ${selectedMaterial.unit} ${selectedMaterial.name} @ ${restockCost}`,
-        totalAmount: Math.round(Number(restockQty) * Number(restockCost)),
-        paidAmount: 0,
-        date: new Date().toISOString().split('T')[0],
-        status: 'open',
-      });
-    }
+    dataService.restockRawMaterial(selectedMaterial.id, Number(restockQty), Number(restockCost), { onCredit: restockOnCredit, supplier: selectedMaterial.supplier });
     setMaterials(dataService.getRawMaterials());
     setRestockModalOpen(false);
   };
@@ -123,8 +122,16 @@ export const RawMaterialInventoryView: React.FC = () => {
         unitCost: rm?.costPerUnit || 0,
       };
     });
-    const standardCost = used.reduce((s, u) => s + (u.plannedQty * u.unitCost), 0) || Math.round((selectedBatchDish.costPrice || selectedBatchDish.price * 0.45) * Number(batchQty));
-    const actualCost = used.reduce((s, u) => s + (u.actualQty * u.unitCost), 0) || standardCost;
+    if (bomList.length === 0) {
+      setBatchSavedBanner('This dish has no recipe (BOM) — add ingredients in the Recipe tab before batch cooking.');
+      return;
+    }
+    if (used.some(u => u.actualQty < 0)) {
+      setBatchSavedBanner('Actual quantities cannot be negative.');
+      return;
+    }
+    const standardCost = used.reduce((s, u) => s + (u.plannedQty * u.unitCost), 0);
+    const actualCost = used.reduce((s, u) => s + (u.actualQty * u.unitCost), 0);
     const log: BatchCookingLog = {
       id: `batch_${Date.now()}`,
       menuItemId: selectedBatchDish.id,
@@ -138,12 +145,18 @@ export const RawMaterialInventoryView: React.FC = () => {
       notes: batchNotes.trim() || undefined,
       timestamp: new Date().toISOString(),
     };
-    dataService.recordBatchCooking(log);
+    let saved: BatchCookingLog;
+    try {
+      saved = dataService.recordBatchCooking(log, { allowShortfall: batchAllowShortfall });
+    } catch (err: any) {
+      setBatchSavedBanner(err?.message || 'Batch could not be posted.');
+      return;
+    }
     setMaterials(dataService.getRawMaterials());
     setBatchLogs(dataService.getBatchLogs());
     setBatchActualOverrides({});
     setBatchNotes('');
-    setBatchSavedBanner(`Posted ${batchQty}x ${selectedBatchDish.name} — Actual Cost ${formatMoney(log.actualCost, settings)} (Variance: ${log.variance >= 0 ? '+' : ''}${formatMoney(log.variance, settings)})`);
+    setBatchSavedBanner(`Posted ${batchQty}x ${selectedBatchDish.name} — Actual Cost ${formatMoney(saved.actualCost, settings)} · Cost/portion ${formatMoney(saved.costPerPortion || 0, settings)} (Variance: ${saved.variance >= 0 ? '+' : ''}${formatMoney(saved.variance, settings)})`);
     setTimeout(() => setBatchSavedBanner(null), 5000);
   };
 
@@ -164,15 +177,47 @@ export const RawMaterialInventoryView: React.FC = () => {
     };
 
     dataService.saveRawMaterial(newItem);
+    if (restockOnCredit && newItem.currentStock > 0 && newItem.costPerUnit > 0) {
+      dataService.saveKhataTransaction({
+        id: `kht_stk_${Date.now()}`,
+        type: 'payable',
+        partyName: newItem.supplier || 'Mandi Vendor',
+        phone: '',
+        description: `Opening stock ${newItem.currentStock} ${newItem.unit} ${newItem.name} @ ${newItem.costPerUnit}`,
+        totalAmount: Math.round(newItem.currentStock * newItem.costPerUnit),
+        paidAmount: 0,
+        date: new Date().toISOString().split('T')[0],
+        status: 'open',
+      });
+    }
     setMaterials(dataService.getRawMaterials());
     setNewModalOpen(false);
   };
 
+  const [invError, setInvError] = useState('');
   const handleDelete = (id: string) => {
     if (confirm(isEn ? 'Delete this raw material item?' : 'کیا آپ اس میٹریل آئٹم کو حذف کرنا چاہتے ہیں؟')) {
-      dataService.deleteRawMaterial(id);
+      const res = dataService.deleteRawMaterial(id);
+      if (!res.ok) setInvError(res.error || 'Material could not be deleted.');
+      else setInvError('');
       setMaterials(dataService.getRawMaterials());
     }
+  };
+
+  const [adjustMaterial, setAdjustMaterial] = useState<RawMaterial | null>(null);
+  const [adjustDelta, setAdjustDelta] = useState('');
+  const [adjustReason, setAdjustReason] = useState('');
+  const handleAdjust = () => {
+    if (!adjustMaterial) return;
+    const delta = Number(adjustDelta);
+    if (!delta) { setInvError('Enter a non-zero adjustment quantity.'); return; }
+    const ok = dataService.adjustRawStock(adjustMaterial.id, delta, adjustReason.trim() || 'Manual adjustment');
+    if (!ok) { setInvError('Adjustment failed.'); return; }
+    setInvError('');
+    setAdjustMaterial(null);
+    setAdjustDelta('');
+    setAdjustReason('');
+    setMaterials(dataService.getRawMaterials());
   };
 
   const filteredMaterials = materials.filter(m => {
@@ -442,6 +487,12 @@ export const RawMaterialInventoryView: React.FC = () => {
                                 {isEn ? 'Restock' : 'اسٹاک ڈالیں'}
                               </button>
                               <button
+                                onClick={() => { setAdjustMaterial(item); setAdjustDelta(''); setAdjustReason(''); }}
+                                className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs cursor-pointer border border-stone-700"
+                              >
+                                {isEn ? 'Adjust' : 'ایڈجسٹ'}
+                              </button>
+                              <button
                                 onClick={() => handleDelete(item.id)}
                                 className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-stone-500 hover:text-rose-400 hover:bg-stone-800 transition-colors cursor-pointer"
                               >
@@ -472,7 +523,7 @@ export const RawMaterialInventoryView: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {menuItems.slice(0, 8).map((dish) => {
+            {menuItems.map((dish) => {
               const boms = dish.recipeBOM || [];
 
               return (
@@ -524,9 +575,13 @@ export const RawMaterialInventoryView: React.FC = () => {
                   </div>
                   <input
                     type="number"
-                    value={mat.costPerUnit}
-                    onChange={(e) => {
-                      const nextRate = Number(e.target.value) || 0;
+                    min={0}
+                    defaultValue={mat.costPerUnit}
+                    key={`${mat.id}-${mat.costPerUnit}`}
+                    onBlur={(e) => {
+                      const nextRate = Number(e.target.value);
+                      if (Number.isNaN(nextRate) || nextRate < 0) { e.target.value = String(mat.costPerUnit); return; }
+                      if (nextRate === mat.costPerUnit) return;
                       dataService.saveRawMaterial({ ...mat, costPerUnit: nextRate, lastRestockedAt: new Date().toISOString().split('T')[0] });
                       setMaterials(dataService.getRawMaterials());
                     }}
@@ -551,7 +606,7 @@ export const RawMaterialInventoryView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-800">
-                {menuItems.slice(0, 15).map(dish => {
+                {menuItems.map(dish => {
                   const bomCost = (dish.recipeBOM || []).reduce((s, b) => {
                     const rm = materials.find(m => m.id === b.rawMaterialId);
                     return s + (b.qtyRequired * (rm?.costPerUnit || 0));
@@ -681,8 +736,9 @@ export const RawMaterialInventoryView: React.FC = () => {
                       const actual = batchActualOverrides[b.rawMaterialId] !== undefined ? Number(batchActualOverrides[b.rawMaterialId]) : planned;
                       return sum + (actual * (rm?.costPerUnit || 0));
                     }, 0)
-                  : Math.round((selectedBatchDish.costPrice || selectedBatchDish.price * 0.45) * Number(batchQty));
-                const estPerPortion = Math.round((estTotalCost / Math.max(1, Number(batchQty))) * 100) / 100;
+                  : 0;
+                const sellableQty = Math.max(1, Number(batchQty) - (Number(batchWaste) || 0));
+                const estPerPortion = Math.round((estTotalCost / sellableQty) * 100) / 100;
                 const lowItem = bom.find((b) => {
                   const rm = materials.find((r) => r.id === b.rawMaterialId);
                   if (!rm) return false;
@@ -697,10 +753,14 @@ export const RawMaterialInventoryView: React.FC = () => {
                       {isEn ? 'Est. Cost' : 'تخمینی لاگت'}: <strong className="money-num">{formatMoney(Math.round(estTotalCost), settings)}</strong> ·{' '}
                       {isEn ? 'Per Portion' : 'فی پورشن'}: <strong className="money-num">{formatMoney(estPerPortion, settings)}</strong>
                     </span>
+                    {bom.length === 0 && (
+                      <span className="font-bold text-rose-400">⚠️ {isEn ? 'No recipe (BOM) for this dish — batch blocked.' : 'اس ڈش کی ریسیپی نہیں — بیچ روکا گیا۔'}</span>
+                    )}
                     {lowItem && (
-                      <span className="font-bold text-rose-400">
-                        ⚠️ {isEn ? `Low stock: ${lowItem.rawMaterialName}` : `اسٹاک کم: ${lowItem.rawMaterialName}`}
-                      </span>
+                      <label className="flex items-center gap-1.5 font-bold text-rose-400 cursor-pointer">
+                        <input type="checkbox" checked={batchAllowShortfall} onChange={e => setBatchAllowShortfall(e.target.checked)} className="h-4 w-4 accent-rose-500" />
+                        {isEn ? `Low stock: ${lowItem.rawMaterialName} — allow shortfall` : `اسٹاک کم: ${lowItem.rawMaterialName} — اجازت دیں`}
+                      </label>
                     )}
                   </div>
                 );
@@ -729,8 +789,10 @@ export const RawMaterialInventoryView: React.FC = () => {
                         </span>
                       </div>
                       <div className="flex items-center justify-between text-[11px] text-stone-400 money-num">
-                        <span>Std: {formatMoney(log.standardCost, settings)} • Actual: {formatMoney(log.actualCost, settings)}</span>
-                        <span>Waste: {log.wasteQty} • {new Date(log.timestamp).toLocaleTimeString()}</span>
+                        <span>Std: {formatMoney(log.standardCost, settings)} • Actual: {formatMoney(log.actualCost, settings)}{log.costPerPortion ? ` • /portion ${formatMoney(log.costPerPortion, settings)}` : ''}</span>
+                        <span className="flex items-center gap-2">Waste: {log.wasteQty} • {new Date(log.timestamp).toLocaleTimeString()}
+                          <button type="button" onClick={() => { if (dataService.reverseBatchCooking(log.id)) { setMaterials(dataService.getRawMaterials()); setBatchLogs(dataService.getBatchLogs()); } }} className="min-h-[40px] px-2 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/40 font-bold cursor-pointer">{isEn ? 'Reverse' : 'واپس'}</button>
+                        </span>
                       </div>
                     </div>
                   ))}
@@ -1031,6 +1093,25 @@ export const RawMaterialInventoryView: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {invError && (
+        <div className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:end-4 z-[80] p-3 rounded-2xl bg-rose-950 border border-rose-500/50 text-xs font-bold text-rose-200 shadow-2xl">{invError}</div>
+      )}
+
+      {adjustMaterial && (
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3" onClick={() => setAdjustMaterial(null)}>
+          <div className="w-full max-w-sm bg-stone-900 rounded-3xl border border-amber-500/30 p-5 space-y-3" onClick={e => e.stopPropagation()}>
+            <h3 className="font-black text-white text-sm">{isEn ? 'Adjust Stock' : 'اسٹاک ایڈجسٹ'} — {adjustMaterial.name}</h3>
+            <p className="text-[11px] text-stone-400">{isEn ? `Current: ${adjustMaterial.currentStock} ${adjustMaterial.unit}. Negative = write-off (spoilage/damage), positive = found stock.` : `موجودہ: ${adjustMaterial.currentStock} ${adjustMaterial.unit}۔ منفی = خراب/ضائع، مثبت = اضافی ملا۔`}</p>
+            <input type="number" step="0.001" value={adjustDelta} onChange={e => setAdjustDelta(e.target.value)} placeholder="+/- qty" className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white font-mono" />
+            <input type="text" value={adjustReason} onChange={e => setAdjustReason(e.target.value)} placeholder={isEn ? 'Reason (e.g. spoiled)' : 'وجہ'} className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white" />
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setAdjustMaterial(null)} className="flex-1 py-2 rounded-xl border border-stone-700 text-stone-300 font-bold cursor-pointer">{isEn ? 'Cancel' : 'منسوخ'}</button>
+              <button type="button" onClick={handleAdjust} className="flex-1 py-2 rounded-xl bg-amber-500 text-stone-950 font-black cursor-pointer">{isEn ? 'Apply' : 'لاگو'}</button>
+            </div>
           </div>
         </div>
       )}
