@@ -144,6 +144,28 @@ class HotelRestaurantDataService {
   private cloudBaseUrl = 'https://api.mbasofthub.com';
   private isCloudConnected = false;
   private lastCloudSyncTime: string | null = null;
+  // Last-sync honesty: the attempt is tracked separately so a failed sync
+  // (e.g. HTTP 401) can never masquerade as a fresh "Last Sync".
+  private lastSyncAttempt: { time: string; ok: boolean; error?: string } | null = null;
+
+  private recordSyncAttempt(ok: boolean, error?: string): void {
+    const now = new Date().toLocaleTimeString();
+    this.lastSyncAttempt = { time: now, ok, error };
+    this.isCloudConnected = ok;
+    if (ok) this.lastCloudSyncTime = now; // success only — failures keep the last good time
+  }
+
+  private dispatchCloudStatus(): void {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent('restaurant_cloud_synced', {
+      detail: {
+        connected: this.isCloudConnected,
+        time: this.lastCloudSyncTime,
+        attempt: this.lastSyncAttempt,
+        error: this.lastSyncAttempt && !this.lastSyncAttempt.ok ? this.lastSyncAttempt.error : undefined,
+      },
+    }));
+  }
 
   constructor() {
     this.loadAllFromIDB();
@@ -352,10 +374,15 @@ class HotelRestaurantDataService {
         body: JSON.stringify({ table: key, data: stripCredentials(data) }),
       }).then((r) => {
         if (r.ok) {
-          this.isCloudConnected = true;
-          this.lastCloudSyncTime = new Date().toLocaleTimeString();
+          this.recordSyncAttempt(true);
+        } else {
+          this.recordSyncAttempt(false, `HTTP ${r.status}`);
         }
-      }).catch(() => {});
+        this.dispatchCloudStatus();
+      }).catch(() => {
+        this.recordSyncAttempt(false, 'Network error');
+        this.dispatchCloudStatus();
+      });
     }, 300);
     this.cloudSyncTimers.set(key, timer);
   }
@@ -1974,8 +2001,7 @@ class HotelRestaurantDataService {
       const res = await cloudFetch(`${this.cloudBaseUrl}/api/restaurant/sync?tenant_id=${encodeURIComponent(tenant)}`);
       if (res.ok) {
         const json = await res.json();
-        this.isCloudConnected = true;
-        this.lastCloudSyncTime = new Date().toLocaleTimeString();
+        this.recordSyncAttempt(true);
 
         // Sync full tenant store tables (menu_items, categories, tables, hotel_rooms, raw_materials, etc.)
         if (json.data && typeof json.data === 'object') {
@@ -2054,16 +2080,14 @@ class HotelRestaurantDataService {
         }
 
         window.dispatchEvent(new CustomEvent('restaurant_db_ready'));
-        window.dispatchEvent(new CustomEvent('restaurant_cloud_synced', {
-          detail: { connected: true, time: this.lastCloudSyncTime }
-        }));
+        this.dispatchCloudStatus();
       } else {
-        this.isCloudConnected = false;
-        window.dispatchEvent(new CustomEvent('restaurant_cloud_synced', { detail: { connected: false, time: this.lastCloudSyncTime } }));
+        this.recordSyncAttempt(false, `HTTP ${res.status}`);
+        this.dispatchCloudStatus();
       }
     } catch {
-      this.isCloudConnected = false;
-      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('restaurant_cloud_synced', { detail: { connected: false, time: this.lastCloudSyncTime } }));
+      this.recordSyncAttempt(false, 'Network error');
+      this.dispatchCloudStatus();
     }
   }
 
@@ -2076,11 +2100,14 @@ class HotelRestaurantDataService {
         body: JSON.stringify(stripCredentials(order))
       }).then(r => {
         if (r.ok) {
-          this.isCloudConnected = true;
-          this.lastCloudSyncTime = new Date().toLocaleTimeString();
+          this.recordSyncAttempt(true);
+        } else {
+          this.recordSyncAttempt(false, `HTTP ${r.status}`);
         }
+        this.dispatchCloudStatus();
       }).catch(() => {
-        this.isCloudConnected = false;
+        this.recordSyncAttempt(false, 'Network error');
+        this.dispatchCloudStatus();
       });
     } catch {}
   }
@@ -2090,13 +2117,8 @@ class HotelRestaurantDataService {
     // listen to restaurant_cloud_synced, and a failed sync must flip the
     // status to offline instead of leaving "All Systems Operational".
     const report = (connected: boolean, error?: string) => {
-      this.isCloudConnected = connected;
-      if (connected) this.lastCloudSyncTime = new Date().toLocaleTimeString();
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('restaurant_cloud_synced', {
-          detail: { connected, time: this.lastCloudSyncTime, error },
-        }));
-      }
+      this.recordSyncAttempt(connected, error);
+      this.dispatchCloudStatus();
     };
     const attempt = async (): Promise<{ ok: boolean; status: number }> => {
       const tenant = this.getTenantDomain();
@@ -2139,10 +2161,11 @@ class HotelRestaurantDataService {
     }
   }
 
-  getCloudStatus(): { connected: boolean; lastSyncTime: string | null } {
+  getCloudStatus(): { connected: boolean; lastSyncTime: string | null; lastAttempt: { time: string; ok: boolean; error?: string } | null } {
     return {
       connected: this.isCloudConnected,
-      lastSyncTime: this.lastCloudSyncTime
+      lastSyncTime: this.lastCloudSyncTime,
+      lastAttempt: this.lastSyncAttempt
     };
   }
 
