@@ -232,6 +232,12 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
         });
         const d = await r.json().catch(() => null);
         if (r.ok && d?.authenticated) {
+          // Store the tenant session token — cloud sync authenticates with
+          // it. Discarding it was the sync HTTP 401 root cause.
+          if (d?.tenantToken || d?.token) {
+            restaurantSaasService.setTenantToken(d.tenantToken || d.token);
+            void restaurantSaasService.syncSaasDomainStatus();
+          }
           const shopName = d?.shopName || d?.clientName;
           const phone = d?.phone || d?.tenant?.phone;
           const email = d?.email || d?.tenant?.email;
