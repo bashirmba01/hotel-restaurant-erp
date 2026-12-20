@@ -198,7 +198,8 @@ export const ReportsView: React.FC = () => {
     const todayMs = dayKeyToTime(todayKey);
     const bucketOf = (dateStr: string): number => {
       const t = dayKeyToTime(localDayKey(dateStr) || (dateStr || '').slice(0, 10));
-      if (Number.isNaN(t) || Number.isNaN(todayMs)) return 3;
+      // Unknown/invalid dates must not masquerade as 60+ day debt.
+      if (Number.isNaN(t) || Number.isNaN(todayMs)) return 0;
       const days = Math.floor((todayMs - t) / 86400000);
       if (days <= 7) return 0;
       if (days <= 30) return 1;
@@ -243,7 +244,9 @@ export const ReportsView: React.FC = () => {
       .sort((a, b) => b.outstanding - a.outstanding)
       .slice(0, 5);
 
+    const advanceTotal = khata.reduce((s, k) => s + (k.advanceBalance || 0), 0);
     return {
+      advanceTotal,
       receivablesTotal: sum(receivables),
       payablesTotal: sum(payables),
       receivablesCount: receivables.length,
@@ -608,6 +611,11 @@ export const ReportsView: React.FC = () => {
                   <span className="block text-[11px] text-stone-500 dark:text-stone-400">{khataSummary.payablesCount} {openEntriesLabel(khataSummary.payablesCount)}</span>
                 </div>
               </div>
+              {khataSummary.advanceTotal > 0 && (
+                <p className="text-[11px] font-bold text-teal-500">
+                  {L('Customer Advance (overpaid, held as credit):', 'Customer advance held as credit:', 'کسٹمر ایڈوانس (کریڈٹ):', 'دفعات مقدمة:')} <Money v={khataSummary.advanceTotal} />
+                </p>
+              )}
 
               <div>
                 <p className="text-[11px] font-black uppercase tracking-wide text-stone-500 dark:text-stone-400 mb-1.5">
