@@ -25,6 +25,7 @@ export const HotelRoomsView: React.FC = () => {
   const { isEn, t } = useLanguage();
   const settings = dataService.getSettings();
 
+  const [hotelError, setHotelError] = useState('');
   const [rooms, setRooms] = useState<HotelRoom[]>(() => dataService.getHotelRooms());
   const [guests, setGuests] = useState<HotelGuest[]>(() => dataService.getGuests());
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
@@ -98,17 +99,23 @@ export const HotelRoomsView: React.FC = () => {
     const now = new Date();
     const exp = new Date(now.getTime() + guestForm.expectedDays * 24 * 60 * 60 * 1000);
 
-    dataService.checkInGuest({
-      fullName: guestForm.fullName,
-      cnic: guestForm.cnic,
-      phone: guestForm.phone,
-      city: guestForm.city,
-      checkInDate: now.toISOString().replace('T', ' ').slice(0, 16),
-      expectedCheckOutDate: exp.toISOString().replace('T', ' ').slice(0, 16),
-      totalGuests: guestForm.totalGuests,
-      advanceDeposit: guestForm.advanceDeposit,
-      roomNumber: targetRoom.roomNumber
-    });
+    try {
+      dataService.checkInGuest({
+        fullName: guestForm.fullName,
+        cnic: guestForm.cnic,
+        phone: guestForm.phone,
+        city: guestForm.city,
+        checkInDate: now.toISOString().replace('T', ' ').slice(0, 16),
+        expectedCheckOutDate: exp.toISOString().replace('T', ' ').slice(0, 16),
+        totalGuests: guestForm.totalGuests,
+        advanceDeposit: guestForm.advanceDeposit,
+        roomNumber: targetRoom.roomNumber
+      });
+    } catch (err: any) {
+      setHotelError(err?.message || 'Check-in failed.');
+      return;
+    }
+    setHotelError('');
 
     setRooms(dataService.getHotelRooms());
     setGuests(dataService.getGuests());
@@ -134,41 +141,38 @@ export const HotelRoomsView: React.FC = () => {
     }
   };
 
+  const [checkoutCollected, setCheckoutCollected] = useState<string>('');
   const handleCheckOut = (guestId: string, balanceDue: number) => {
-    const guest = guests.find(g => g.id === guestId);
-    if (guest && balanceDue > 0) {
-      dataService.addFolioItem({
-        guestId: guest.id,
-        roomNumber: guest.roomNumber,
-        description: `Final Settlement (${checkoutPayMethod.toUpperCase()})`,
-        amount: 0,
-        date: new Date().toISOString().split('T')[0],
-        category: 'other',
-      });
-    }
-    const success = dataService.checkOutGuest(guestId);
-    if (success) {
+    const collected = checkoutCollected.trim() === '' ? Math.max(0, balanceDue) : Number(checkoutCollected) || 0;
+    const res = dataService.checkOutGuest(guestId, { amount: collected, method: checkoutPayMethod });
+    if (res.ok) {
+      setHotelError(res.refundDue > 0 ? `Refund due to guest: ${formatMoney(res.refundDue, settings)}` : '');
       setRooms(dataService.getHotelRooms());
       setGuests(dataService.getGuests());
       setFolioModalOpen(false);
       setActiveGuestForFolio(null);
       setConfirmCheckoutStep(false);
+      setCheckoutCollected('');
+    } else {
+      setHotelError(res.error || 'Check-out blocked.');
     }
   };
 
   const handleAddRoomSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!roomForm.roomNumber.trim()) return;
-    dataService.saveHotelRoom({
+    const res = dataService.saveHotelRoom({
       id: `rm_${Date.now()}`,
       roomNumber: roomForm.roomNumber.trim(),
       floorNumber: Number(roomForm.floorNumber) || 1,
       type: roomForm.type,
       basePricePerNight: Number(roomForm.basePricePerNight) || 4500,
-      capacity: Number(roomForm.capacity) || 2,
+      capacity: Math.max(1, Number(roomForm.capacity) || 2),
       status: 'available',
       amenities: ['Air Conditioning', 'LED TV', 'Wi-Fi', 'Attached Bath'],
     });
+    if (!res.ok) { setHotelError(res.error || 'Room could not be added.'); return; }
+    setHotelError('');
     setRooms(dataService.getHotelRooms());
     setAddRoomOpen(false);
     setRoomForm({ roomNumber: '', floorNumber: 1, type: 'standard', basePricePerNight: 5500, capacity: 2 });
@@ -181,6 +185,9 @@ export const HotelRoomsView: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {hotelError && (
+        <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/40 text-xs font-bold text-rose-300">{hotelError}</div>
+      )}
       {/* Top Controls: Status Filters & Summary */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-3xl glass-card border border-amber-500/30 shadow-xl">
         <div className="flex items-center gap-2 flex-wrap">
@@ -311,6 +318,15 @@ export const HotelRoomsView: React.FC = () => {
                   >
                     <Receipt className="h-4 w-4" />
                     {t('View Folio', 'روم فولیو و بل دیکھیں')}
+                  </button>
+                )}
+
+                {room.status === 'available' && (
+                  <button
+                    onClick={() => handleToggleRoomStatus(room.id, 'maintenance')}
+                    className="w-full py-2 rounded-2xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs cursor-pointer"
+                  >
+                    {t('Send to Maintenance', 'مرمت کے لیے بھیجیں')}
                   </button>
                 )}
 
@@ -591,8 +607,16 @@ export const HotelRoomsView: React.FC = () => {
                     ) : (
                       <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/50 space-y-2">
                         <p className="text-[11px] text-rose-200 font-bold">
-                          Confirm collecting {formatMoney(balanceDue, settings)} via {checkoutPayMethod.toUpperCase()} & checking out Room #{activeGuestForFolio.roomNumber}?
+                          Balance due {formatMoney(balanceDue, settings)} — enter amount collected via {checkoutPayMethod.toUpperCase()} (blank = full balance) & check out Room #{activeGuestForFolio.roomNumber}:
                         </p>
+                        <input
+                          type="number" min={0} inputMode="decimal"
+                          value={checkoutCollected}
+                          onChange={e => setCheckoutCollected(e.target.value)}
+                          placeholder={String(Math.max(0, balanceDue))}
+                          className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white font-mono text-xs"
+                        />
+                        {hotelError && <p className="text-[11px] font-bold text-rose-300">{hotelError}</p>}
                         <div className="flex gap-2">
                           <button
                             type="button"
@@ -651,6 +675,10 @@ export const HotelRoomsView: React.FC = () => {
                 <div>
                   <label className="block font-bold text-stone-300 mb-1">Rent / Night ({settings.currencySymbol || settings.defaultCurrency || 'Rs.'})</label>
                   <input type="number" min={0} value={roomForm.basePricePerNight} onChange={e => setRoomForm({ ...roomForm, basePricePerNight: Number(e.target.value) })} className="w-full p-2.5 rounded-xl bg-stone-950 border border-stone-700 text-amber-400 font-mono font-bold" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-stone-300 mb-1">{t('Capacity (persons)', 'گنجائش (افراد)')}</label>
+                  <input type="number" min={1} max={20} value={roomForm.capacity} onChange={e => setRoomForm({ ...roomForm, capacity: Number(e.target.value) })} className="w-full p-2.5 rounded-xl bg-stone-950 border border-stone-700 text-white font-mono" />
                 </div>
               </div>
               <div className="flex justify-end gap-2 pt-2">
