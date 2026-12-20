@@ -108,7 +108,13 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
 
   useEffect(() => {
     const handleSynced = (e: any) => {
-      setCloudStatus({ connected: e.detail?.connected ?? true, lastSyncTime: e.detail?.time ?? new Date().toLocaleTimeString() });
+      // Last-sync honesty: never invent "now" — time is the last SUCCESSFUL
+      // sync (null until one succeeds); failures ride in `attempt`.
+      setCloudStatus({
+        connected: e.detail?.connected ?? false,
+        lastSyncTime: e.detail?.time ?? null,
+        lastAttempt: e.detail?.attempt ?? null,
+      });
     };
     window.addEventListener('restaurant_cloud_synced', handleSynced);
     return () => window.removeEventListener('restaurant_cloud_synced', handleSynced);
@@ -123,6 +129,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
       setCloudStatus(dataService.getCloudStatus());
       setSyncMsg({ text: isEn ? `Synced ${res.count} orders to Cloud PostgreSQL!` : `${res.count} آرڈرز کلاؤڈ پوسٹگریس کیول پر سنک ہو گئے!`, ok: true });
     } else {
+      setCloudStatus(dataService.getCloudStatus());
       setSyncMsg({ text: isEn ? `Sync offline: ${res.error || 'Server reconnecting'}` : `کلاؤڈ ابھی کنیکٹ نہیں ہو سکا (لوکل اسٹوریج میں ڈیٹا محفوظ ہے)`, ok: false });
     }
     setTimeout(() => setSyncMsg(null), 4000);
@@ -493,11 +500,18 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
             </div>
           </div>
 
-          {cloudStatus.lastSyncTime && (
-            <span className="text-[11px] text-stone-400 font-mono self-start sm:self-auto">
-              Last Sync: {cloudStatus.lastSyncTime}
-            </span>
-          )}
+          <div className="flex flex-col items-start sm:items-end gap-1 self-start sm:self-auto">
+            {cloudStatus.lastSyncTime && (
+              <span className="text-[11px] text-stone-400 font-mono">
+                Last Sync: {cloudStatus.lastSyncTime}
+              </span>
+            )}
+            {cloudStatus.lastAttempt && !cloudStatus.lastAttempt.ok && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-rose-500/15 text-rose-400 border-rose-500/40">
+                Last attempt failed {cloudStatus.lastAttempt.time}{cloudStatus.lastAttempt.error ? ` (${cloudStatus.lastAttempt.error})` : ''}
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Action Controls */}
