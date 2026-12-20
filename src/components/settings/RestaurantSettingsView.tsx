@@ -79,28 +79,56 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
   const [showNewAdminPwd, setShowNewAdminPwd] = useState(false);
   const [showConfirmAdminPwd, setShowConfirmAdminPwd] = useState(false);
   const [confirmAdminPwd, setConfirmAdminPwd] = useState('');
+  const [currentAdminPwd, setCurrentAdminPwd] = useState('');
   const [pwdUpdateMsg, setPwdUpdateMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
-  const handleChangeAdminPassword = () => {
+  const handleChangeAdminPassword = async () => {
     const pwd = newAdminPwd.trim();
-    if (pwd.length < 4) {
-      setPwdUpdateMsg({ ok: false, text: isEn ? 'Password must be at least 4 characters.' : 'پاس ورڈ کم از کم 4 حروف کا ہونا چاہیے۔' });
+    const cur = currentAdminPwd.trim();
+    if (pwd.length < 8) {
+      setPwdUpdateMsg({ ok: false, text: isEn ? 'Password must be at least 8 characters.' : 'پاس ورڈ کم از کم 8 حروف کا ہونا چاہیے۔' });
       return;
     }
     if (pwd !== confirmAdminPwd.trim()) {
       setPwdUpdateMsg({ ok: false, text: isEn ? 'Passwords do not match.' : 'دونوں پاس ورڈ آپس میں نہیں ملتے۔' });
       return;
     }
+    if (!cur) {
+      setPwdUpdateMsg({ ok: false, text: isEn ? 'Enter your current password to change it.' : 'موجودہ پاس ورڈ درج کریں۔' });
+      return;
+    }
+    const owner = dataService.getEmployees().find(e => e.role === 'admin');
+    const username = (owner as any)?.username || 'admin';
+    const isCloudTenant = typeof window !== 'undefined' && window.location.hostname.endsWith('.mbasofthub.com');
+    if (isCloudTenant) {
+      try {
+        const r = await fetch('https://api.mbasofthub.com/api/saas/update-tenant-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ domain: getRestaurantTenantDomain(), username, currentPassword: cur, newPassword: pwd }),
+        });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.ok) {
+          setPwdUpdateMsg({ ok: false, text: d?.error || (isEn ? 'Cloud password change failed — nothing was changed.' : 'کلاؤڈ پاس ورڈ تبدیلی ناکام — کچھ تبدیل نہیں ہوا۔') });
+          return;
+        }
+      } catch {
+        setPwdUpdateMsg({ ok: false, text: isEn ? 'Server unreachable — password NOT changed. Try again when online.' : 'سرور دستیاب نہیں — پاس ورڈ تبدیل نہیں ہوا۔' });
+        return;
+      }
+    } else {
+      // Local-only install: verify the current password locally first.
+      if (!dataService.authenticate(username, cur) && !dataService.authenticate('admin', cur)) {
+        setPwdUpdateMsg({ ok: false, text: isEn ? 'Current password does not match.' : 'موجودہ پاس ورڈ درست نہیں۔' });
+        return;
+      }
+    }
     const res = dataService.resetAdminPassword(pwd);
     if (!res.success) {
       setPwdUpdateMsg({ ok: false, text: res.message || 'Could not update password.' });
       return;
     }
-    fetch('https://api.mbasofthub.com/api/saas/update-tenant-password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ domain: getRestaurantTenantDomain(), username: 'admin', newPassword: pwd }),
-    }).catch(() => {});
+    setCurrentAdminPwd('');
     setNewAdminPwd('');
     setConfirmAdminPwd('');
     setPwdUpdateMsg({ ok: true, text: isEn ? 'Admin password updated! Use your new password on next sign-in.' : 'ایڈمن پاس ورڈ تبدیل ہو گیا! اگلی بار نئے پاس ورڈ سے لاگ ان کریں۔' });
@@ -189,16 +217,44 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
     showItemUrdu: true,
   };
 
+  const lastSavedRef = React.useRef<string>('');
   const persistInstantSettings = (updater: (prev: HotelRestaurantSettings) => HotelRestaurantSettings) => {
     setFormData(prev => {
       const next = updater(prev);
-      dataService.updateSettings(next);
+      // Persist ONLY the keys this control changed, merged onto the freshest
+      // stored settings — never the whole possibly-stale form snapshot.
+      const stored = dataService.getSettings();
+      const merged: Record<string, any> = { ...stored };
+      (Object.keys(next) as (keyof HotelRestaurantSettings)[]).forEach(k => {
+        if (JSON.stringify((next as any)[k]) !== JSON.stringify((prev as any)[k])) merged[k as string] = (next as any)[k];
+      });
+      dataService.updateSettings(merged as HotelRestaurantSettings);
+      lastSavedRef.current = JSON.stringify(merged);
       onUpdateSettings();
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 2000);
       return next;
     });
   };
+
+  // Refresh the form from storage when data changes elsewhere — but never
+  // clobber unsaved edits.
+  useEffect(() => {
+    const refresh = () => {
+      setFormData(prev => {
+        if (lastSavedRef.current && JSON.stringify(prev) !== lastSavedRef.current) return prev;
+        const fresh = dataService.getSettings();
+        lastSavedRef.current = JSON.stringify(fresh);
+        return fresh;
+      });
+    };
+    window.addEventListener('restaurant_data_updated', refresh);
+    window.addEventListener('restaurant_db_ready', refresh);
+    return () => {
+      window.removeEventListener('restaurant_data_updated', refresh);
+      window.removeEventListener('restaurant_db_ready', refresh);
+    };
+  }, []);
 
   const updateReceiptSetting = <K extends keyof ReceiptCustomSettings>(key: K, value: ReceiptCustomSettings[K]) => {
     persistInstantSettings(prev => ({
@@ -213,6 +269,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     dataService.updateSettings(formData);
+    lastSavedRef.current = JSON.stringify(formData);
     setSavedSuccess(true);
     onUpdateSettings();
     setTimeout(() => setSavedSuccess(false), 3000);
@@ -403,6 +460,10 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
           gstRate: 13,
           countryPhoneCode: '+1',
         }));
+        break;
+      case 'custom':
+        // Custom keeps the owner's current currency/tax values untouched.
+        setFormData(prev => ({ ...prev, countryPreset: 'custom' }));
         break;
       case 'PK':
       default:
@@ -1504,6 +1565,19 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
           )}
         </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          {field('Cashier Discount Cap (%) — above needs Manager PIN', 'کیشیئر ڈسکاؤنٹ حد (%) — زیادہ پر مینیجر پن',
+            <input type="number" min={0} max={100} value={formData.discountCapPercent ?? 30}
+              onChange={(e) => setFormData({ ...formData, discountCapPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
+              className={`${inputCls} font-mono font-bold`} />
+          )}
+          {field('Opening Cash Float (drawer starting cash)', 'افتتاحی کیش فلوٹ (دراز کی ابتدائی نقدی)',
+            <input type="number" min={0} value={formData.openingCashFloat ?? 0}
+              onChange={(e) => setFormData({ ...formData, openingCashFloat: Math.max(0, Number(e.target.value) || 0) })}
+              className={`${inputCls} font-mono font-bold`} />
+          )}
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           {field('Contact Phone Numbers', 'رابطہ فون نمبرز',
             <input type="text" value={formData.phone}
@@ -1564,7 +1638,20 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
           <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 font-mono text-[10px]">User: admin</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+          <div>
+            <label className="block text-[11px] font-bold text-stone-300 mb-1">
+              {t('Current Password', 'موجودہ پاس ورڈ')}
+            </label>
+            <input
+              type="password"
+              value={currentAdminPwd}
+              onChange={(e) => setCurrentAdminPwd(e.target.value)}
+              placeholder="Current password"
+              className={`${inputCls} font-mono`}
+              autoComplete="current-password"
+            />
+          </div>
           <div>
             <label className="block text-[11px] font-bold text-stone-300 mb-1">
               {t('New Admin Password', 'نیا ایڈمن پاس ورڈ')}
@@ -1574,7 +1661,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
                 type={showNewAdminPwd ? 'text' : 'password'}
                 value={newAdminPwd}
                 onChange={(e) => setNewAdminPwd(e.target.value)}
-                placeholder="Min 4 characters"
+                placeholder="Min 8 characters"
                 className={`${inputCls} font-mono pe-9`}
                 autoComplete="new-password"
               />
