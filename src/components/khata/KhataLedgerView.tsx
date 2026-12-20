@@ -92,7 +92,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
   }, []);
 
   const banquetDues = useMemo(
-    () => banquets.filter(b => (b.status === 'confirmed' || b.status === 'tentative') && Number(b.remainingDue || 0) > 0),
+    () => banquets.filter(b => (b.status === 'confirmed' || b.status === 'tentative' || b.status === 'completed') && Number(b.remainingDue || 0) > 0),
     [banquets]
   );
 
@@ -123,8 +123,8 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
 
   const handleSaveNew = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newEntry.partyName.trim() || Number(newEntry.totalAmount) <= 0) return;
-    dataService.saveKhataTransaction({
+    if (!newEntry.partyName.trim() || Number(newEntry.totalAmount) <= 0) { setKhataError(isEn ? 'Party name and a positive amount are required.' : 'نام اور مثبت رقم لازم ہے۔'); return; }
+    const saveRes = dataService.saveKhataTransaction({
       id: `kht_${Date.now()}`,
       type: newEntry.type,
       partyName: newEntry.partyName.trim(),
@@ -138,6 +138,8 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
         ? [{ id: `prf_${Date.now()}`, name: entryProof.name || 'proof.jpg', dataUrl: entryProof.dataUrl, at: new Date().toISOString(), amount: Number(newEntry.totalAmount) }]
         : undefined,
     });
+    if (!saveRes.ok) { setKhataError(saveRes.error || 'Entry could not be saved.'); return; }
+    setKhataError('');
     reloadAll();
     setAddModalOpen(false);
     setNewEntry({ type: 'receivable', partyName: '', phone: '', description: '', totalAmount: 0 });
@@ -182,15 +184,20 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
     }
   };
 
+  const [khataError, setKhataError] = useState('');
   const handleConfirmPayment = () => {
-    if (!payModal || payModal.amount <= 0) return;
-    dataService.recordKhataPayment(payModal.entry.id, payModal.amount, payModal.method, payModal.proof);
-    if (payModal.entry.type === 'payable') {
+    if (!payModal || payModal.amount <= 0) { setKhataError(isEn ? 'Enter a valid amount.' : 'درست رقم درج کریں۔'); return; }
+    const res = dataService.recordKhataPayment(payModal.entry.id, payModal.amount, payModal.method, payModal.proof);
+    if (!res.ok) { setKhataError(res.error || 'Payment failed.'); return; }
+    setKhataError(res.advance > 0 ? `${isEn ? 'Overpayment kept as advance credit' : 'زیادہ ادائیگی ایڈوانس کریڈٹ میں رکھی گئی'}: ${formatMoney(res.advance, settings)}` : '');
+    if (payModal.entry.type === 'payable' && res.applied > 0) {
+      // Expense only for the amount actually applied to the payable —
+      // overpayment stays advance credit, never phantom expense.
       dataService.saveExpense({
         id: `exp_kht_${Date.now()}`,
         title: `Vendor Payment: ${payModal.entry.partyName}`,
         category: 'groceries_spices',
-        amount: payModal.amount,
+        amount: res.applied,
         paymentMethod: payModal.method === 'card' ? 'bank_transfer' : payModal.method,
         paidTo: payModal.entry.partyName,
         date: new Date().toISOString().split('T')[0],
@@ -200,6 +207,23 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
     }
     reloadAll();
     setPayModal(null);
+  };
+
+  const handleReversePayment = (entry: KhataTransaction) => {
+    const last = entry.payments && entry.payments.length > 0 ? entry.payments[entry.payments.length - 1] : null;
+    if (!last) { setKhataError(isEn ? 'No recorded payment to reverse.' : 'واپسی کے لیے کوئی ادائیگی درج نہیں۔'); return; }
+    const res = dataService.reverseKhataPayment(entry.id, last.id);
+    if (!res.ok) { setKhataError(res.error || 'Reversal failed.'); return; }
+    setKhataError('');
+    reloadAll();
+  };
+
+  const handleDeleteEntry = (entry: KhataTransaction) => {
+    if (!window.confirm(isEn ? `Delete khata entry for ${entry.partyName}?` : `${entry.partyName} کی انٹری حذف کریں؟`)) return;
+    const res = dataService.deleteKhataTransaction(entry.id);
+    if (!res.ok) { setKhataError(res.error || 'Delete failed.'); return; }
+    setKhataError('');
+    reloadAll();
   };
 
   const ageingBucketLabel = (bucket: string) =>
@@ -276,6 +300,9 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
 
   return (
     <div className="space-y-5 w-full max-w-[1600px] mx-auto">
+      {khataError && (
+        <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-xs font-bold text-amber-200">{khataError}</div>
+      )}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-3xl glass-card border border-amber-500/30 shadow-xl">
         <div>
@@ -378,7 +405,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                     <p className="text-stone-600 dark:text-stone-300 mt-0.5">{b.eventDate} • {b.guestCount} Guests • {b.customerPhone}</p>
                     <div className="mt-1.5 flex items-center gap-1.5">
                       <span className="text-[10px] font-bold text-stone-600 dark:text-stone-300">{t('Ageing', 'عمر (Ageing)', 'التقادم')}:</span>
-                      {ageingChipForDate(b.eventDate)}
+                      {ageingChipForDate(b.createdAt || b.eventDate)}
                     </div>
                   </div>
                   <div className="text-end">
@@ -451,6 +478,11 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                             <span className="text-emerald-400 font-bold">✓ Settled</span>
                           )}
                           {whatsappBtn(entry, rem)}
+                          {(entry.advanceBalance || 0) > 0 && <span className="block text-[10px] font-bold text-teal-400">Advance: {formatMoney(entry.advanceBalance || 0, settings)}</span>}
+                          {(entry.payments?.length || 0) > 0 && (
+                            <button type="button" onClick={() => handleReversePayment(entry)} className="min-h-[40px] px-2 rounded-lg bg-stone-800 text-stone-300 border border-stone-700 font-bold text-[10px] cursor-pointer">{t('Reverse Last', 'آخری واپس', 'عكس')}</button>
+                          )}
+                          <button type="button" onClick={() => handleDeleteEntry(entry)} className="min-h-[40px] px-2 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/30 font-bold text-[10px] cursor-pointer">{t('Delete', 'حذف', 'حذف')}</button>
                         </td>
                       </tr>
                     );
@@ -510,6 +542,11 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                         ) : (
                           <span className="text-emerald-400 font-bold">✓ Paid</span>
                         )}
+                        {(entry.advanceBalance || 0) > 0 && <span className="block text-[10px] font-bold text-teal-400">Advance: {formatMoney(entry.advanceBalance || 0, settings)}</span>}
+                        {(entry.payments?.length || 0) > 0 && (
+                          <button type="button" onClick={() => handleReversePayment(entry)} className="min-h-[40px] px-2 rounded-lg bg-stone-800 text-stone-300 border border-stone-700 font-bold text-[10px] cursor-pointer">{t('Reverse Last', 'آخری واپس', 'عكس')}</button>
+                        )}
+                        <button type="button" onClick={() => handleDeleteEntry(entry)} className="min-h-[40px] px-2 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/30 font-bold text-[10px] cursor-pointer">{t('Delete', 'حذف', 'حذف')}</button>
                       </td>
                     </tr>
                   );
@@ -544,7 +581,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                     <strong className="font-mono text-white">{stats?.totalOrders || 0}</strong>
                   </div>
                   <div className="flex justify-between text-stone-400">
-                    <span>Unsettled COD:</span>
+                    <span>COD Cash With Rider (this month):</span>
                     <strong dir="ltr" className="money-num tracking-normal tabular-nums text-amber-600 dark:text-amber-400">{formatMoney((stats as any)?.unsettledCod || 0, settings)}</strong>
                   </div>
                   <div className="flex justify-between text-stone-400">
@@ -637,6 +674,16 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                   onChange={e => setNewEntry({ ...newEntry, partyName: e.target.value })}
                   className="w-full p-2.5 rounded-xl bg-stone-950 border border-stone-700 text-white"
                   placeholder="e.g. Sabzi Mandi Supplier / Corporate Guest"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-stone-300 mb-1">WhatsApp Phone</label>
+                <input
+                  type="tel"
+                  value={newEntry.phone}
+                  onChange={e => setNewEntry({ ...newEntry, phone: e.target.value })}
+                  className="w-full p-2.5 rounded-xl bg-stone-950 border border-stone-700 text-white font-mono"
+                  placeholder="0300-1234567"
                 />
               </div>
               <div>
