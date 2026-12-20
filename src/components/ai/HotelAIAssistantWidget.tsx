@@ -1143,7 +1143,7 @@ export const HotelAIAssistantWidget: React.FC<{ onNavigateTab?: (tab: string) =>
       {/* Universal Floating Draggable Robot AI Launcher (Matching Shopigo) */}
       <div
         style={dragPos ? { position: 'fixed', left: `${dragPos.x}px`, top: `${dragPos.y}px`, zIndex: 40 } : undefined}
-        className={`z-40 select-none touch-none ${!dragPos ? 'fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] end-4 sm:end-5 lg:bottom-6' : ''}`}
+        className={`z-40 select-none touch-none ${!dragPos ? 'fixed bottom-[calc(9.25rem+env(safe-area-inset-bottom))] end-4 sm:end-5 lg:bottom-6' : ''}`}
       >
         <button
           type="button"
