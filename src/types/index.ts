@@ -89,6 +89,7 @@ export interface CartItem {
   /** Set when this line is a combo/deal: priced at comboPrice, KOT expands components. */
   comboId?: string;
   comboComponents?: ComboComponentSnapshot[];
+  unitPrice?: number; // resolved unit price snapshot (variant/portion) at cart-add time
 }
 
 export interface ComboComponentSnapshot {
@@ -157,6 +158,8 @@ export interface WastageEntry {
   notes?: string;
   /** true when raw stock was deducted for this entry (delete restores it) */
   stockDeducted?: boolean;
+  /** ACTUAL qty taken from stock (delete restores exactly this — never invents) */
+  stockDeductedQty?: number;
   createdAt: string;
 }
 
@@ -185,8 +188,12 @@ export interface RestaurantOrder {
   serviceCharges: number;
   deliveryFee: number;
   totalAmount: number;
-  paymentStatus: 'paid' | 'pending' | 'charged_to_room';
-  paymentMethod?: 'cash' | 'card' | 'online' | 'room_folio' | 'split';
+  paymentStatus: 'paid' | 'pending' | 'charged_to_room' | 'partial';
+  paymentMethod?: 'cash' | 'card' | 'online' | 'room_folio' | 'split' | 'khata';
+  paidAmount?: number; // accumulated tendered amount (partial payments)
+  payments?: { method: string; amount: number; at: string; tendered?: number; change?: number }[];
+  stockDeductions?: { rawMaterialId: string; qty: number }[]; // ACTUAL deducted qty (restore never invents)
+  stationDone?: Record<string, boolean>; // per-station KDS completion
   splitPayments?: {
     cash?: number;
     card?: number;
@@ -245,6 +252,10 @@ export interface KhataTransaction {
   status: 'open' | 'settled';
   paymentMethod?: 'cash' | 'card' | 'online';
   proofs?: KhataProof[];
+  payments?: { id: string; amount: number; method: string; at: string }[];
+  advanceBalance?: number; // overpayment held as party advance credit
+  orderId?: string; // linked POS order for khata-on-settle sales
+  bookingDate?: string; // banquet ageing anchor
 }
 
 export interface HeldBill {
@@ -257,6 +268,10 @@ export interface HeldBill {
   discount: number;
   items: CartItem[];
   savedAt: string;
+  deliveryAddress?: string;
+  riderId?: string;
+  roomNumber?: string;
+  tableNumber?: string;
 }
 
 export interface VoidAuditRecord {
@@ -372,6 +387,10 @@ export interface HotelGuest {
   advanceDeposit: number;
   roomNumber: string;
   status: 'checked_in' | 'checked_out';
+  settlementAmount?: number;
+  settlementMethod?: string;
+  refundDue?: number;
+  nightsStayed?: number;
 }
 
 export interface RoomFolioItem {
@@ -381,7 +400,7 @@ export interface RoomFolioItem {
   description: string;
   amount: number;
   date: string;
-  category: 'room_rent' | 'restaurant' | 'laundry' | 'other';
+  category: 'room_rent' | 'restaurant' | 'laundry' | 'other' | 'settlement';
   referenceId?: string;
 }
 
@@ -392,7 +411,9 @@ export interface HotelRestaurantSettings {
   address: string;
   addressUrdu: string;
   ntnNumber: string;
-  gstRate: number; // Percentage, e.g. 5
+  gstRate: number;
+  discountCapPercent?: number; // cashier discount cap; above needs manager PIN
+  openingCashFloat?: number; // Percentage, e.g. 5
   serviceChargeRate: number; // Percentage, e.g. 5
   deliveryFeeDefault: number; // e.g. 150
   defaultCurrency: string; // e.g. 'Rs.'
@@ -498,6 +519,10 @@ export interface BanquetBooking {
   menuPackageDetails: string;
   specialArrangements?: string;
   createdAt: string;
+  payments?: { id: string; amount: number; method: string; at: string }[];
+  refundAmount?: number;
+  forfeitedAmount?: number;
+  cancelledAt?: string;
 }
 
 export interface BatchCookingLog {
@@ -509,6 +534,8 @@ export interface BatchCookingLog {
   standardCost: number;
   actualCost: number;
   variance: number;
+  costPerPortion?: number;
+  allowShortfall?: boolean;
   ingredientsUsed: { rawMaterialId: string; name: string; plannedQty: number; actualQty: number; unit: string; unitCost: number }[];
   notes?: string;
   timestamp: string;
