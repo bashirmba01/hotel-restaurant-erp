@@ -154,6 +154,20 @@ const ROMAN_URDU: Record<string, string> = {
   'WhatsApp reminder': 'WhatsApp reminder',
   'Send WhatsApp reminder': 'WhatsApp reminder bhejo',
   'WhatsApp reminder failed': 'WhatsApp reminder nakaam hua',
+  'Per-event templates': 'Har event ke templates',
+  'Approved Meta template name per event. Blank uses the Template name above.': 'Har event ke liye approved Meta template ka naam. Khali ho to upar wala template use hoga.',
+  'Order Ready template': 'Order Ready template',
+  'Reservation Confirm template': 'Reservation Confirm template',
+  'Khata Reminder template': 'Khata Reminder template',
+  'Payment Received template': 'Payment Received template',
+  'Sale Receipt template': 'Sale Receipt template',
+  'Auto-send when order is ready': 'Order ready honay par khud bhejo',
+  'Auto-send on reservation save': 'Reservation save honay par khud bhejo',
+  'Auto-send on khata payment': 'Khata payment par khud bhejo',
+  'Payment WhatsApp sent': 'Payment WhatsApp bhej di gayi',
+  'Payment WhatsApp failed': 'Payment WhatsApp nakaam hua',
+  'WhatsApp confirmation sent': 'WhatsApp confirmation bhej di gayi',
+  'WhatsApp confirmation failed': 'WhatsApp confirmation nakaam hua',
 }; 
 
 const LanguageContext = createContext<LanguageContextValue>({
