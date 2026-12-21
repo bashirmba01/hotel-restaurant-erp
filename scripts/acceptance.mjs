@@ -784,5 +784,11 @@ check('WA-52 reservation_confirm gated confirmed+toggle', src('src/components/ad
 check('WA-53 token still device-local stripped', /CREDENTIAL_FIELDS = \[[^\]]*'waAccessToken'/.test(ds) && !ds.includes('waTemplateOrderReady\', \'waAccessToken'));
 check('WA-54 Roman Urdu per-event labels', langSrcSbg.includes("'Order Ready template': 'Order Ready template'") && langSrcSbg.includes("'Auto-send on khata payment': 'Khata payment par khud bhejo'") && langSrcSbg.includes("'Per-event templates': 'Har event ke templates'"));
 
+// Test-A session-restore race: db_ready can fire before App's effect
+// registers its listener, so restore must also re-check on mount + poll.
+const appSrcTA = src('src/App.tsx');
+check('session restore re-checks on mount (missed db_ready race)', appSrcTA.includes('restoreSession();') && appSrcTA.includes('restoreTimer') && appSrcTA.includes('restoreTries'));
+check('session restore poll is bounded + cleaned up', appSrcTA.includes('restoreTries >= 25') && appSrcTA.includes('window.clearInterval(restoreTimer)'));
+
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

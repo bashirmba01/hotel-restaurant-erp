@@ -196,7 +196,28 @@ const AppContent: React.FC = () => {
     window.addEventListener('restaurant_db_ready', restoreSession);
     window.addEventListener('restaurant_data_updated', refreshCounts);
     window.addEventListener('restaurant_cloud_synced', handleCloud);
+    // Test-A defect: hydration can finish and fire db_ready BEFORE this
+    // effect registers its listener (measured: db_ready 161ms after
+    // DOMContentLoaded, ahead of first-paint effects), so the restore
+    // re-check never ran and every hard reload landed on the login
+    // screen despite a valid stored session. Re-check immediately on
+    // mount, then poll briefly until restored — getCurrentUser() is
+    // side-effect-safe pre-hydration (it keeps the session blob until
+    // the cache is ready), so polling can only restore, never nuke.
+    restoreSession();
+    let restoreTries = 0;
+    const restoreTimer = window.setInterval(() => {
+      restoreTries += 1;
+      const restored = dataService.getCurrentUser();
+      if (restored) {
+        setCurrentUser(prev => prev ?? restored);
+        window.clearInterval(restoreTimer);
+      } else if (restoreTries >= 25) {
+        window.clearInterval(restoreTimer);
+      }
+    }, 400);
     return () => {
+      window.clearInterval(restoreTimer);
       window.removeEventListener('restaurant_user_changed', handleUserChanged);
       window.removeEventListener('restaurant_db_ready', restoreSession);
       window.removeEventListener('restaurant_data_updated', refreshCounts);
