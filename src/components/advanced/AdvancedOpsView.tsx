@@ -6,6 +6,7 @@ import {
 import { dataService } from '../../services/dataService';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
+import { buildReservationConfirmParams, buildReservationConfirmText, resolveWaAutoSend } from '../../utils/whatsappCloud';
 import {
   computeDishCost, foodCostBand, foodCostSummary, suggestedPrice,
   tableAnalytics, formatHourLabel, waiterPerformance,
@@ -427,6 +428,25 @@ const ReservationsTab: React.FC<any> = ({ reservations, tables, orders, isEn, t,
   const analytics = useMemo(() => tableAnalytics(orders, tables), [orders, tables]);
   const vacantCount = tables.filter((tb: any) => tb.status === 'vacant').length;
 
+  // Reservation-confirm WhatsApp: only after a successful save of a
+  // CONFIRMED reservation, only behind the per-event auto toggle
+  // (default OFF). Waitlist saves never send the confirm template.
+  const maybeSendReservationConfirm = (r: TableReservation) => {
+    if (r.status !== 'confirmed' || !r.customerPhone) return;
+    const waSettings = dataService.getSettings();
+    if (!resolveWaAutoSend(waSettings, 'reservation_confirm')) return;
+    void dataService.sendWhatsAppMessage(
+      r.customerPhone,
+      buildReservationConfirmText(r, waSettings),
+      'reservation_confirm',
+      { templateParams: buildReservationConfirmParams(r, waSettings) },
+    ).then(waRes => {
+      onSaved(waRes.ok
+        ? (isEn ? 'Reservation saved · WhatsApp confirmation sent ✓' : 'ریزرویشن محفوظ · واٹس ایپ کنفرمیشن بھیج دی گئی ✓')
+        : (isEn ? `Reservation saved · WhatsApp confirmation failed: ${waRes.error || ''}` : 'ریزرویشن محفوظ · واٹس ایپ کنفرمیشن ناکام ہوئی'));
+    });
+  };
+
   const submit = () => {
     if (!form.customerName.trim() || !form.customerPhone.trim()) { setConflictMsg(isEn ? 'Name and phone are required.' : 'نام اور فون ضروری ہیں۔'); return; }
     const table = tables.find((tb: any) => tb.id === form.tableId);
@@ -452,12 +472,14 @@ const ReservationsTab: React.FC<any> = ({ reservations, tables, orders, isEn, t,
     setConflictMsg('');
     setForm(f => ({ ...f, customerName: '', customerPhone: '', notes: '' }));
     onSaved(isEn ? 'Reservation saved' : 'ریزرویشن محفوظ ہو گئی');
+    maybeSendReservationConfirm(res);
   };
 
   const setStatus = (r: TableReservation, status: ReservationStatus) => {
     const result = dataService.saveReservation({ ...r, status });
     if (!result.ok) { setConflictMsg(isEn ? 'Table conflict — cannot confirm.' : 'ٹیبل تنازعہ ہے۔'); return; }
     onSaved(isEn ? `Reservation ${status}` : 'حالت تبدیل ہو گئی');
+    if (status === 'confirmed') maybeSendReservationConfirm({ ...r, status });
   };
 
   const seat = (r: TableReservation) => {
