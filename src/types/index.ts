@@ -448,6 +448,16 @@ export interface HotelRestaurantSettings {
   waAccessToken?: string;
   waTemplateName?: string;
   waTemplateLang?: string;
+  /** Per-event Meta template names. Blank = fall back to waTemplateName. */
+  waTemplateOrderReady?: string;
+  waTemplateReservationConfirm?: string;
+  waTemplateKhataReminder?: string;
+  waTemplatePaymentReceived?: string;
+  waTemplateSaleReceipt?: string;
+  /** Per-event auto-send toggles (default OFF). */
+  waAutoOrderReady?: boolean;
+  waAutoReservationConfirm?: boolean;
+  waAutoPaymentReceived?: boolean;
 }
 
 export interface WaMessageLogEntry {
@@ -455,10 +465,12 @@ export interface WaMessageLogEntry {
   to: string;
   provider: string;
   template: string;
+  /** Sanitized template parameters actually sent (template sends only). */
+  templateParams?: string[];
   status: 'sent' | 'failed';
   error?: string;
   messageId?: string | null;
-  kind: 'receipt' | 'khata_reminder' | 'test';
+  kind: 'receipt' | 'khata_reminder' | 'test' | 'order_ready' | 'reservation_confirm' | 'payment_received';
   at: string;
 }
 
