@@ -651,7 +651,18 @@ class HotelRestaurantDataService {
     return res;
   }
 
-  updateSettings(newSettings: Partial<HotelRestaurantSettings>): HotelRestaurantSettings {
+  updateSettings(newSettings: Partial<HotelRestaurantSettings>, opts?: { system?: boolean }): HotelRestaurantSettings {
+    if (opts?.system) {
+      // System merge (tenant profile at login): brand this device from
+      // the tenant record WITHOUT marking settings owner-customized and
+      // without a cloud push. Merging the sample-transformed getSettings()
+      // snapshot here previously wrote pre-pull defaults as "owner
+      // settings" and pushed them over the cloud copy on fresh devices.
+      const stored = this.getStorage<HotelRestaurantSettings>('settings', INITIAL_SETTINGS);
+      const updated = { ...stored, ...newSettings };
+      this.setStorage('settings', updated, { sync: false });
+      return updated;
+    }
     const curr = this.getSettings();
     const updated = { ...curr, ...newSettings };
     try { if (typeof window !== 'undefined') localStorage.setItem(`${PREFIX}settings_customized`, '1'); } catch {}
