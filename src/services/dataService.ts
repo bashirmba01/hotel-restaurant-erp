@@ -234,6 +234,7 @@ class HotelRestaurantDataService {
 
   /** Async startup: load all tables from IDB into memory cache */
   private async loadAllFromIDB(): Promise<void> {
+    const hydrationStartedAt = Date.now();
     const primary = isPrimaryDemoTenant();
     const demoShop = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_restaurant_shop') || '').trim() : '';
     const demoPhone = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_restaurant_phone') || '').trim() : '';
@@ -306,6 +307,13 @@ class HotelRestaurantDataService {
     const promises = Array.from(IDB_KEYS).map(async (key) => {
       try {
         const idbVal = await idb.get<any>(key, undefined);
+        // A local write that landed while hydration was in flight is newer
+        // than the IDB snapshot just read — keep it and re-persist it
+        // instead of letting hydration revert it.
+        if ((this.lastLocalWriteAt.get(key) || 0) > hydrationStartedAt && this.dataCache.has(key)) {
+          idb.set(key, this.dataCache.get(key)).catch(() => {});
+          return;
+        }
         if (idbVal !== undefined) {
           this.dataCache.set(key, idbVal);
         } else {
@@ -506,6 +514,13 @@ class HotelRestaurantDataService {
   }
 
   private dirtyQueueKey(): string { return `${PREFIX}cloud_dirty_queue`; }
+  private isDirty(key: string): boolean {
+    try {
+      const raw = localStorage.getItem(this.dirtyQueueKey());
+      const set = new Set<string>(raw ? JSON.parse(raw) : []);
+      return set.has(key);
+    } catch { return false; }
+  }
   private markDirty(key: string): void {
     try {
       const raw = localStorage.getItem(this.dirtyQueueKey());
@@ -565,11 +580,21 @@ class HotelRestaurantDataService {
 
   // Settings
   getSettings(): HotelRestaurantSettings {
-    const res = this.getStorage<HotelRestaurantSettings>('settings', INITIAL_SETTINGS);
+    let res = this.getStorage<HotelRestaurantSettings>('settings', INITIAL_SETTINGS);
     // LAN sync PIN is per-device and never the shipped default.
     if (!res.lanSyncPin || res.lanSyncPin === '786920') {
-      res.lanSyncPin = String(Math.floor(100000 + Math.random() * 900000));
-      this.setStorage('settings', res);
+      const pin = String(Math.floor(100000 + Math.random() * 900000));
+      if (this.cacheReady) {
+        res = { ...res, lanSyncPin: pin };
+        this.setStorage('settings', res);
+      } else {
+        // Pre-hydration the cache miss returns INITIAL_SETTINGS: writing
+        // that default object to IDB here clobbers the owner's saved
+        // settings before hydration reads them (settings reverted to
+        // defaults on the second reload). Serve a copy, persist nothing;
+        // hydration loads the real settings (with their PIN) moments later.
+        res = { ...res, lanSyncPin: pin };
+      }
     }
     // Once the owner saves settings, values are theirs verbatim — sample
     // detection below only seeds untouched demo settings, never rewrites
@@ -2952,9 +2977,16 @@ class HotelRestaurantDataService {
               if (IDB_KEYS.has(k) && v !== undefined && v !== null) {
                 let value = v;
                 if (k === 'settings' && v && typeof v === 'object') {
-                  // Cloud settings carry no secrets by design — keep this
-                  // device's WhatsApp token / Wi-Fi password / LAN PIN.
-                  value = preserveSettingsSecrets(this.dataCache.get('settings'), v);
+                  if (this.isDirty('settings')) {
+                    // Unsynced local settings edits (e.g. made offline, or
+                    // saved just before a reload) are newer than the cloud
+                    // copy — keep them; flushDirtyQueue below pushes them.
+                    value = this.dataCache.get('settings');
+                  } else {
+                    // Cloud settings carry no secrets by design — keep this
+                    // device's WhatsApp token / Wi-Fi password / LAN PIN.
+                    value = preserveSettingsSecrets(this.dataCache.get('settings'), v);
+                  }
                 }
                 if (k === 'orders' && Array.isArray(v)) {
                   // Round 15 (D1): never let a cloud snapshot overwrite a
