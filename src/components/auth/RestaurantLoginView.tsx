@@ -235,6 +235,11 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
     setTimeout(async () => {
       let user: Employee | null = null;
       let cloudRejected = false;
+      // Transient cloud failure (rate limit / server error / offline):
+      // never report it as wrong credentials and never count it toward
+      // the brute-force lockout.
+      let cloudTransient = false;
+      let retryAfterSec = 0;
       try {
         if (mode === 'staff') throw new Error('local-pin');
         const r = await fetch('https://api.mbasofthub.com/api/saas/verify-tenant-login', {
@@ -242,6 +247,11 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ domain: getRestaurantTenantDomain(), username: cleanId, password: cleanPass }),
         });
+        if (r.status === 429 || r.status >= 500) {
+          cloudTransient = true;
+          const ra = Number(r.headers.get('Retry-After'));
+          if (Number.isFinite(ra) && ra > 0) retryAfterSec = ra;
+        }
         const d = await r.json().catch(() => null);
         if (r.ok && d?.authenticated) {
           // Store the tenant session token — cloud sync authenticates with
@@ -297,13 +307,27 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
         } else if (r.status === 401 || r.status === 403 || d?.rejected || (d?.hasCloudAccount && d?.authenticated === false)) {
           cloudRejected = true;
         }
-      } catch {}
+      } catch {
+        if (mode !== 'staff') cloudTransient = true;
+      }
       // Staff PIN sign-ins are local-only: a cloud 401 must not block a
       // valid local PIN. Owner password logins respect cloud rejection.
       if (!user && (!cloudRejected || mode === 'staff')) {
         user = dataService.authenticate(cleanId, cleanPass);
       }
       setIsLoading(false);
+
+      if (!user && cloudTransient && mode !== 'staff') {
+        const waitMin = retryAfterSec > 0 ? Math.max(1, Math.ceil(retryAfterSec / 60)) : 0;
+        setErrorMessage(
+          isRoman
+            ? (waitMin ? `Server par zyada load hai — ${waitMin} minute baad dobara try karo. Password ghalat nahi hai.` : 'Server abhi jawab nahi de raha — thodi dair baad dobara try karo. Password ghalat nahi hai.')
+            : isEn
+              ? (waitMin ? `Too many login attempts — please try again in ${waitMin} minute(s). Your password was not rejected.` : 'The server is busy right now — please try again in a little while. Your password was not rejected.')
+              : (waitMin ? `سرور مصروف ہے — ${waitMin} منٹ بعد دوبارہ کوشش کریں۔ پاس ورڈ مسترد نہیں ہوا۔` : 'سرور ابھی جواب نہیں دے رہا — تھوڑی دیر بعد دوبارہ کوشش کریں۔ پاس ورڈ مسترد نہیں ہوا۔')
+        );
+        return;
+      }
 
       if (user) {
         try { localStorage.removeItem(lockKey); } catch {}
