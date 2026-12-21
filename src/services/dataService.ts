@@ -48,7 +48,7 @@ import { getRestaurantTenantDomain, restaurantSaasService } from './saasSubscrip
 import { hashCredential, verifyCredential, isCredentialHash } from '../utils/credentialHash';
 import { computeBill, computeSubtotal, portionMultiplier } from '../utils/billing';
 import { nextOrderSeq, nextKotSeq } from '../utils/retestFixes';
-import { normalizePhone, resolveWhatsAppConfig, sendWhatsAppAlert, WhatsAppSendResult } from '../utils/whatsappCloud';
+import { normalizePhone, resolveEventTemplateName, resolveWhatsAppConfig, sanitizeTemplateParams, sendWhatsAppAlert, WhatsAppSendResult } from '../utils/whatsappCloud';
 
 // Credential fields must never leave this device: not in cloud sync payloads, not in backups.
 const CREDENTIAL_FIELDS = ['loginPin', 'loginPassword', 'pinHash', 'passwordHash', 'wifiPassword', 'lanSyncPin', 'waAccessToken'];
@@ -638,15 +638,26 @@ class HotelRestaurantDataService {
    * Send one WhatsApp message via Meta Cloud API using the saved settings.
    * Logs the attempt either way. Returns the provider result (never throws).
    */
-  async sendWhatsAppMessage(toRaw: string, body: string, kind: WaMessageLogEntry['kind']): Promise<WhatsAppSendResult> {
-    const cfg = resolveWhatsAppConfig(this.getSettings());
+  async sendWhatsAppMessage(
+    toRaw: string,
+    body: string,
+    kind: WaMessageLogEntry['kind'],
+    opts: { templateParams?: unknown[] } = {},
+  ): Promise<WhatsAppSendResult> {
+    const settings = this.getSettings();
+    const cfg = resolveWhatsAppConfig(settings);
+    // Per-event template (blank per-event field -> legacy single field).
+    const templateName = resolveEventTemplateName(settings, kind);
     const to = normalizePhone(toRaw);
     const logAndReturn = (res: WhatsAppSendResult): WhatsAppSendResult => {
       this.appendWaMessageLog({
         id: `wa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
         to: to || String(toRaw || ''),
         provider: 'whatsapp-cloud',
-        template: cfg.templateName || 'text',
+        template: templateName || 'text',
+        templateParams: templateName && opts.templateParams !== undefined
+          ? sanitizeTemplateParams(opts.templateParams)
+          : undefined,
         status: res.ok ? 'sent' : 'failed',
         error: res.ok ? undefined : res.error,
         messageId: res.messageId ?? null,
@@ -661,8 +672,9 @@ class HotelRestaurantDataService {
     const res = await sendWhatsAppAlert(to, body, {
       phoneNumberId: cfg.phoneNumberId,
       accessToken: cfg.accessToken,
-      templateName: cfg.templateName,
+      templateName,
       templateLang: cfg.templateLang,
+      templateParams: opts.templateParams,
     });
     return logAndReturn(res);
   }

@@ -4,7 +4,7 @@ import { KhataTransaction, Employee, BanquetBooking, HotelGuest, RestaurantOrder
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { BookOpen, Plus, CheckCircle2, Bike, Building2, Sparkles, ArrowUpRight, ArrowDownLeft, X, Paperclip, MessageCircle } from 'lucide-react';
-import { buildKhataReminderText, resolveWhatsAppConfig } from '../../utils/whatsappCloud';
+import { buildKhataReminderParams, buildKhataReminderText, buildPaymentReceivedParams, buildPaymentReceivedText, resolveWaAutoSend, resolveWhatsAppConfig } from '../../utils/whatsappCloud';
 
 // Ageing buckets from entry/due date (local days): 0-7 / 8-30 / 31-60 / 60+ din.
 const ageingOf = (dateStr: string): { days: number; bucket: '0-7' | '8-30' | '31-60' | '60plus' } => {
@@ -208,6 +208,27 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
         notes: payModal.entry.description,
       });
     }
+    // Payment-received WhatsApp (customer receivables only — a vendor
+    // payable payment is money going OUT, the template says money came
+    // IN). Gated by the per-event auto toggle (default OFF); runs only
+    // after the payment save above succeeded.
+    if (payModal.entry.type === 'receivable' && payModal.entry.phone) {
+      const waSettings = dataService.getSettings();
+      if (resolveWaAutoSend(waSettings, 'payment_received')) {
+        const fresh = dataService.getKhataTransactions().find(k => k.id === payModal.entry.id) || payModal.entry;
+        const paidNow = res.applied + res.advance;
+        void dataService.sendWhatsAppMessage(
+          fresh.phone || '',
+          buildPaymentReceivedText(fresh, paidNow, waSettings),
+          'payment_received',
+          { templateParams: buildPaymentReceivedParams(fresh, paidNow, waSettings) },
+        ).then(waRes => {
+          setWaMsg(waRes.ok
+            ? { ok: true, text: t(`Payment WhatsApp sent to ${fresh.partyName} ✓`, `${fresh.partyName} کو ادائیگی کا واٹس ایپ بھیج دیا گیا ✓`) }
+            : { ok: false, text: `${t('Payment WhatsApp failed', 'ادائیگی کا واٹس ایپ ناکام ہوا')}: ${waRes.error || ''}` });
+        });
+      }
+    }
     reloadAll();
     setPayModal(null);
   };
@@ -296,7 +317,7 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
             if (waSendingId) return;
             setWaSendingId(entry.id);
             setWaMsg(null);
-            const res = await dataService.sendWhatsAppMessage(entry.phone || '', buildKhataReminderText(entry, settings), 'khata_reminder');
+            const res = await dataService.sendWhatsAppMessage(entry.phone || '', buildKhataReminderText(entry, settings), 'khata_reminder', { templateParams: buildKhataReminderParams(entry, settings) });
             setWaSendingId(null);
             setWaMsg(res.ok
               ? { ok: true, text: t(`WhatsApp reminder sent to ${entry.partyName} ✓`, `${entry.partyName} کو واٹس ایپ یاد دہانی بھیج دی گئی ✓`) }

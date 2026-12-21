@@ -3,6 +3,7 @@ import { RestaurantOrder, OrderStatus, KotTicket, KitchenStation } from '../../t
 import { dataService } from '../../services/dataService';
 import { useLanguage } from '../../context/LanguageContext';
 import { KotModal } from '../restaurant/KotModal';
+import { buildOrderReadyParams, buildOrderReadyText, resolveWaAutoSend } from '../../utils/whatsappCloud';
 import {
   ChefHat,
   Clock,
@@ -393,6 +394,23 @@ export const KitchenKdsView: React.FC = () => {
     if (res && nextStatus === 'ready') {
       setReadyToast(`Order #${res.orderNumber} is READY`);
       setTimeout(() => setReadyToast(null), 4000);
+      // Order-ready WhatsApp: only on a real transition INTO ready
+      // (station-partial completion returns earlier and never reaches
+      // here), only behind the per-event auto toggle (default OFF).
+      const waSettings = dataService.getSettings();
+      if (order && order.status !== 'ready' && res.customerPhone && resolveWaAutoSend(waSettings, 'order_ready')) {
+        void dataService.sendWhatsAppMessage(
+          res.customerPhone,
+          buildOrderReadyText(res, waSettings),
+          'order_ready',
+          { templateParams: buildOrderReadyParams(res, waSettings) },
+        ).then(waRes => {
+          setReadyToast(waRes.ok
+            ? `Order #${res.orderNumber} is READY · WhatsApp sent ✓`
+            : `Order #${res.orderNumber} is READY · WhatsApp failed: ${waRes.error || ''}`);
+          setTimeout(() => setReadyToast(null), 5000);
+        });
+      }
     }
     setOrders(dataService.getOrders());
   };

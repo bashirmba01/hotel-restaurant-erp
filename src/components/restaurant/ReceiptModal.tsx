@@ -5,7 +5,7 @@ import { Printer, X, Receipt, Wifi, QrCode, Send } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { createWhatsAppLink } from '../../utils/whatsapp';
-import { buildReceiptWhatsAppText, resolveWhatsAppConfig } from '../../utils/whatsappCloud';
+import { buildReceiptWhatsAppText, buildSaleReceiptParams, resolveWhatsAppConfig } from '../../utils/whatsappCloud';
 import { resolveSlipHeader, brandNameFontPx, headerAlignClass, headerFlexJustifyClass } from '../../utils/slipHeader';
 import { RealQr } from '../common/RealQr';
 import { resolveUnitPrice } from '../../utils/billing';
@@ -82,7 +82,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
       if (waSending) return;
       setWaSending(true);
       setWaStatus(null);
-      const res = await dataService.sendWhatsAppMessage(order.customerPhone, msg, 'receipt');
+      const res = await dataService.sendWhatsAppMessage(order.customerPhone, msg, 'receipt', { templateParams: buildSaleReceiptParams(order, settings) });
       setWaSending(false);
       if (res.ok) {
         setWaStatus({ ok: true, text: t('Receipt sent on WhatsApp ✓', 'رسید واٹس ایپ پر بھیج دی گئی ✓') });
