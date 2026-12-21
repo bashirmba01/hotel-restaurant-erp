@@ -94,6 +94,16 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
   const [waPhoneNumberId, setWaPhoneNumberId] = useState(() => dataService.getSettings().waPhoneNumberId || '');
   const [waTemplateName, setWaTemplateName] = useState(() => dataService.getSettings().waTemplateName || '');
   const [waTemplateLang, setWaTemplateLang] = useState(() => dataService.getSettings().waTemplateLang || 'en_US');
+  // Per-event templates: pre-filled with the pack defaults until saved;
+  // a saved blank falls back to the single Template name above.
+  const [waTplOrderReady, setWaTplOrderReady] = useState(() => { const v = dataService.getSettings().waTemplateOrderReady; return v !== undefined ? v : 'order_ready'; });
+  const [waTplReservationConfirm, setWaTplReservationConfirm] = useState(() => { const v = dataService.getSettings().waTemplateReservationConfirm; return v !== undefined ? v : 'reservation_confirm'; });
+  const [waTplKhataReminder, setWaTplKhataReminder] = useState(() => { const v = dataService.getSettings().waTemplateKhataReminder; return v !== undefined ? v : 'khata_reminder'; });
+  const [waTplPaymentReceived, setWaTplPaymentReceived] = useState(() => { const v = dataService.getSettings().waTemplatePaymentReceived; return v !== undefined ? v : 'payment_received'; });
+  const [waTplSaleReceipt, setWaTplSaleReceipt] = useState(() => { const v = dataService.getSettings().waTemplateSaleReceipt; return v !== undefined ? v : 'sale_receipt'; });
+  const [waAutoOrderReady, setWaAutoOrderReady] = useState(() => !!dataService.getSettings().waAutoOrderReady);
+  const [waAutoReservationConfirm, setWaAutoReservationConfirm] = useState(() => !!dataService.getSettings().waAutoReservationConfirm);
+  const [waAutoPaymentReceived, setWaAutoPaymentReceived] = useState(() => !!dataService.getSettings().waAutoPaymentReceived);
   const [waTokenInput, setWaTokenInput] = useState('');
   const [waHasToken, setWaHasToken] = useState(() => !!dataService.getSettings().waAccessToken);
   const [waShowToken, setWaShowToken] = useState(false);
@@ -116,6 +126,14 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
       waPhoneNumberId: waPhoneNumberId.trim(),
       waTemplateName: waTemplateName.trim(),
       waTemplateLang: waTemplateLang.trim() || 'en_US',
+      waTemplateOrderReady: waTplOrderReady.trim(),
+      waTemplateReservationConfirm: waTplReservationConfirm.trim(),
+      waTemplateKhataReminder: waTplKhataReminder.trim(),
+      waTemplatePaymentReceived: waTplPaymentReceived.trim(),
+      waTemplateSaleReceipt: waTplSaleReceipt.trim(),
+      waAutoOrderReady,
+      waAutoReservationConfirm,
+      waAutoPaymentReceived,
       ...(token ? { waAccessToken: token } : {}),
     });
     setWaTokenInput('');
@@ -1757,6 +1775,111 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
                 placeholder="en_US"
                 className={`${inputCls} font-mono`}
               />
+            </div>
+          </div>
+
+          {/* Per-event templates (blank = single Template name above) */}
+          <div className="space-y-3">
+            <div>
+              <span className="text-xs font-bold text-stone-200">{t('Per-event templates', 'ہر ایونٹ کے ٹیمپلیٹس')}</span>
+              <p className="text-[10px] text-stone-500 mt-0.5">{t('Approved Meta template name per event. Blank uses the Template name above.', 'ہر ایونٹ کے لیے منظور شدہ Meta ٹیمپلیٹ کا نام۔ خالی ہو تو اوپر والا ٹیمپلیٹ استعمال ہوگا۔')}</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="wa-template-order-ready" className="block text-[11px] font-bold text-stone-300 mb-1">
+                  {t('Order Ready template', 'آرڈر تیار ٹیمپلیٹ')}
+                </label>
+                <input
+                  id="wa-template-order-ready"
+                  type="text"
+                  value={waTplOrderReady}
+                  onChange={e => setWaTplOrderReady(e.target.value)}
+                  placeholder="order_ready"
+                  className={`${inputCls} font-mono`}
+                />
+                <label className="inline-flex items-center gap-2 cursor-pointer mt-1.5">
+                  <input
+                    id="wa-auto-order-ready"
+                    type="checkbox"
+                    checked={waAutoOrderReady}
+                    onChange={e => setWaAutoOrderReady(e.target.checked)}
+                    className="h-4 w-4 accent-emerald-500 cursor-pointer"
+                  />
+                  <span className="text-[11px] font-bold text-stone-300">{t('Auto-send when order is ready', 'آرڈر تیار ہونے پر خود بھیجیں')}</span>
+                </label>
+              </div>
+              <div>
+                <label htmlFor="wa-template-reservation-confirm" className="block text-[11px] font-bold text-stone-300 mb-1">
+                  {t('Reservation Confirm template', 'ریزرویشن کنفرم ٹیمپلیٹ')}
+                </label>
+                <input
+                  id="wa-template-reservation-confirm"
+                  type="text"
+                  value={waTplReservationConfirm}
+                  onChange={e => setWaTplReservationConfirm(e.target.value)}
+                  placeholder="reservation_confirm"
+                  className={`${inputCls} font-mono`}
+                />
+                <label className="inline-flex items-center gap-2 cursor-pointer mt-1.5">
+                  <input
+                    id="wa-auto-reservation-confirm"
+                    type="checkbox"
+                    checked={waAutoReservationConfirm}
+                    onChange={e => setWaAutoReservationConfirm(e.target.checked)}
+                    className="h-4 w-4 accent-emerald-500 cursor-pointer"
+                  />
+                  <span className="text-[11px] font-bold text-stone-300">{t('Auto-send on reservation save', 'ریزرویشن محفوظ ہونے پر خود بھیجیں')}</span>
+                </label>
+              </div>
+              <div>
+                <label htmlFor="wa-template-khata-reminder" className="block text-[11px] font-bold text-stone-300 mb-1">
+                  {t('Khata Reminder template', 'کھاتہ یاد دہانی ٹیمپلیٹ')}
+                </label>
+                <input
+                  id="wa-template-khata-reminder"
+                  type="text"
+                  value={waTplKhataReminder}
+                  onChange={e => setWaTplKhataReminder(e.target.value)}
+                  placeholder="khata_reminder"
+                  className={`${inputCls} font-mono`}
+                />
+              </div>
+              <div>
+                <label htmlFor="wa-template-payment-received" className="block text-[11px] font-bold text-stone-300 mb-1">
+                  {t('Payment Received template', 'ادائیگی موصول ٹیمپلیٹ')}
+                </label>
+                <input
+                  id="wa-template-payment-received"
+                  type="text"
+                  value={waTplPaymentReceived}
+                  onChange={e => setWaTplPaymentReceived(e.target.value)}
+                  placeholder="payment_received"
+                  className={`${inputCls} font-mono`}
+                />
+                <label className="inline-flex items-center gap-2 cursor-pointer mt-1.5">
+                  <input
+                    id="wa-auto-payment-received"
+                    type="checkbox"
+                    checked={waAutoPaymentReceived}
+                    onChange={e => setWaAutoPaymentReceived(e.target.checked)}
+                    className="h-4 w-4 accent-emerald-500 cursor-pointer"
+                  />
+                  <span className="text-[11px] font-bold text-stone-300">{t('Auto-send on khata payment', 'کھاتہ ادائیگی پر خود بھیجیں')}</span>
+                </label>
+              </div>
+              <div>
+                <label htmlFor="wa-template-sale-receipt" className="block text-[11px] font-bold text-stone-300 mb-1">
+                  {t('Sale Receipt template', 'رسید ٹیمپلیٹ')}
+                </label>
+                <input
+                  id="wa-template-sale-receipt"
+                  type="text"
+                  value={waTplSaleReceipt}
+                  onChange={e => setWaTplSaleReceipt(e.target.value)}
+                  placeholder="sale_receipt"
+                  className={`${inputCls} font-mono`}
+                />
+              </div>
             </div>
           </div>
 
