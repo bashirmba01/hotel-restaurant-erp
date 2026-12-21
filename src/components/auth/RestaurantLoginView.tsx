@@ -278,14 +278,17 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
           }
           if (shopName || phone || email || city) {
             const curSettings = dataService.getSettings();
+            // System merge: tenant-record branding only. Must not spread
+            // the pre-pull getSettings() snapshot as owner settings — on a
+            // fresh device that pushed default header/phone over the
+            // owner's cloud settings.
             dataService.updateSettings({
-              ...curSettings,
               ...(shopName ? { businessName: shopName } : {}),
               ...(phone ? { phone } : {}),
               ...(email ? { email } : {}),
               ...(city ? { address: curSettings.address && !/sector f-7|blue area|islamabad/i.test(curSettings.address) ? curSettings.address : city } : {}),
               ...(shopName ? { wifiSsid: `${shopName.replace(/\s+/g, '-')}-Guest` } : {}),
-            });
+            }, { system: true });
           }
           const cloudUser = (d.adminUser || '').toString();
           const enteredIsAdmin = cleanId.toLowerCase() === 'admin' || (cloudUser && cleanId.toLowerCase() === cloudUser.toLowerCase());
