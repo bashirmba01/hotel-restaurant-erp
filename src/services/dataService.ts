@@ -415,8 +415,11 @@ class HotelRestaurantDataService {
     }
   }
 
-  /** Write: update in-memory cache immediately + persist to IDB & Tenant Cloud async */
-  private setStorage<T>(key: string, value: T): void {
+  /** Write: update in-memory cache immediately + persist to IDB & Tenant Cloud async.
+   *  sync:false persists device-locally only (no dirty mark, no cloud push) —
+   *  for device-local secrets like the LAN PIN, whose seeding must never
+   *  look like a user edit or push default settings over the cloud copy. */
+  private setStorage<T>(key: string, value: T, opts?: { sync?: boolean }): void {
     try {
       if (IDB_KEYS.has(key)) {
         this.dataCache.set(key, value);
@@ -429,7 +432,7 @@ class HotelRestaurantDataService {
           () => this.pingOtherTabs(key),
           () => this.pingOtherTabs(key),
         );
-        this.queueCloudPush(key, value);
+        if (opts?.sync !== false) this.queueCloudPush(key, value);
       } else {
         localStorage.setItem(`${PREFIX}${key}`, JSON.stringify(value));
       }
@@ -559,9 +562,14 @@ class HotelRestaurantDataService {
     const timer = setTimeout(() => {
       this.cloudSyncTimers.delete(key);
       const tenant = this.getTenantDomain();
+      // Post the latest cache value, not the snapshot captured when the
+      // push was queued: a cloud pull landing in between would otherwise
+      // be clobbered by the stale snapshot (fresh device pushing default
+      // settings over the owner's cloud settings).
+      const latest = this.dataCache.has(key) ? this.dataCache.get(key) : data;
       cloudFetch(`${this.cloudBaseUrl}/api/restaurant/update?tenant=${encodeURIComponent(tenant)}`, {
         method: 'POST',
-        body: JSON.stringify({ table: key, data: stripCredentials(data) }),
+        body: JSON.stringify({ table: key, data: stripCredentials(latest) }),
       }).then((r) => {
         if (r.ok) {
           this.clearDirty(key);
@@ -586,7 +594,10 @@ class HotelRestaurantDataService {
       const pin = String(Math.floor(100000 + Math.random() * 900000));
       if (this.cacheReady) {
         res = { ...res, lanSyncPin: pin };
-        this.setStorage('settings', res);
+        // Device-local secret: persist locally only. A synced write here
+        // marks settings dirty, and the dirty flush then pushes this
+        // device's (possibly default) settings over the cloud copy.
+        this.setStorage('settings', res, { sync: false });
       } else {
         // Pre-hydration the cache miss returns INITIAL_SETTINGS: writing
         // that default object to IDB here clobbers the owner's saved
@@ -2977,10 +2988,14 @@ class HotelRestaurantDataService {
               if (IDB_KEYS.has(k) && v !== undefined && v !== null) {
                 let value = v;
                 if (k === 'settings' && v && typeof v === 'object') {
-                  if (this.isDirty('settings')) {
+                  let customized = false;
+                  try { customized = typeof window !== 'undefined' && localStorage.getItem(`${PREFIX}settings_customized`) === '1'; } catch {}
+                  if (this.isDirty('settings') && customized) {
                     // Unsynced local settings edits (e.g. made offline, or
                     // saved just before a reload) are newer than the cloud
                     // copy — keep them; flushDirtyQueue below pushes them.
+                    // A dirty flag without a user save (legacy PIN seeding)
+                    // must not block the cloud copy on a fresh device.
                     value = this.dataCache.get('settings');
                   } else {
                     // Cloud settings carry no secrets by design — keep this
