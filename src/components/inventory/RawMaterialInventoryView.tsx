@@ -22,6 +22,7 @@ import { RawMaterial, RawMaterialCategory, BatchCookingLog } from '../../types';
 import { dataService } from '../../services/dataService';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
+import { InlineAdd, createDishInline } from '../common/InlineAdd';
 
 export const RawMaterialInventoryView: React.FC = () => {
   const { language, isEn } = useLanguage();
@@ -660,6 +661,19 @@ export const RawMaterialInventoryView: React.FC = () => {
                       </option>
                     ))}
                   </select>
+                  <div className="mt-1.5">
+                    <InlineAdd
+                      label={isEn ? 'Nayi Dish Add Karein' : 'نئی ڈش شامل کریں'}
+                      title={isEn ? 'Nayi Dish Add Karein' : 'نئی ڈش شامل کریں'}
+                      saveLabel={isEn ? 'Save & Select' : 'محفوظ کر کے منتخب کریں'}
+                      cancelLabel={isEn ? 'Cancel' : 'منسوخ'}
+                      fields={[
+                        { key: 'name', label: isEn ? 'Dish Name' : 'ڈش کا نام', required: true },
+                        { key: 'price', label: isEn ? 'Price (Rs)' : 'قیمت (روپے)', type: 'number', required: true },
+                      ]}
+                      onSave={(v) => { const dish = createDishInline(v.name, Number(v.price) || 0); setBatchDishId(dish.id); setBatchActualOverrides({}); }}
+                    />
+                  </div>
                 </div>
                 <div>
                   <label className="block text-stone-400 font-bold mb-1">{isEn ? 'Batch Qty' : 'بیچ مقدار'}</label>
@@ -1060,11 +1074,16 @@ export const RawMaterialInventoryView: React.FC = () => {
                 </label>
                 <input
                   type="text"
+                  list="inventory-known-suppliers"
                   placeholder="e.g. Al-Noor Traders"
                   value={formData.supplier}
                   onChange={(e) => setFormData({ ...formData, supplier: e.target.value })}
                   className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-stone-100 outline-none"
                 />
+                <datalist id="inventory-known-suppliers">
+                  {[...new Set(materials.map(m => m.supplier).filter(Boolean))].map(name => <option key={name as string} value={name as string} />)}
+                </datalist>
+                <p className="text-[11px] text-stone-400 mt-1">{isEn ? 'Naya supplier? Name likh dein — save ho jayega, agli dafa list me ayega.' : 'نیا سپلائر؟ نام لکھ دیں — محفوظ ہو جائے گا۔'}</p>
               </div>
 
               <label className="flex items-center gap-2 text-xs text-stone-300 cursor-pointer select-none pt-1">
