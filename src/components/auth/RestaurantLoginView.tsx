@@ -537,7 +537,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                 <label className="block text-xs font-bold text-stone-300 mb-1.5">{isRoman ? 'Naya Owner Password (kam az kam 6)' : isEn ? 'New Owner Password (min 6)' : 'نیا مالک پاس ورڈ'}</label>
                 <div className="relative">
                   <input type={showSetupPassword ? 'text' : 'password'} value={setupPassword} onChange={(e) => { setSetupPassword(e.target.value); setSetupMsg(''); }} className="w-full bg-stone-900 border border-stone-700 rounded-xl px-3 pe-11 py-2.5 text-white text-sm" autoComplete="new-password" aria-invalid={setupPassword.length > 0 && setupPassword.trim().length < 6} />
-                  <button type="button" onClick={() => setShowSetupPassword(!showSetupPassword)} aria-label={showSetupPassword ? 'Hide password' : 'Show password'} className="absolute inset-y-0 end-0 pe-3.5 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer">
+                  <button type="button" onClick={() => setShowSetupPassword(!showSetupPassword)} aria-label={showSetupPassword ? 'Hide password' : 'Show password'} className="absolute inset-y-0 end-0 min-w-[44px] pe-3.5 flex items-center justify-end text-stone-400 hover:text-white transition-colors cursor-pointer">
                     {showSetupPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
@@ -549,7 +549,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                 <label className="block text-xs font-bold text-stone-300 mb-1.5">{isRoman ? 'Password Dobara' : isEn ? 'Confirm Password' : 'پاس ورڈ دوبارہ'}</label>
                 <div className="relative">
                   <input type={showSetupConfirm ? 'text' : 'password'} value={setupConfirm} onChange={(e) => setSetupConfirm(e.target.value)} className="w-full bg-stone-900 border border-stone-700 rounded-xl px-3 pe-11 py-2.5 text-white text-sm" autoComplete="new-password" />
-                  <button type="button" onClick={() => setShowSetupConfirm(!showSetupConfirm)} aria-label={showSetupConfirm ? 'Hide password' : 'Show password'} className="absolute inset-y-0 end-0 pe-3.5 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer">
+                  <button type="button" onClick={() => setShowSetupConfirm(!showSetupConfirm)} aria-label={showSetupConfirm ? 'Hide password' : 'Show password'} className="absolute inset-y-0 end-0 min-w-[44px] pe-3.5 flex items-center justify-end text-stone-400 hover:text-white transition-colors cursor-pointer">
                     {showSetupConfirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
@@ -677,7 +677,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute inset-y-0 end-0 pe-3.5 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer"
+                    className="absolute inset-y-0 end-0 min-w-[44px] pe-3.5 flex items-center justify-end text-stone-400 hover:text-white transition-colors cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -754,7 +754,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                     autoComplete="off"
                     spellCheck={false}
                   />
-                  <button type="button" onClick={() => setShowRecoveryKey(!showRecoveryKey)} aria-label={showRecoveryKey ? 'Hide recovery key' : 'Show recovery key'} className="absolute inset-y-0 end-0 pe-3.5 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer">
+                  <button type="button" onClick={() => setShowRecoveryKey(!showRecoveryKey)} aria-label={showRecoveryKey ? 'Hide recovery key' : 'Show recovery key'} className="absolute inset-y-0 end-0 min-w-[44px] pe-3.5 flex items-center justify-end text-stone-400 hover:text-white transition-colors cursor-pointer">
                     {showRecoveryKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
@@ -779,7 +779,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                     className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 pe-11 py-2 text-white font-mono"
                     autoComplete="new-password"
                   />
-                  <button type="button" onClick={() => setShowRecoveryNewPwd(!showRecoveryNewPwd)} aria-label={showRecoveryNewPwd ? 'Hide password' : 'Show password'} className="absolute inset-y-0 end-0 pe-3.5 flex items-center text-stone-400 hover:text-white transition-colors cursor-pointer">
+                  <button type="button" onClick={() => setShowRecoveryNewPwd(!showRecoveryNewPwd)} aria-label={showRecoveryNewPwd ? 'Hide password' : 'Show password'} className="absolute inset-y-0 end-0 min-w-[44px] pe-3.5 flex items-center justify-end text-stone-400 hover:text-white transition-colors cursor-pointer">
                     {showRecoveryNewPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
