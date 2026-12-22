@@ -29,6 +29,7 @@ import {
   type PosCartState,
 } from '../../utils/posCartStore';
 import { KotModal } from './KotModal';
+import { InlineAdd, createTableInline, createStaffInline, createRoomInline, createRawInline } from '../common/InlineAdd';
 import { ReceiptModal } from './ReceiptModal';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
 import { 
@@ -218,7 +219,8 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
   const [voidPinInput, setVoidPinInput] = useState('');
   const [voidReasonInput, setVoidReasonInput] = useState('');
   const [voidErrorMsg, setVoidErrorMsg] = useState('');
-  const rawMaterialsList = useMemo(() => dataService.getRawMaterials(), [dishModalOpen]);
+  const [rawTick, setRawTick] = useState(0);
+  const rawMaterialsList = useMemo(() => dataService.getRawMaterials(), [dishModalOpen, rawTick]);
   const [dishFormData, setDishFormData] = useState<Partial<MenuItem>>({
     name: '',
     nameUrdu: '',
@@ -863,6 +865,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     updatedAt: Date.now(),
   });
   const prevCartKeyRef = useRef(cartContextKey);
+  const moveCartToKeyRef = useRef<string | null>(null);
   const applyingCartRef = useRef<PosCartState | null>(null);
 
   // Context switch: save outgoing, load incoming. Declared before the
@@ -871,7 +874,14 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
     if (prevCartKeyRef.current === cartContextKey) return;
     const outgoingKey = prevCartKeyRef.current;
     prevCartKeyRef.current = cartContextKey;
-    posCartStore.set(outgoingKey, snapshotCartState());
+    if (moveCartToKeyRef.current === cartContextKey) {
+      // Inline-added table mid-order: the running cart was seeded into the
+      // new table's context and must not also stay behind on the old table.
+      moveCartToKeyRef.current = null;
+      posCartStore.clear(outgoingKey);
+    } else {
+      posCartStore.set(outgoingKey, snapshotCartState());
+    }
     const loaded = refreshCartMenuSnapshots(posCartStore.get(cartContextKey));
     applyingCartRef.current = loaded;
     setCart(loaded.items);
@@ -1537,13 +1547,13 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
               </div>
             </div>
           ) : (
-            <div className="flex items-center gap-1.5 bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl px-2.5 py-1">
+            <div className="flex flex-wrap items-center gap-1.5 bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl px-2.5 py-1 max-w-full">
               <UserCheck className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
               <span className="text-[11px] text-stone-600 dark:text-stone-400 font-bold">{t('Staff / ID:', 'ویٹر:')}</span>
               <select
                 value={selectedWaiterId}
                 onChange={(e) => setSelectedWaiterId(e.target.value)}
-                className="bg-transparent text-xs font-bold text-stone-800 dark:text-cyan-300 focus:outline-none cursor-pointer"
+                className="bg-transparent text-xs font-bold text-stone-800 dark:text-cyan-300 focus:outline-none cursor-pointer min-w-[150px] flex-1"
               >
                 {employees.map(emp => (
                   <option key={emp.id} value={emp.employeeId} className="bg-white dark:bg-stone-900 text-stone-900 dark:text-white">
@@ -1551,11 +1561,23 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   </option>
                 ))}
               </select>
+              <InlineAdd
+                label={t('Naya Waiter Add Karein', 'نیا ویٹر شامل کریں')}
+                title={t('Naya Waiter Add Karein', 'نیا ویٹر شامل کریں')}
+                saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                cancelLabel={t('Cancel', 'منسوخ')}
+                className="min-h-[44px] px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-black cursor-pointer whitespace-normal break-words"
+                fields={[
+                  { key: 'name', label: t('Waiter Name', 'ویٹر کا نام'), required: true, placeholder: 'e.g. Ali Raza' },
+                  { key: 'phone', label: t('Phone (optional)', 'فون (اختیاری)'), type: 'tel' },
+                ]}
+                onSave={(v) => { const emp = createStaffInline(v.name, 'waiter', v.phone); setSelectedWaiterId(emp.employeeId); }}
+              />
             </div>
           )}
 
           {orderType === 'dine_in' && (
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 max-w-full">
               <span className="text-xs text-stone-600 dark:text-stone-400 font-bold">{t('Table:', 'ٹیبل:')}</span>
               <select
                 value={currentTableId}
@@ -1568,11 +1590,31 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   </option>
                 ))}
               </select>
+              <InlineAdd
+                label={t('Nayi Table Add Karein', 'نئی ٹیبل شامل کریں')}
+                title={t('Nayi Table Add Karein', 'نئی ٹیبل شامل کریں')}
+                saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                cancelLabel={t('Cancel', 'منسوخ')}
+                className="min-h-[44px] px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-black cursor-pointer whitespace-normal break-words"
+                fields={[
+                  { key: 'label', label: t('Table Number / Label', 'ٹیبل نمبر'), required: true, placeholder: 'e.g. T-13' },
+                  { key: 'capacity', label: t('Capacity (Persons)', 'گنجائش (افراد)'), type: 'number', defaultValue: '4' },
+                ]}
+                onSave={(v) => {
+                  const tbl = createTableInline(v.label, Number(v.capacity) || 4);
+                  if (cart.length > 0) {
+                    const key = posCartContextKey({ orderType: 'dine_in', tableId: tbl.id });
+                    posCartStore.set(key, snapshotCartState());
+                    moveCartToKeyRef.current = key;
+                  }
+                  setCurrentTableId(tbl.id);
+                }}
+              />
             </div>
           )}
 
           {orderType === 'room_service' && (
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 max-w-full">
               <span className="text-xs text-stone-600 dark:text-stone-400 font-bold">{t("Guest's Room:", 'مہمان کا کمرہ:')}</span>
               <select
                 value={currentRoomNumber}
@@ -1589,6 +1631,20 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   <option value="">{t('No Occupied Rooms', 'کوئی کمرہ مقیم نہیں')}</option>
                 )}
               </select>
+              <InlineAdd
+                label={t('Naya Room Add Karein', 'نیا کمرہ شامل کریں')}
+                title={t('Naya Room Add Karein', 'نیا کمرہ شامل کریں')}
+                saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                cancelLabel={t('Cancel', 'منسوخ')}
+                className="min-h-[44px] px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-black cursor-pointer whitespace-normal break-words"
+                fields={[{ key: 'room', label: t('Room Number', 'کمرہ نمبر'), required: true, placeholder: 'e.g. 205' }]}
+                onSave={(v) => {
+                  const res = createRoomInline(v.room);
+                  if (!res.ok) return res.error;
+                  dataService.updateRoomStatus(dataService.getHotelRooms().find(r => r.roomNumber === v.room.trim())!.id, 'occupied');
+                  setCurrentRoomNumber(v.room.trim());
+                }}
+              />
             </div>
           )}
 
@@ -1661,12 +1717,32 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
               <User className="absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-stone-400" />
               <input
                 type="text"
+                list="pos-known-customers"
                 placeholder={t('Customer Name...', 'کسٹمر کا نام...')}
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 className="bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-700 rounded-xl ps-8 pe-3 py-1.5 text-xs text-stone-900 dark:text-stone-200 placeholder-stone-400 dark:placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-purple-500 w-36 sm:w-40"
               />
             </div>
+
+            <datalist id="pos-known-customers">
+              {dataService.getCustomers().map(c => <option key={c.id} value={c.name}>{c.phone}</option>)}
+            </datalist>
+            <InlineAdd
+              label={t('Naya Customer Add Karein', 'نیا کسٹمر شامل کریں')}
+              title={t('Naya Customer Add Karein', 'نیا کسٹمر شامل کریں')}
+              saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+              cancelLabel={t('Cancel', 'منسوخ')}
+              fields={[
+                { key: 'name', label: t('Customer Name', 'کسٹمر کا نام'), required: true },
+                { key: 'phone', label: t('Phone / WhatsApp', 'فون / واٹس ایپ'), type: 'tel', required: true },
+              ]}
+              onSave={(v) => {
+                const c = dataService.addCustomer(v.name, v.phone);
+                setCustomerName(c.name);
+                setCustomerPhone(c.phone);
+              }}
+            />
 
             {/* Customer Phone */}
             <div className="relative">
@@ -1693,7 +1769,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
             </div>
 
             {/* Rider Selector */}
-            <div className="flex items-center gap-1.5 bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-700 rounded-xl px-2.5 py-1">
+            <div className="flex flex-wrap items-center gap-1.5 bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-700 rounded-xl px-2.5 py-1 max-w-full">
               <Bike className="h-3.5 w-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
               <select
                 value={selectedRiderId}
@@ -1709,6 +1785,18 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                   </option>
                 ))}
               </select>
+              <InlineAdd
+                label={t('Naya Rider Add Karein', 'نیا رائڈر شامل کریں')}
+                title={t('Naya Rider Add Karein', 'نیا رائڈر شامل کریں')}
+                saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                cancelLabel={t('Cancel', 'منسوخ')}
+                className="min-h-[44px] px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-black cursor-pointer whitespace-normal break-words"
+                fields={[
+                  { key: 'name', label: t('Rider Name', 'رائڈر کا نام'), required: true },
+                  { key: 'phone', label: t('Phone', 'فون'), type: 'tel' },
+                ]}
+                onSave={(v) => { const emp = createStaffInline(v.name, 'rider', v.phone); setSelectedRiderId(emp.employeeId); }}
+              />
             </div>
 
             {/* Live GPS Pin Button */}
@@ -1767,7 +1855,7 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
         <div className="w-full md:flex-1 min-w-0 flex flex-col lg:flex-row gap-3 items-start">
           {/* Mobile / Tablet Compact Top Bar (Scrollable Categories + Right Management Cluster) */}
           <div className="w-full flex lg:hidden items-center justify-between gap-2 pb-1">
-            <div className="flex items-center gap-1.5 overflow-x-auto flex-1 pb-1 custom-scrollbar">
+            <div className="flex items-center gap-1.5 overflow-x-auto flex-1 pb-1 custom-scrollbar chip-scroll">
               {categoryTabs.map(cat => {
                 const isActive = activeCategory === cat.id;
                 const catCount = catCountFor(cat.id);
@@ -1973,8 +2061,8 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-1 mb-1">
-                    <p className="text-[11px] font-bold text-stone-600 dark:text-stone-300 font-serif line-clamp-2 break-words">
+                  <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+                    <p className="text-[11px] font-bold text-stone-600 dark:text-stone-300 font-serif line-clamp-2 break-words leading-[1.9] min-w-0">
                       {isEn ? item.nameUrdu : item.name}
                     </p>
                     {item.barcode && (
@@ -2178,6 +2266,40 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                 {cartItemCount} {t('Items', 'آئٹمز')}
               </span>
             </div>
+          </div>
+
+          {/* Customer (dine-in/takeaway): pick known or add inline — cart stays intact */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <input
+              type="text"
+              list="pos-known-customers"
+              placeholder={t('Customer Name...', 'کسٹمر کا نام...')}
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              className="flex-1 min-w-[120px] min-h-[44px] bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-700 rounded-xl px-3 py-2 text-xs text-stone-900 dark:text-stone-200 outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+            <input
+              type="tel"
+              placeholder={t('Phone / WhatsApp...', 'فون نمبر...')}
+              value={customerPhone}
+              onChange={(e) => setCustomerPhone(e.target.value)}
+              className="flex-1 min-w-[120px] min-h-[44px] bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-700 rounded-xl px-3 py-2 text-xs text-stone-900 dark:text-stone-200 outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
+            />
+            <InlineAdd
+              label={t('Naya Customer Add Karein', 'نیا کسٹمر شامل کریں')}
+              title={t('Naya Customer Add Karein', 'نیا کسٹمر شامل کریں')}
+              saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+              cancelLabel={t('Cancel', 'منسوخ')}
+              fields={[
+                { key: 'name', label: t('Customer Name', 'کسٹمر کا نام'), required: true },
+                { key: 'phone', label: t('Phone / WhatsApp', 'فون / واٹس ایپ'), type: 'tel', required: true },
+              ]}
+              onSave={(v) => {
+                const c = dataService.addCustomer(v.name, v.phone);
+                setCustomerName(c.name);
+                setCustomerPhone(c.phone);
+              }}
+            />
           </div>
 
           {/* CRM Returning Customer Quick Phone Lookup */}
@@ -2714,6 +2836,24 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                       </option>
                     ))}
                   </select>
+                  <div className="mt-1.5">
+                    <InlineAdd
+                      label={t('Nayi Category Add Karein', 'نئی کیٹیگری شامل کریں')}
+                      title={t('Nayi Category Add Karein', 'نئی کیٹیگری شامل کریں')}
+                      saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                      cancelLabel={t('Cancel', 'منسوخ')}
+                      fields={[
+                        { key: 'name', label: t('Category Name', 'کیٹیگری کا نام'), required: true, placeholder: 'e.g. Seafood' },
+                        { key: 'nameUrdu', label: t('Urdu Name (optional)', 'اردو نام (اختیاری)') },
+                      ]}
+                      onSave={(v) => {
+                        const id = v.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_') || `cat_${Date.now()}`;
+                        dataService.saveCategory({ id, name: v.name.trim(), nameUrdu: v.nameUrdu.trim() || v.name.trim(), icon: '🍽️' });
+                        setCategories(dataService.getCategories());
+                        setDishFormData(prev => ({ ...prev, category: id as MenuItemCategory }));
+                      }}
+                    />
+                  </div>
                 </div>
 
                 <div>
@@ -2985,10 +3125,26 @@ export const MenuPosView: React.FC<MenuPosViewProps> = ({
                         Calc Cost
                       </button>
                     )}
+                    <InlineAdd
+                      label={t('Naya Ingredient Add Karein', 'نیا اجزاء شامل کریں')}
+                      title={t('Naya Ingredient Add Karein', 'نیا اجزاء شامل کریں')}
+                      saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                      cancelLabel={t('Cancel', 'منسوخ')}
+                      className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-black cursor-pointer whitespace-normal break-words"
+                      fields={[
+                        { key: 'name', label: t('Ingredient / Raw Material Name', 'اجزاء کا نام'), required: true },
+                        { key: 'unit', label: t('Unit', 'یونٹ'), type: 'select', options: ['kg','g','liter','ml','piece','packet'].map(u => ({ value: u, label: u })) },
+                      ]}
+                      onSave={(v) => {
+                        const raw = createRawInline(v.name, v.unit as any);
+                        setRawTick(x => x + 1);
+                        setDishRecipeBom(prev => [...prev, { rawMaterialId: raw.id, rawMaterialName: raw.name, qtyRequired: 0.1, unit: raw.unit }]);
+                      }}
+                    />
                     <button
                       type="button"
                       onClick={handleAddBomRow}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold hover:bg-emerald-500 hover:text-black cursor-pointer"
+                      className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold hover:bg-emerald-500 hover:text-black cursor-pointer"
                     >
                       + Ingredient
                     </button>
