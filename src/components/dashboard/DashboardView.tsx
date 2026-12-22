@@ -667,7 +667,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) =
       </div>
 
       {/* Quick Desktop Operations Navigation Bar */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs custom-scrollbar">
+      <div className="flex flex-wrap items-center gap-2 pb-1 text-xs">
         <button
           onClick={() => onNavigateTab && onNavigateTab('kitchen')}
           className="min-h-[44px] flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 font-bold border border-amber-500/30 transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer shrink-0"
