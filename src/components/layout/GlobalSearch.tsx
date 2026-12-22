@@ -187,7 +187,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ canOpen, onNavigateT
         onChange={e => { setQuery(e.target.value); setOpen(true); }}
         onFocus={() => setOpen(true)}
         onKeyDown={onInputKey}
-        placeholder={t('Search tables, orders, menu, khata…', 'ٹیبل، آرڈر، مینیو، کھاتہ تلاش کریں…', 'ابحث عن طاولات، طلبات، قائمة…')}
+        placeholder={t('Search tables, menu, khata…', 'تلاش کریں…', 'ابحث…')}
         aria-label={t('Global search', 'عمومی تلاش', 'بحث عام')}
         className="w-full min-h-[44px] ps-9 pe-11 sm:pe-16 py-2 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-sm font-semibold text-stone-800 dark:text-stone-100 placeholder:text-stone-400 outline-none focus:border-emerald-500/60"
       />
