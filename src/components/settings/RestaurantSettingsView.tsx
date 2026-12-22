@@ -1348,7 +1348,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
             />
             <div className="flex justify-between text-[10px] text-stone-400">
               <span>{LOGO_SCALE_MIN}%</span>
-              <button type="button" onClick={() => handleLogoScale(100)} className="font-bold text-amber-400 hover:text-amber-300 cursor-pointer">
+              <button type="button" onClick={() => handleLogoScale(100)} className="min-h-[36px] px-2 -my-1 font-bold text-amber-400 hover:text-amber-300 cursor-pointer">
                 {t('Reset 100%', '100% پر واپس')}
               </button>
               <span>{LOGO_SCALE_MAX}%</span>

@@ -164,7 +164,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
       <div className="min-w-0">
-        <h1 className="text-[13px] leading-snug font-black tracking-tight text-stone-900 dark:text-white line-clamp-2 break-words max-w-[118px] min-[420px]:max-w-[160px] lg:max-w-[160px]">
+        <h1 className="text-[12px] leading-tight font-black tracking-tight text-stone-900 dark:text-white line-clamp-3 break-words">
           {(language === 'ur' || language === 'ar')
             ? (settings.businessNameUrdu || settings.businessName || 'ریسٹورنٹ ای آر پی')
             : (settings.businessName || 'Hospitality Cloud ERP')}
@@ -189,11 +189,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         onClick={() => { onTabChange(tab.id); setMoreOpen(false); setDrawerOpen(false); }}
         className={mobile
           ? `flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer min-h-[52px] ${isActive ? 'text-emerald-600 dark:text-emerald-300 bg-emerald-500/15' : 'text-stone-500 dark:text-stone-400'}`
-          : `sidebar-item group relative w-full flex items-center min-h-[44px] ${rail ? 'justify-center px-0 py-2.5' : 'gap-2.5 px-3 py-2.5'} rounded-xl text-[13px] font-bold cursor-pointer border border-transparent ${isActive ? 'sidebar-item-active' : 'text-stone-600 dark:text-stone-300 hover:bg-emerald-500/10 hover:text-stone-900 dark:hover:text-white'}`
+          : `sidebar-item group relative w-full flex items-center min-h-[42px] ${rail ? 'justify-center px-0 py-2' : 'gap-2.5 px-3 py-2'} rounded-xl text-[13px] font-bold cursor-pointer border border-transparent ${isActive ? 'sidebar-item-active' : 'text-stone-600 dark:text-stone-300 hover:bg-emerald-500/10 hover:text-stone-900 dark:hover:text-white'}`
         }
       >
         <span className={isActive ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-400'}>{tab.icon}</span>
-        {!rail && <span className={mobile ? 'truncate max-w-[64px]' : 'flex-1 text-start truncate'}>{tab.label}</span>}
+        {!rail && <span className={mobile ? 'truncate max-w-[68px]' : 'flex-1 text-start truncate'}>{mobile && tab.id === 'kitchen' ? 'KDS' : tab.label}</span>}
         {tab.badge && !mobile && !rail && (
           <span className="text-[10px] px-1.5 py-0.5 rounded-full font-mono font-black bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">{tab.badge}</span>
         )}
@@ -214,7 +214,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Desktop / tablet glass sidebar (collapsible icon-rail) */}
       <aside className={`glass-sidebar sidebar-art dark preserve-dark no-print hidden lg:flex flex-col ${collapsed ? 'w-[76px]' : 'w-60 xl:w-64'} shrink-0 sticky top-0 h-screen z-40 transition-[width] duration-300`}>
         {sidebarBgArt}
-        <div className={`border-b border-emerald-500/15 ${collapsed ? 'p-3 flex flex-col items-center gap-2' : 'p-4 flex items-start justify-between gap-2'}`}>
+        <div className={`border-b border-emerald-500/15 ${collapsed ? 'p-3 flex flex-col items-center gap-2' : 'p-3 flex items-start justify-between gap-2'}`}>
           {collapsed ? (
             <div
               className="rounded-2xl bg-gradient-to-tr from-emerald-600 via-emerald-500 to-amber-400 p-[2px] shadow-md shadow-emerald-500/25 overflow-hidden shrink-0"
@@ -234,22 +234,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={toggleCollapsed}
             aria-label={collapsed ? t('Expand sidebar', 'سائیڈ بار کھولیں', 'توسيع الشريط') : t('Collapse sidebar', 'سائیڈ بار سکیڑیں', 'طي الشريط')}
             title={collapsed ? t('Expand sidebar', 'سائیڈ بار کھولیں', 'توسيع الشريط') : t('Collapse sidebar', 'سائیڈ بار سکیڑیں', 'طي الشريط')}
-            className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 hover:text-amber-500 cursor-pointer shrink-0"
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 hover:text-amber-500 cursor-pointer shrink-0"
           >
             {collapsed ? <ChevronsRight className="h-4 w-4 rtl:rotate-180" /> : <ChevronsLeft className="h-4 w-4 rtl:rotate-180" />}
           </button>
         </div>
-        <nav className="flex-1 overflow-y-auto overflow-x-visible p-3 space-y-1" aria-label="Main">
+        <nav className="flex-1 min-h-0 overflow-y-auto overflow-x-visible p-2.5 space-y-0.5" aria-label="Main">
           {tabs.map(tab => tabButton(tab))}
         </nav>
-        <div className="p-3 border-t border-emerald-500/15 space-y-2.5">
+        <div className="p-2.5 border-t border-emerald-500/15 space-y-2">
           <div className={`flex items-center gap-2 ${collapsed ? 'flex-col' : 'justify-between'}`}>
             {!collapsed && <LiveClock />}
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={isDark ? 'Light Mode' : 'Dark Mode'}
-              className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-stone-600 dark:text-stone-300 hover:text-amber-500 cursor-pointer"
+              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-stone-600 dark:text-stone-300 hover:text-amber-500 cursor-pointer shrink-0"
             >
               {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -260,14 +260,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <select
                 value={language}
                 onChange={(e) => setLanguage(e.target.value as Language)}
-                className="w-full px-2.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs font-bold text-stone-700 dark:text-stone-200 cursor-pointer outline-none"
+                className="w-full min-h-[44px] px-2.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs font-bold text-stone-700 dark:text-stone-200 cursor-pointer outline-none"
               >
                 {LANGS.map(l => <option key={l.id} value={l.id} className="bg-white dark:bg-stone-900">{l.label}</option>)}
               </select>
             </label>
           )}
           {currentUser && (
-            <div className={`flex items-center gap-2 px-2 py-2 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 ${collapsed ? 'flex-col' : ''}`}>
+            <div className={`flex items-center gap-2 px-2 py-1.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 ${collapsed ? 'flex-col' : ''}`}>
               <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-amber-500 flex items-center justify-center text-white font-black text-sm shrink-0" title={collapsed ? `${currentUser.name} (${currentUser.role})` : undefined} aria-hidden="true">
                 {currentUser.name?.trim()?.charAt(0)?.toUpperCase() || '?'}
               </div>
@@ -282,7 +282,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={onLogout}
                 aria-label={t('Switch', 'اسٹاف بدلیں', 'تبديل')}
                 title={t('Switch', 'اسٹاف بدلیں', 'تبديل')}
-                className="p-2 rounded-xl text-rose-500 hover:bg-rose-500/15 cursor-pointer shrink-0"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-rose-500 hover:bg-rose-500/15 cursor-pointer shrink-0"
               >
                 <LogOut className="h-4 w-4" />
               </button>
@@ -311,12 +311,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
             value={language}
             onChange={(e) => setLanguage(e.target.value as Language)}
             aria-label={t('Select Language', 'زبان منتخب کریں', 'اختر اللغة')}
-            className="px-1.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-bold cursor-pointer outline-none max-w-[86px] min-[420px]:max-w-[104px] min-h-[44px]"
+            className="hidden min-[420px]:block px-1.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-bold cursor-pointer outline-none max-w-[96px] min-h-[44px]"
           >
             {LANGS.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
           </select>
           {currentUser && (
-            <button type="button" onClick={onLogout} aria-label={t('Switch', 'اسٹاف بدلیں', 'تبديل')} className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-rose-500 hover:bg-rose-500/15 cursor-pointer">
+            <button type="button" onClick={onLogout} aria-label={t('Switch', 'اسٹاف بدلیں', 'تبديل')} className="hidden min-[420px]:inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-rose-500 hover:bg-rose-500/15 cursor-pointer">
               <LogOut className="h-4 w-4" />
             </button>
           )}

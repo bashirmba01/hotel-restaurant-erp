@@ -721,11 +721,16 @@ export const KhataLedgerView: React.FC<{ initialSubTab?: 'receivables' | 'payabl
                 <input
                   type="text"
                   required
+                  list="khata-known-parties"
                   value={newEntry.partyName}
                   onChange={e => setNewEntry({ ...newEntry, partyName: e.target.value })}
                   className="w-full p-2.5 rounded-xl bg-stone-950 border border-stone-700 text-white"
                   placeholder="e.g. Sabzi Mandi Supplier / Corporate Guest"
                 />
+                <datalist id="khata-known-parties">
+                  {[...new Set([...entries.map(e => e.partyName), ...dataService.getCustomers().map(c => c.name)])].map(name => <option key={name} value={name} />)}
+                </datalist>
+                <p className="text-[11px] text-stone-400 mt-1">{t('Nayi party? Name likh dein — entry ke sath save ho jayegi.', 'نئی پارٹی؟ نام لکھ دیں — اندراج کے ساتھ محفوظ ہو جائے گی۔')}</p>
               </div>
               <div>
                 <label className="block font-bold text-stone-300 mb-1">WhatsApp Phone</label>

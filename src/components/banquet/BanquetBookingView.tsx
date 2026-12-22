@@ -23,6 +23,7 @@ import { dataService } from '../../services/dataService';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { createWhatsAppLink } from '../../utils/whatsapp';
+import { InlineAdd } from '../common/InlineAdd';
 
 export const BanquetBookingView: React.FC = () => {
   const { isEn } = useLanguage();
@@ -35,6 +36,7 @@ export const BanquetBookingView: React.FC = () => {
 
   const settings = dataService.getSettings();
 
+  const [customHalls, setCustomHalls] = useState<string[]>(() => dataService.getCustomBanquetHalls());
   const [formData, setFormData] = useState<Partial<BanquetBooking>>({
     bookingNumber: `BQ-${Math.floor(1000 + Math.random() * 9000)}`,
     customerName: '',
@@ -560,7 +562,22 @@ export const BanquetBookingView: React.FC = () => {
                   <option value="Executive Banquet & Terrace (Hall B)">Executive Banquet & Terrace (Hall B)</option>
                   <option value="Rooftop Open Sky Lawn">Rooftop Open Sky Lawn</option>
                   <option value="VIP Private Hall">VIP Private Hall</option>
+                  {customHalls.map(h => <option key={h} value={h}>{h}</option>)}
                 </select>
+                <div className="mt-1.5">
+                  <InlineAdd
+                    label={isEn ? 'Naya Hall Add Karein' : 'نیا ہال شامل کریں'}
+                    title={isEn ? 'Naya Hall Add Karein' : 'نیا ہال شامل کریں'}
+                    saveLabel={isEn ? 'Save & Select' : 'محفوظ کر کے منتخب کریں'}
+                    cancelLabel={isEn ? 'Cancel' : 'منسوخ'}
+                    fields={[{ key: 'name', label: isEn ? 'Hall / Venue Name' : 'ہال کا نام', required: true, placeholder: 'e.g. Garden Marquee' }]}
+                    onSave={(v) => {
+                      const hall = dataService.addCustomBanquetHall(v.name);
+                      setCustomHalls(dataService.getCustomBanquetHalls());
+                      setFormData(prev => ({ ...prev, hallName: hall }));
+                    }}
+                  />
+                </div>
               </div>
 
               {/* Guest & Finance calculation */}

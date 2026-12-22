@@ -5,6 +5,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { computeBill, computeSubtotal } from '../../utils/billing';
 import { ReceiptModal } from './ReceiptModal';
+import { InlineAdd, createTableInline } from '../common/InlineAdd';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
 import {
   LayoutGrid,
@@ -435,7 +436,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
         {/* Floor Selection Tabs */}
         <div className="flex items-center gap-2 flex-wrap">
           {floors.map(floor => (
-            <div key={floor.id} className="relative group shrink-0">
+            <div key={floor.id} className="flex items-stretch gap-1 flex-1 min-w-[150px] max-w-full">
               <button
                 onClick={() => setActiveFloorId(floor.id)}
                 className={`min-h-[48px] px-4 py-2.5 rounded-2xl text-xs transition-all cursor-pointer flex items-center gap-2 ${
@@ -449,20 +450,20 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                   style={{ backgroundColor: floor.badgeColor || '#f59e0b' }} 
                 />
                 <div>
-                  <span>{floor.name}</span>
+                  <span className="break-words">{floor.name}</span>
                   <span className="text-[10px] block opacity-80">{floor.nameUrdu}</span>
                 </div>
               </button>
 
-              {/* Quick Edit/Delete on Hover for Floor */}
-              <div className="absolute -top-2 -end-1 flex lg:hidden lg:group-hover:flex items-center gap-1 z-10 bg-stone-900/90 rounded-lg p-0.5 border border-stone-700 shadow-md">
+              {/* Edit/Delete beside the tab (never stacked over its label) */}
+              <div className="flex flex-col justify-center gap-1">
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     handleOpenEditFloor(floor);
                   }}
-                  className="p-1 rounded text-stone-400 hover:text-amber-400"
+                  className="min-h-[24px] min-w-[36px] inline-flex items-center justify-center rounded-lg bg-stone-900 border border-stone-700 text-stone-400 hover:text-amber-400 cursor-pointer"
                   title={t('Edit Floor', 'سیکشن ترمیم کریں')}
                 >
                   <Edit className="h-3 w-3" />
@@ -474,7 +475,7 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                       e.stopPropagation();
                       handleDeleteFloor(floor);
                     }}
-                    className="p-1 rounded text-stone-400 hover:text-rose-400"
+                    className="min-h-[24px] min-w-[36px] inline-flex items-center justify-center rounded-lg bg-stone-900 border border-stone-700 text-stone-400 hover:text-rose-400 cursor-pointer"
                     title={t('Delete Floor', 'سیکشن حذف کریں')}
                   >
                     <Trash2 className="h-3 w-3" />
@@ -845,6 +846,24 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                     </option>
                   ))}
                 </select>
+                <div className="mt-1.5">
+                  <InlineAdd
+                    label={t('Naya Hall / Section Add Karein', 'نیا ہال / سیکشن شامل کریں')}
+                    title={t('Naya Hall / Section Add Karein', 'نیا ہال / سیکشن شامل کریں')}
+                    saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                    cancelLabel={t('Cancel', 'منسوخ')}
+                    fields={[
+                      { key: 'name', label: t('Hall / Section Name', 'ہال / سیکشن کا نام'), required: true, placeholder: 'e.g. Family Hall' },
+                      { key: 'nameUrdu', label: t('Urdu Name (optional)', 'اردو نام (اختیاری)') },
+                    ]}
+                    onSave={(v) => {
+                      const floor = { id: `floor_${Date.now()}`, name: v.name.trim(), nameUrdu: v.nameUrdu.trim() || v.name.trim(), badgeColor: '#f59e0b' };
+                      dataService.saveFloor(floor);
+                      setFloors(dataService.getFloors());
+                      setTableFormData(prev => ({ ...prev, floorId: floor.id }));
+                    }}
+                  />
+                </div>
               </div>
 
               <div className="flex gap-2.5 pt-3">
@@ -1053,6 +1072,21 @@ export const FloorTableView: React.FC<FloorTableViewProps> = ({ onSelectTableFor
                     </option>
                   ))}
               </select>
+              <InlineAdd
+                label={t('Nayi Table Add Karein', 'نئی ٹیبل شامل کریں')}
+                title={t('Nayi Table Add Karein', 'نئی ٹیبل شامل کریں')}
+                saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                cancelLabel={t('Cancel', 'منسوخ')}
+                fields={[
+                  { key: 'label', label: t('Table Number / Label', 'ٹیبل نمبر'), required: true, placeholder: 'e.g. T-13' },
+                  { key: 'capacity', label: t('Capacity (Persons)', 'گنجائش (افراد)'), type: 'number', defaultValue: '4' },
+                ]}
+                onSave={(v) => {
+                  const tbl = createTableInline(v.label, Number(v.capacity) || 4, activeFloorId);
+                  setTables(dataService.getTables());
+                  setTargetTableId(tbl.id);
+                }}
+              />
             </div>
 
             <div className="flex gap-2 pt-2">

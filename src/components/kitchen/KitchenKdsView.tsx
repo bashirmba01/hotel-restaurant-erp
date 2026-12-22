@@ -641,7 +641,7 @@ export const KitchenKdsView: React.FC = () => {
       {/* Waiter & Order Origin Dispatch Summary Bar */}
       <div className="p-3 rounded-2xl bg-stone-900/90 border border-stone-800 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-inner">
         {/* Waiter Selector Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-scrollbar">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-scrollbar chip-scroll">
           <span className="text-[11px] text-stone-400 font-bold shrink-0 flex items-center gap-1 me-1">
             <UserCheck className="h-3.5 w-3.5 text-amber-400" />
             <span>{t('By Staff / Waiter:', 'ویٹر کے لحاظ سے:')}</span>
@@ -701,7 +701,7 @@ export const KitchenKdsView: React.FC = () => {
 
       {/* Kitchen Station Routing Bar + All-Day Batch Summary */}
       <div className="flex flex-col lg:flex-row gap-3">
-        <div className="p-2.5 rounded-2xl bg-stone-900/90 border border-stone-800 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="p-2.5 rounded-2xl bg-stone-900/90 border border-stone-800 flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] text-amber-400 font-black px-1.5 shrink-0">{t('Station:', 'اسٹیشن:')}</span>
           {([
             { id: 'all', label: t('All Stations', 'تمام کچن') },
@@ -726,7 +726,7 @@ export const KitchenKdsView: React.FC = () => {
         </div>
 
         {allDayCounts.length > 0 && (
-          <div className="flex-1 p-2.5 rounded-2xl bg-stone-900/90 border border-emerald-500/20 flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <div className="flex-1 p-2.5 rounded-2xl bg-stone-900/90 border border-emerald-500/20 flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-black text-emerald-400 shrink-0 px-1.5">{t('All-Day Prep:', 'مجموعی تیاری:')}</span>
             {allDayCounts.map((c, idx) => (
               <span key={idx} className="px-2.5 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs font-bold text-white whitespace-nowrap shrink-0">

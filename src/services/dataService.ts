@@ -182,6 +182,7 @@ const IDB_KEYS = new Set([
   'categories', 'expenses', 'raw_materials', 'banquet_bookings',
   'customers', 'held_orders', 'void_audits', 'khata_ledger', 'batch_logs',
   'settings', 'reservations', 'combos', 'wastage_log', 'wa_message_log',
+  'expense_categories', 'banquet_halls',
 ]);
 
 const PREFIX = getTenantStoragePrefix();
@@ -1929,6 +1930,56 @@ class HotelRestaurantDataService {
     list.unshift(created);
     this.setStorage('customers', list);
     return created;
+  }
+
+  /** Inline "+ Naya Customer" from POS: save (or reuse by phone) without a visit. */
+  addCustomer(name: string, phone: string): CustomerRecord {
+    const existing = phone.trim() ? this.findCustomerByPhone(phone) : undefined;
+    if (existing) return existing;
+    const created: CustomerRecord = {
+      id: `cust_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      name: name.trim(),
+      phone: phone.trim(),
+      loyaltyPoints: 0,
+      totalVisits: 0,
+      totalSpent: 0,
+      lastVisitAt: new Date().toISOString(),
+    };
+    const list = this.getCustomers();
+    list.unshift(created);
+    this.setStorage('customers', list);
+    return created;
+  }
+
+  /** Owner-added expense categories (inline add from the expense form). */
+  getCustomExpenseCategories(): { id: string; label: string }[] {
+    return this.getStorage<{ id: string; label: string }[]>('expense_categories', []);
+  }
+
+  addCustomExpenseCategory(label: string): { id: string; label: string } {
+    const clean = label.trim();
+    const list = this.getCustomExpenseCategories();
+    const found = list.find(c => c.label.toLowerCase() === clean.toLowerCase());
+    if (found) return found;
+    const created = { id: `custom_${clean.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${Date.now().toString(36)}`, label: clean };
+    list.push(created);
+    this.setStorage('expense_categories', list);
+    return created;
+  }
+
+  /** Owner-added banquet halls (inline add from the booking form). */
+  getCustomBanquetHalls(): string[] {
+    return this.getStorage<string[]>('banquet_halls', []);
+  }
+
+  addCustomBanquetHall(name: string): string {
+    const clean = name.trim();
+    const list = this.getCustomBanquetHalls();
+    if (!list.some(h => h.toLowerCase() === clean.toLowerCase())) {
+      list.push(clean);
+      this.setStorage('banquet_halls', list);
+    }
+    return clean;
   }
 
   // Hold / Park Bills

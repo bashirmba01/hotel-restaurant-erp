@@ -16,6 +16,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
 import { computeBill, computeSubtotal, resolveUnitPrice } from '../../utils/billing';
 import { KotModal } from '../restaurant/KotModal';
+import { InlineAdd, createTableInline, createRoomInline } from '../common/InlineAdd';
 import { 
   Smartphone, 
   Wifi, 
@@ -471,25 +472,25 @@ export const WaiterMobileView: React.FC = () => {
           <button
             type="button"
             onClick={() => setLoginMode('id_password')}
-            className={`flex-1 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`flex-1 min-w-0 min-h-[48px] px-2 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
               loginMode === 'id_password'
                 ? 'bg-amber-500 text-black shadow-md'
                 : 'text-stone-400 hover:text-white'
             }`}
           >
-            <Lock className="h-3.5 w-3.5" />
+            <Lock className="h-3.5 w-3.5 shrink-0" />
             <span>{t('App ID & Password Login', 'آئی ڈی و پاس ورڈ لاگ ان', 'تسجيل برقم المعرف')}</span>
           </button>
           <button
             type="button"
             onClick={() => setLoginMode('quick_pick')}
-            className={`flex-1 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`flex-1 min-w-0 min-h-[48px] px-2 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
               loginMode === 'quick_pick'
                 ? 'bg-amber-500 text-black shadow-md'
                 : 'text-stone-400 hover:text-white'
             }`}
           >
-            <User className="h-3.5 w-3.5" />
+            <User className="h-3.5 w-3.5 shrink-0" />
             <span>{t('Quick Staff Cards', 'ویٹر کارڈز فہرست', 'بطاقات النوادل')}</span>
           </button>
         </div>
@@ -896,6 +897,7 @@ export const WaiterMobileView: React.FC = () => {
               </label>
 
               {!isRoomService ? (
+                <>
                 <select
                   value={selectedTableId}
                   onChange={(e) => setSelectedTableId(e.target.value)}
@@ -907,6 +909,18 @@ export const WaiterMobileView: React.FC = () => {
                     </option>
                   ))}
                 </select>
+                <InlineAdd
+                  label={t('Nayi Table Add Karein', 'نئی ٹیبل شامل کریں')}
+                  title={t('Nayi Table Add Karein', 'نئی ٹیبل شامل کریں')}
+                  saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                  cancelLabel={t('Cancel', 'منسوخ')}
+                  fields={[
+                    { key: 'label', label: t('Table Number / Label', 'ٹیبل نمبر'), required: true, placeholder: 'e.g. T-13' },
+                    { key: 'capacity', label: t('Capacity (Persons)', 'گنجائش'), type: 'number', defaultValue: '4' },
+                  ]}
+                  onSave={(v) => { const tbl = createTableInline(v.label, Number(v.capacity) || 4); setSelectedTableId(tbl.id); }}
+                />
+                </>
               ) : (
                 <select
                   value={roomNumberInput}
@@ -923,6 +937,21 @@ export const WaiterMobileView: React.FC = () => {
                     <option value="101">{t('Room 101', 'کمرہ 101')}</option>
                   )}
                 </select>
+              )}
+              {isRoomService && (
+                <InlineAdd
+                  label={t('Naya Room Add Karein', 'نیا کمرہ شامل کریں')}
+                  title={t('Naya Room Add Karein', 'نیا کمرہ شامل کریں')}
+                  saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                  cancelLabel={t('Cancel', 'منسوخ')}
+                  fields={[{ key: 'room', label: t('Room Number', 'کمرہ نمبر'), required: true, placeholder: 'e.g. 205' }]}
+                  onSave={(v) => {
+                    const res = createRoomInline(v.room);
+                    if (!res.ok) return res.error;
+                    dataService.updateRoomStatus(dataService.getHotelRooms().find(r => r.roomNumber === v.room.trim())!.id, 'occupied');
+                    setRoomNumberInput(v.room.trim());
+                  }}
+                />
               )}
             </div>
 
