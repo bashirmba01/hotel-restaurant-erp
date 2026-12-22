@@ -324,7 +324,7 @@ export const HotelRoomsView: React.FC = () => {
                 {room.status === 'available' && (
                   <button
                     onClick={() => handleToggleRoomStatus(room.id, 'maintenance')}
-                    className="w-full py-2 rounded-2xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs cursor-pointer"
+                    className="w-full min-h-[44px] py-2.5 rounded-2xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs cursor-pointer"
                   >
                     {t('Send to Maintenance', 'مرمت کے لیے بھیجیں')}
                   </button>
