@@ -129,7 +129,7 @@ const qrGuest = src('src/components/restaurant/QrGuestMenuView.tsx');
 check('viewport meta device-width', src('index.html').includes('width=device-width'));
 check('CSS no page-level horizontal overflow', css.includes('overflow-x: clip'));
 check('CSS modal containment 95vw/92dvh', css.includes('max-width: min(95vw, 100%)') && css.includes('max-height: 92dvh'));
-check('CSS touch targets >=40px mobile', /@media \(max-width: 767\.98px\)[\s\S]{0,900}min-height: 40px/.test(css));
+check('CSS touch targets >=44px mobile', /@media \(max-width: 767\.98px\)[\s\S]{0,1200}min-height: 44px/.test(css));
 check('CSS inputs 16px no iOS zoom', css.includes('font-size: 16px !important'));
 check('CSS sticky table column helper', css.includes('.sticky-col'));
 check('sidebar hamburger drawer exists', sidebar.includes('drawerOpen') && sidebar.includes('<Menu'));
@@ -167,7 +167,7 @@ check('Banquet KPI grid wraps', banquet.includes('grid grid-cols-2 lg:grid-cols-
 check('Khata KPI grid wraps', khata.includes('grid grid-cols-2 sm:grid-cols-3'));
 check('Sparkline scales to card width', charts.includes('w-full max-w-[96px]'));
 check('Donut stacks on phones', charts.includes('flex-col items-start gap-3 min-[480px]:flex-row'));
-check('Hourly labels alternate on phones', charts.includes('hidden min-[520px]:block'));
+check('Hourly labels short (no AM/PM overlap)', charts.includes("replace(/\\s?(AM|PM)$/i, '')"));
 check('Rush chart labels thinned + tooltip clamped', dash.includes("chartTab !== 'rush' || idx % 2 === 0") && dash.includes('clamp(3.75rem'));
 check('Waiter cart bar clears bottom nav', waiter.includes('bottom-[calc(4.5rem+env(safe-area-inset-bottom))]') && waiter.includes('grid grid-cols-2 sm:grid-cols-3'));
 check('QR guest cart bar >=56px', qrGuest.includes('min-h-[56px]'));
@@ -789,6 +789,22 @@ check('WA-54 Roman Urdu per-event labels', langSrcSbg.includes("'Order Ready tem
 const appSrcTA = src('src/App.tsx');
 check('session restore re-checks on mount (missed db_ready race)', appSrcTA.includes('restoreSession();') && appSrcTA.includes('restoreTimer') && appSrcTA.includes('restoreTries'));
 check('session restore poll is bounded + cleaned up', appSrcTA.includes('restoreTries >= 25') && appSrcTA.includes('window.clearInterval(restoreTimer)'));
+
+// UI sweep 2026-12-22: clipped/stacked buttons + inline-add hard rule
+const inlineAddSrc = src('src/components/common/InlineAdd.tsx');
+check('UI-1 inline-add component saves+selects without unmounting form', inlineAddSrc.includes('InlineAdd') && inlineAddSrc.includes('createTableInline') && inlineAddSrc.includes('createStaffInline'));
+check('UI-2 POS inline add: waiter/table/room/rider/customer/category/ingredient', ['Naya Waiter Add Karein','Nayi Table Add Karein','Naya Room Add Karein','Naya Rider Add Karein','Naya Customer Add Karein','Nayi Category Add Karein','Naya Ingredient Add Karein'].every(x => pos.includes(x)));
+check('UI-3 POS cart moves to inline-added table (order never lost)', pos.includes('moveCartToKeyRef') && pos.includes('posCartStore.clear(outgoingKey)'));
+check('UI-4 floor section + shift table inline add', src('src/components/restaurant/FloorTableView.tsx').includes('Naya Hall / Section Add Karein'));
+check('UI-5 expense category + banquet hall inline add persist', ds.includes('addCustomExpenseCategory') && ds.includes('addCustomBanquetHall') && ds.includes("'expense_categories'") && ds.includes("'banquet_halls'"));
+check('UI-6 advanced inline add dish/ingredient/table/customer', ['Nayi Dish Add Karein','Naya Ingredient Add Karein','Nayi Table Add Karein','Naya Customer Add Karein'].every(x => src('src/components/advanced/AdvancedOpsView.tsx').includes(x)));
+check('UI-7 waiter app table/room inline add', src('src/components/waiter/WaiterMobileView.tsx').includes('Nayi Table Add Karein') && src('src/components/waiter/WaiterMobileView.tsx').includes('Naya Room Add Karein'));
+check('UI-8 floor edit/delete beside tab, never stacked over label', !src('src/components/restaurant/FloorTableView.tsx').includes('absolute -top-2 -end-1'));
+check('UI-9 chip rows wrap/fade instead of clipping mid-button', css.includes('.chip-scroll') && src('src/components/expenses/ExpenseManagementView.tsx').includes('flex flex-wrap items-center gap-1.5 pb-1'));
+check('UI-10 coarse-pointer 44px targets (tablet/waiter)', css.includes('@media (pointer: coarse)'));
+check('UI-11 customer/party/supplier datalists', pos.includes('pos-known-customers') && src('src/components/khata/KhataLedgerView.tsx').includes('khata-known-parties') && src('src/components/inventory/RawMaterialInventoryView.tsx').includes('inventory-known-suppliers'));
+check('UI-12 addCustomer dedupes by phone', ds.includes('addCustomer(name: string, phone: string)') && ds.includes('findCustomerByPhone(phone)'));
+
 
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);
