@@ -27,6 +27,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { formatMoney } from '../../utils/money';
+import { InlineAdd } from '../common/InlineAdd';
 
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 const nextReceiptNumber = () => {
@@ -71,6 +72,7 @@ export const ExpenseManagementView: React.FC = () => {
     recordedBy: 'Admin / Cashier'
   });
 
+  const [customCats, setCustomCats] = useState(() => dataService.getCustomExpenseCategories());
   const todayStr = localToday();
   const currentMonthStr = todayStr.slice(0, 7);
 
@@ -172,7 +174,8 @@ export const ExpenseManagementView: React.FC = () => {
       rent: { label: 'Building Rent', labelUrdu: 'عمارت کا کرایہ', color: 'bg-red-500/15 text-red-400 border-red-500/30' },
       miscellaneous: { label: 'Miscellaneous', labelUrdu: 'متفرق اخراجات', color: 'bg-stone-500/15 text-stone-400 border-stone-500/30' }
     };
-    return map[cat] || { label: cat, labelUrdu: cat, color: 'bg-stone-800 text-stone-300' };
+    const custom = dataService.getCustomExpenseCategories().find(c => c.id === cat);
+    return map[cat] || { label: custom?.label || cat, labelUrdu: custom?.label || cat, color: 'bg-stone-800 text-stone-300 border-stone-700' };
   };
 
   const CATEGORIES_LIST: { id: ExpenseCategory; label: string; labelUrdu: string }[] = [
@@ -186,6 +189,7 @@ export const ExpenseManagementView: React.FC = () => {
     { id: 'maintenance_repairs', label: 'Repairs & Maintenance', labelUrdu: 'مرمت و مینٹیننس' },
     { id: 'rent', label: 'Building Rent', labelUrdu: 'کرایہ' },
     { id: 'miscellaneous', label: 'Miscellaneous', labelUrdu: 'متفرق' },
+    ...customCats.map(c => ({ id: c.id as ExpenseCategory, label: c.label, labelUrdu: c.label })),
   ];
 
   return (
@@ -336,7 +340,7 @@ export const ExpenseManagementView: React.FC = () => {
         </div>
 
         {/* Category Filter Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-scrollbar">
+        <div className="flex flex-wrap items-center gap-1.5 pb-1">
           <button
             onClick={() => setSelectedCategory('all')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer border ${
@@ -523,6 +527,20 @@ export const ExpenseManagementView: React.FC = () => {
                       </option>
                     ))}
                   </select>
+                  <div className="mt-1.5">
+                    <InlineAdd
+                      label={t('Nayi Category Add Karein', 'نئی کیٹیگری شامل کریں')}
+                      title={t('Nayi Category Add Karein', 'نئی کیٹیگری شامل کریں')}
+                      saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                      cancelLabel={t('Cancel', 'منسوخ')}
+                      fields={[{ key: 'name', label: t('Category Name', 'کیٹیگری کا نام'), required: true, placeholder: 'e.g. Generator Diesel' }]}
+                      onSave={(v) => {
+                        const cat = dataService.addCustomExpenseCategory(v.name);
+                        setCustomCats(dataService.getCustomExpenseCategories());
+                        setFormData(prev => ({ ...prev, category: cat.id as ExpenseCategory }));
+                      }}
+                    />
+                  </div>
                 </div>
 
                 <div>
@@ -563,11 +581,17 @@ export const ExpenseManagementView: React.FC = () => {
                   </label>
                   <input
                     type="text"
+                    list="expense-known-suppliers"
                     placeholder="e.g. Haji Poultry, Sabzi Mandi"
                     value={formData.paidTo}
                     onChange={e => setFormData({ ...formData, paidTo: e.target.value })}
                     className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-white"
                   />
+                  <datalist id="expense-known-suppliers">
+                    {[...new Set([...expenses.map(e => e.paidTo).filter(Boolean), ...dataService.getRawMaterials().map(r => r.supplier).filter(Boolean)])].map(name => (
+                      <option key={name as string} value={name as string} />
+                    ))}
+                  </datalist>
                 </div>
               </div>
 
