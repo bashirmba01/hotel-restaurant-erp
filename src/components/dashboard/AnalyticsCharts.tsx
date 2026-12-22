@@ -161,7 +161,7 @@ export const HourlyBars: React.FC<{ buckets: { hour: string; orders: number; pea
               animationDelay: `${i * 40}ms`,
             }}
           />
-          <span className={`text-[11px] font-bold text-stone-400 whitespace-nowrap ${i % 2 === 1 ? 'hidden min-[520px]:block' : ''}`}>{b.hour.replace(' ', '\u00a0')}</span>
+          <span className="text-[11px] font-bold text-stone-400 whitespace-nowrap">{b.hour.replace(/\s?(AM|PM)$/i, '')}</span>
         </div>
       ))}
     </div>
