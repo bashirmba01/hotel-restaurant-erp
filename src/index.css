@@ -378,6 +378,33 @@ html:not(.dark) ::-webkit-scrollbar-thumb:hover {
 }
 
 /* Thermal Receipt Print Styles */
+/* Tablet / touch laptops (waiter + KDS screens): 44px targets at any width */
+@media (pointer: coarse) {
+  button,
+  [role="button"],
+  select {
+    min-height: 44px;
+  }
+}
+
+/* Horizontally scrollable chip rows: fade the trailing edge so a clipped
+   chip reads as "scroll for more", never as a broken/cut button. */
+.chip-scroll {
+  scroll-padding-inline: 0.5rem;
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+}
+[dir="rtl"] .chip-scroll {
+  -webkit-mask-image: linear-gradient(to left, black calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to left, black calc(100% - 28px), transparent);
+}
+
+/* Visible keyboard focus everywhere (UI/UX checklist) */
+:focus-visible {
+  outline: 2px solid #10b981;
+  outline-offset: 2px;
+}
+
 @media print {
   body * {
     visibility: hidden;
@@ -989,18 +1016,20 @@ img, svg, video, canvas {
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  /* Touch targets: primary actions at least 40px tall */
+  /* Touch targets: primary actions at least 44px tall (waiter/tablet use).
+     NOTE: this block is unlayered, so it wins over Tailwind layered
+     min-h-[40px] utilities on phones — that is intentional. */
   button,
   [role="button"],
   select {
-    min-height: 40px;
+    min-height: 44px;
   }
   .fixed.inset-0 button {
     min-width: 40px;
   }
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
   textarea {
-    min-height: 40px;
+    min-height: 44px;
     /* 16px prevents iOS Safari focus auto-zoom */
     font-size: 16px !important;
   }
