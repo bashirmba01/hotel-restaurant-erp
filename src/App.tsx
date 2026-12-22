@@ -370,7 +370,7 @@ const AppContent: React.FC = () => {
         </div>
       </div>
       {/* Main Viewport - Large Full Desktop ERP (overflow-x-clip keeps sticky cart drawer working) */}
-      <main className="flex-1 w-full max-w-[1920px] 2xl:max-w-none mx-auto px-3 sm:px-6 2xl:px-10 py-3 sm:py-5 pb-24 lg:pb-8 overflow-x-clip">
+      <main className="flex-1 w-full max-w-[1920px] 2xl:max-w-none mx-auto px-3 sm:px-6 2xl:px-10 py-3 sm:py-5 pb-40 lg:pb-28 overflow-x-clip">
       <div key={activeTab} className="page-enter">
       <ViewErrorBoundary resetKey={activeTab}>
       <Suspense fallback={<ViewLoading />}>
