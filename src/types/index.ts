@@ -474,8 +474,8 @@ export interface WaMessageLogEntry {
   at: string;
 }
 
-export type ExpenseCategory = 
-  | 'raw_meat' 
+export type ExpenseCategory =
+  | 'raw_meat'
   | 'vegetables' 
   | 'dairy_milk' 
   | 'groceries_spices' 
@@ -484,7 +484,8 @@ export type ExpenseCategory =
   | 'maintenance_repairs' 
   | 'packaging_disposables' 
   | 'rent' 
-  | 'miscellaneous';
+  | 'miscellaneous'
+  | (string & {}); // owner-added categories via inline add
 
 export interface ExpenseItem {
   id: string;
