@@ -6,6 +6,7 @@ import {
 import { dataService } from '../../services/dataService';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatMoney } from '../../utils/money';
+import { InlineAdd, createTableInline, createDishInline, createRawInline } from '../common/InlineAdd';
 import { buildReservationConfirmParams, buildReservationConfirmText, resolveWaAutoSend } from '../../utils/whatsappCloud';
 import {
   computeDishCost, foodCostBand, foodCostSummary, suggestedPrice,
@@ -273,10 +274,27 @@ const CostingTab: React.FC<any> = ({ menuItems, rawMaterials, orders, money, isE
                 </button>
               </div>
             ))}
-            <button type="button" onClick={() => setBomDraft(prev => [...prev, { rawMaterialId: '', rawMaterialName: '', qtyRequired: 0, unit: 'kg' }])}
-              className="min-h-[44px] px-4 py-2 rounded-xl border border-dashed border-stone-400 dark:border-stone-600 text-sm font-black cursor-pointer inline-flex items-center gap-2">
-              <Plus className="h-4 w-4" />{t('Add Ingredient', 'جز شامل کریں', 'إضافة مكون')}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setBomDraft(prev => [...prev, { rawMaterialId: '', rawMaterialName: '', qtyRequired: 0, unit: 'kg' }])}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-dashed border-stone-400 dark:border-stone-600 text-sm font-black cursor-pointer inline-flex items-center gap-2">
+                <Plus className="h-4 w-4" />{t('Add Ingredient', 'جز شامل کریں', 'إضافة مكون')}
+              </button>
+              <InlineAdd
+                label={t('Naya Ingredient Add Karein', 'نیا اجزاء شامل کریں')}
+                title={t('Naya Ingredient Add Karein', 'نیا اجزاء شامل کریں')}
+                saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                cancelLabel={t('Cancel', 'منسوخ')}
+                fields={[
+                  { key: 'name', label: t('Ingredient Name', 'اجزاء کا نام'), required: true },
+                  { key: 'unit', label: t('Unit', 'یونٹ'), type: 'select', options: ['kg','g','liter','ml','piece','packet'].map(u => ({ value: u, label: u })) },
+                ]}
+                onSave={(v) => {
+                  const raw = createRawInline(v.name, v.unit as any);
+                  onSaved?.();
+                  setBomDraft(prev => [...prev, { rawMaterialId: raw.id, rawMaterialName: raw.name, qtyRequired: 0.1, unit: raw.unit }]);
+                }}
+              />
+            </div>
             {(() => {
               const draftCost = computeDishCost({ ...editDish, recipeBOM: bomDraft.filter(b => b.rawMaterialId) }, rawMaterials);
               return (
@@ -511,7 +529,22 @@ const ReservationsTab: React.FC<any> = ({ reservations, tables, orders, isEn, t,
         <h3 className="font-black">{t('New Reservation / Waitlist', 'نئی ریزرویشن', 'حجز جديد')}</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           <div><label className={labelCls}>{t('Customer Name', 'نام', 'الاسم')}</label>
-            <input value={form.customerName} onChange={e => setForm({ ...form, customerName: e.target.value })} className={inputCls} /></div>
+            <input value={form.customerName} list="adv-known-customers" onChange={e => setForm({ ...form, customerName: e.target.value })} className={inputCls} />
+            <datalist id="adv-known-customers">{dataService.getCustomers().map(c => <option key={c.id} value={c.name}>{c.phone}</option>)}</datalist>
+            <div className="mt-1.5">
+              <InlineAdd
+                label={t('Naya Customer Add Karein', 'نیا کسٹمر شامل کریں')}
+                title={t('Naya Customer Add Karein', 'نیا کسٹمر شامل کریں')}
+                saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                cancelLabel={t('Cancel', 'منسوخ')}
+                fields={[
+                  { key: 'name', label: t('Customer Name', 'کسٹمر کا نام'), required: true },
+                  { key: 'phone', label: t('Phone / WhatsApp', 'فون / واٹس ایپ'), type: 'tel', required: true },
+                ]}
+                onSave={(v) => { const c = dataService.addCustomer(v.name, v.phone); setForm(prev => ({ ...prev, customerName: c.name, customerPhone: c.phone })); }}
+              />
+            </div>
+          </div>
           <div><label className={labelCls}>{t('Phone', 'فون', 'الهاتف')}</label>
             <input value={form.customerPhone} onChange={e => setForm({ ...form, customerPhone: e.target.value })} className={inputCls} inputMode="tel" /></div>
           <div><label className={labelCls}>{t('Party Size', 'افراد', 'عدد الضيوف')}</label>
@@ -520,7 +553,21 @@ const ReservationsTab: React.FC<any> = ({ reservations, tables, orders, isEn, t,
             <select value={form.tableId} onChange={e => setForm({ ...form, tableId: e.target.value })} className={inputCls}>
               <option value="">{t('Any / assign later', 'بعد میں', 'لاحقًا')}</option>
               {tables.map((tb: any) => <option key={tb.id} value={tb.id}>{tb.tableNumber} ({tb.capacity}) — {tb.status}</option>)}
-            </select></div>
+            </select>
+            <div className="mt-1.5">
+              <InlineAdd
+                label={t('Nayi Table Add Karein', 'نئی ٹیبل شامل کریں')}
+                title={t('Nayi Table Add Karein', 'نئی ٹیبل شامل کریں')}
+                saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                cancelLabel={t('Cancel', 'منسوخ')}
+                fields={[
+                  { key: 'label', label: t('Table Number / Label', 'ٹیبل نمبر'), required: true, placeholder: 'e.g. T-13' },
+                  { key: 'capacity', label: t('Capacity (Persons)', 'گنجائش'), type: 'number', defaultValue: '4' },
+                ]}
+                onSave={(v) => { const tbl = createTableInline(v.label, Number(v.capacity) || 4); onSaved?.(); setForm(prev => ({ ...prev, tableId: tbl.id })); }}
+              />
+            </div>
+          </div>
           <div><label className={labelCls}>{t('Date', 'تاریخ', 'التاريخ')}</label>
             <input type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} className={inputCls} /></div>
           <div><label className={labelCls}>{t('Time', 'وقت', 'الوقت')}</label>
@@ -723,10 +770,27 @@ const CombosTab: React.FC<any> = ({ combos, menuItems, rawMaterials, money, isEn
                     className="min-h-[44px] min-w-[44px] p-2 rounded-xl bg-rose-500/10 text-rose-500 border border-rose-500/30 cursor-pointer inline-flex items-center justify-center"><Trash2 className="h-4 w-4" /></button>
                 </div>
               ))}
-              <button type="button" onClick={() => setDraft({ items: [...draft.items, { menuItemId: '', qty: 1 }] })}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-dashed border-stone-400 dark:border-stone-600 text-sm font-black cursor-pointer inline-flex items-center gap-2">
-                <Plus className="h-4 w-4" />{t('Add Item', 'آئٹم شامل کریں', 'إضافة صنف')}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setDraft({ items: [...draft.items, { menuItemId: '', qty: 1 }] })}
+                  className="min-h-[44px] px-4 py-2 rounded-xl border border-dashed border-stone-400 dark:border-stone-600 text-sm font-black cursor-pointer inline-flex items-center gap-2">
+                  <Plus className="h-4 w-4" />{t('Add Item', 'آئٹم شامل کریں', 'إضافة صنف')}
+                </button>
+                <InlineAdd
+                  label={t('Nayi Dish Add Karein', 'نئی ڈش شامل کریں')}
+                  title={t('Nayi Dish Add Karein', 'نئی ڈش شامل کریں')}
+                  saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                  cancelLabel={t('Cancel', 'منسوخ')}
+                  fields={[
+                    { key: 'name', label: t('Dish Name', 'ڈش کا نام'), required: true },
+                    { key: 'price', label: t('Price (Rs)', 'قیمت (روپے)'), type: 'number', required: true },
+                  ]}
+                  onSave={(v) => {
+                    const dish = createDishInline(v.name, Number(v.price) || 0);
+                    onSaved?.();
+                    setDraft({ items: [...draft.items, { menuItemId: dish.id, qty: 1 }] });
+                  }}
+                />
+              </div>
             </div>
             <p className="text-sm font-bold">
               {t('Regular total', 'عام کل', 'المجموع')}: <span className="money-num">{money(comboRegularPrice(draft, menuItems))}</span>
@@ -813,13 +877,41 @@ const WastageTab: React.FC<any> = ({ wastage, rawMaterials, menuItems, orders, m
               <select value={form.menuItemId} onChange={e => setForm({ ...form, menuItemId: e.target.value })} className={inputCls}>
                 <option value="">—</option>
                 {menuItems.map((m: MenuItem) => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select></div>
+              </select>
+              <div className="mt-1.5">
+                <InlineAdd
+                  label={t('Nayi Dish Add Karein', 'نئی ڈش شامل کریں')}
+                  title={t('Nayi Dish Add Karein', 'نئی ڈش شامل کریں')}
+                  saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                  cancelLabel={t('Cancel', 'منسوخ')}
+                  fields={[
+                    { key: 'name', label: t('Dish Name', 'ڈش کا نام'), required: true },
+                    { key: 'price', label: t('Price (Rs)', 'قیمت (روپے)'), type: 'number', required: true },
+                  ]}
+                  onSave={(v) => { const dish = createDishInline(v.name, Number(v.price) || 0); onSaved?.(); setForm(prev => ({ ...prev, menuItemId: dish.id })); }}
+                />
+              </div>
+            </div>
           ) : (
             <div><label className={labelCls}>{t('Raw Material', 'خام مال', 'المادة الخام')}</label>
               <select value={form.rawMaterialId} onChange={e => setForm({ ...form, rawMaterialId: e.target.value })} className={inputCls}>
                 <option value="">—</option>
                 {rawMaterials.map((r: any) => <option key={r.id} value={r.id}>{r.name} ({r.currentStock} {r.unit})</option>)}
-              </select></div>
+              </select>
+              <div className="mt-1.5">
+                <InlineAdd
+                  label={t('Naya Ingredient Add Karein', 'نیا اجزاء شامل کریں')}
+                  title={t('Naya Ingredient Add Karein', 'نیا اجزاء شامل کریں')}
+                  saveLabel={t('Save & Select', 'محفوظ کر کے منتخب کریں')}
+                  cancelLabel={t('Cancel', 'منسوخ')}
+                  fields={[
+                    { key: 'name', label: t('Ingredient Name', 'اجزاء کا نام'), required: true },
+                    { key: 'unit', label: t('Unit', 'یونٹ'), type: 'select', options: ['kg','g','liter','ml','piece','packet'].map(u => ({ value: u, label: u })) },
+                  ]}
+                  onSave={(v) => { const raw = createRawInline(v.name, v.unit as any); onSaved?.(); setForm(prev => ({ ...prev, rawMaterialId: raw.id })); }}
+                />
+              </div>
+            </div>
           )}
           <div><label className={labelCls}>{t('Quantity', 'مقدار', 'الكمية')} ({unit})</label>
             <input type="number" min={0} step="0.01" value={form.qty} onChange={e => setForm({ ...form, qty: Number(e.target.value) || 0 })} className={inputCls} /></div>
