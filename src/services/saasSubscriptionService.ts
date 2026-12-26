@@ -282,6 +282,9 @@ class RestaurantSaasSubscriptionService {
   }
 
   public async syncSaasDomainStatus(): Promise<{ online: boolean; updated?: boolean }> {
+    // Recovery-key gate open: background/interval sync must not unlock
+    // (and unmount the key screen) before the user saves the key.
+    if (this.recoveryGatePending) return { online: true, updated: false };
     if (!isRestaurantCloudSaasMode() || typeof navigator === 'undefined' || !navigator.onLine) {
       return { online: false };
     }
@@ -343,7 +346,7 @@ class RestaurantSaasSubscriptionService {
     }
   }
 
-  public async startTrial(clientName?: string): Promise<{ success: boolean; message: string }> {
+  public async startTrial(clientName?: string): Promise<{ success: boolean; message: string; recoveryKey?: string }> {
     const domain = getRestaurantTenantDomain();
     try {
       const res = await fetch(`${CLOUD_BACKEND_URL}/api/saas/start-trial`, {
@@ -359,8 +362,12 @@ class RestaurantSaasSubscriptionService {
       if (!res.ok || !data.ok) {
         return { success: false, message: data.message || 'Trial cannot be started for this domain.' };
       }
-      await this.syncSaasDomainStatus();
-      return { success: true, message: data.message || '1-Month (30-Day) Free Trial activated!' };
+      // Recovery-key gate: with a one-time key in the response, defer
+      // sync/unlock until the gated key screen is confirmed, else this
+      // screen unmounts before the key can be read.
+      if (data.recoveryKey) this.recoveryGatePending = true;
+      else await this.syncSaasDomainStatus();
+      return { success: true, message: data.message || '1-Month (30-Day) Free Trial activated!', recoveryKey: data.recoveryKey || undefined };
     } catch {
       return { success: false, message: 'Server unreachable. Please try again.' };
     }
@@ -464,7 +471,7 @@ class RestaurantSaasSubscriptionService {
     username?: string;
     newPassword: string;
     recoveryToken?: string;
-  }): Promise<{ ok: boolean; message: string }> {
+  }): Promise<{ ok: boolean; message: string; recoveryKey?: string }> {
     const domain = getRestaurantTenantDomain();
     try {
       const res = await fetch(`${CLOUD_BACKEND_URL}/api/saas/update-tenant-password`, {
@@ -479,11 +486,42 @@ class RestaurantSaasSubscriptionService {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.ok) {
-        return { ok: true, message: data.message || 'Password updated successfully!' };
+        // Backend rotates the recovery key here, returned once — the
+        // caller MUST show it on the gated screen before login.
+        return { ok: true, message: data.message || 'Password updated successfully!', recoveryKey: data.recoveryKey || undefined };
       }
       return { ok: false, message: data?.message || 'Could not update password. Please verify recovery key again.' };
     } catch {
       return { ok: false, message: 'Server unreachable while saving new password.' };
+    }
+  }
+
+  /**
+   * Self-service recovery-key rotation (Settings, admin only). Server
+   * stores only the hash, so the existing key can never be re-shown;
+   * username+password re-entry mints a NEW key, old one dies.
+   */
+  private recoveryGatePending = false;
+
+  /** Called by the gated key screen's proceed button before sync/unlock. */
+  public clearRecoveryGate(): void {
+    this.recoveryGatePending = false;
+  }
+
+  public async rotateRecoveryKey(username: string, password: string): Promise<{ success: boolean; message: string; recoveryKey?: string }> {
+    try {
+      const res = await fetch(`${CLOUD_BACKEND_URL}/api/saas/rotate-recovery-key`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ domain: getRestaurantTenantDomain(), username: username.trim().toLowerCase(), password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.recoveryKey) {
+        return { success: false, message: data?.message || data?.error || 'Recovery Key nahi ban saki — username/password check karein' };
+      }
+      return { success: true, message: data.message || 'Nayi Recovery Key ban gayi hai', recoveryKey: data.recoveryKey };
+    } catch {
+      return { success: false, message: 'Server se rabta nahi ho saka — dobara koshish karein' };
     }
   }
 }
