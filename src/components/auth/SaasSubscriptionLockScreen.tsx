@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Lock, KeyRound, RefreshCw, Rocket, CheckCircle2, AlertCircle, Globe, MessageCircle, Eye, EyeOff } from 'lucide-react';
 import { getRestaurantTenantDomain, restaurantSaasService, RestaurantSaasCache } from '../../services/saasSubscriptionService';
 import { useLanguage } from '../../context/LanguageContext';
+import { RecoveryKeyGateOverlay } from './RecoveryKeyGate';
 
 interface Props {
   cache: RestaurantSaasCache | null;
@@ -17,6 +18,7 @@ export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked 
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [pendingRecoveryKey, setPendingRecoveryKey] = useState('');
 
   const isRevoked = Boolean(cache?.isRevoked || cache?.status === 'revoked');
   const ipTrialUsed = Boolean(cache?.ipTrialUsed);
@@ -47,7 +49,10 @@ export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked 
     setStatusMsg(null);
     const res = await restaurantSaasService.startTrial(cache?.clientName);
     setLoading(false);
-    if (res.success) {
+    if (res.success && res.recoveryKey) {
+      setStatusMsg({ type: 'ok', text: res.message });
+      setPendingRecoveryKey(res.recoveryKey);
+    } else if (res.success) {
       setStatusMsg({ type: 'ok', text: res.message });
       onUnlocked();
     } else {
@@ -69,6 +74,22 @@ export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked 
       setStatusMsg({ type: 'err', text: res.message });
     }
   };
+
+  if (pendingRecoveryKey) {
+    return (
+      <RecoveryKeyGateOverlay
+        recoveryKey={pendingRecoveryKey}
+        heading="Aap ki Recovery Key"
+        proceedLabel="Portal Mein Jayein"
+        onProceed={async () => {
+          setPendingRecoveryKey('');
+          restaurantSaasService.clearRecoveryGate();
+          await restaurantSaasService.syncSaasDomainStatus();
+          onUnlocked();
+        }}
+      />
+    );
+  }
 
   return (
     <div className="preserve-dark min-h-screen bg-stone-950 text-stone-100 flex items-center justify-center p-4 font-['Outfit',sans-serif]">
