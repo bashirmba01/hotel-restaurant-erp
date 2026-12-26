@@ -8,6 +8,7 @@ import { processLogoFile, clampLogoScale, logoHeightPx, LOGO_SCALE_MIN, LOGO_SCA
 import { resolveSlipHeader, brandNameFontPx, clampBrandNameScale, clampHeaderImageScale, headerAlignClass, headerFlexJustifyClass, BRAND_NAME_SCALE_MIN, BRAND_NAME_SCALE_MAX, HEADER_IMAGE_SCALE_MIN, HEADER_IMAGE_SCALE_MAX } from '../../utils/slipHeader';
 import { resolveSidebarBg, resolveSidebarBrandName, clampSidebarBgVisibility, normalizeSidebarBgMode, SIDEBAR_BG_VISIBILITY_MIN, SIDEBAR_BG_VISIBILITY_MAX, SidebarBgMode } from '../../utils/sidebarBg';
 import { SidebarBgArt } from '../layout/SidebarBgArt';
+import { RecoveryKeyGateOverlay, RecoveryKeySettingsCard } from '../auth/RecoveryKeyGate';
 import { normalizePhone } from '../../utils/whatsappCloud';
 import {
   Settings,
@@ -86,6 +87,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
   const [confirmAdminPwd, setConfirmAdminPwd] = useState('');
   const [currentAdminPwd, setCurrentAdminPwd] = useState('');
   const [pwdUpdateMsg, setPwdUpdateMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const [rotatedRecoveryKey, setRotatedRecoveryKey] = useState('');
 
   // WhatsApp Cloud API alerts (admin/owner only). The token lives in its
   // own state and is never rendered back: blank input = keep saved token.
@@ -198,6 +200,7 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
           setPwdUpdateMsg({ ok: false, text: d?.error || (isEn ? 'Cloud password change failed — nothing was changed.' : 'کلاؤڈ پاس ورڈ تبدیلی ناکام — کچھ تبدیل نہیں ہوا۔') });
           return;
         }
+        if (d?.recoveryKey) setRotatedRecoveryKey(d.recoveryKey);
       } catch {
         setPwdUpdateMsg({ ok: false, text: isEn ? 'Server unreachable — password NOT changed. Try again when online.' : 'سرور دستیاب نہیں — پاس ورڈ تبدیل نہیں ہوا۔' });
         return;
@@ -2219,6 +2222,21 @@ export const RestaurantSettingsView: React.FC<RestaurantSettingsViewProps> = ({ 
           </div>
         )}
       </div>
+
+      {/* Recovery Key card (admin only): hash-only on server, rotate with re-entry */}
+      <RecoveryKeySettingsCard
+        isAdmin={dataService.getCurrentUser()?.role === 'admin'}
+        defaultUsername={(dataService.getEmployees().find(e => e.role === 'admin') as any)?.username || 'admin'}
+        onRotate={(u, p) => restaurantSaasService.rotateRecoveryKey(u, p)}
+      />
+      {rotatedRecoveryKey && (
+        <RecoveryKeyGateOverlay
+          recoveryKey={rotatedRecoveryKey}
+          heading="Aap ki Nayi Recovery Key"
+          proceedLabel="Band Karein"
+          onProceed={() => setRotatedRecoveryKey('')}
+        />
+      )}
     </div>
   );
 };
