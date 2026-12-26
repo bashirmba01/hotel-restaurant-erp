@@ -21,6 +21,7 @@ import { restaurantSaasService, getRestaurantTenantDomain } from '../../services
 import { useLanguage, Language } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { logoHeightPx } from '../../utils/logoImage';
+import { RecoveryKeyGateOverlay } from './RecoveryKeyGate';
 
 interface RestaurantLoginViewProps {
   onLoginSuccess: (user: Employee) => void;
@@ -50,6 +51,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
   const [recoveryNewPwd, setRecoveryNewPwd] = useState<string>('');
   const [recoveryMsg, setRecoveryMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [recoveryBusy, setRecoveryBusy] = useState<boolean>(false);
+  const [pendingRecoveryKey, setPendingRecoveryKey] = useState<{ key: string; proceed: () => void } | null>(null);
   // ONE authoritative configured check: a local credential verifier / the
   // persisted configured flag, OR a provisioned cloud tenant (its admin
   // password lives server-side and verify-tenant-login authenticates it).
@@ -194,14 +196,21 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
       setRecoveryMsg({ ok: false, text: res.message || 'Password too short.' });
       return;
     }
-    setLoginId(res.username || 'admin');
-    // Never echo a recovered password back into the login form state.
-    setPassword('');
-    setRecoveryNewPwd('');
-    setRecoveryToken('');
-    setShowRecovery(false);
-    setMode('owner');
-    setErrorMessage('');
+    const finishReset = () => {
+      setLoginId(res.username || 'admin');
+      // Never echo a recovered password back into the login form state.
+      setPassword('');
+      setRecoveryNewPwd('');
+      setRecoveryToken('');
+      setShowRecovery(false);
+      setMode('owner');
+      setErrorMessage('');
+    };
+    if (up.recoveryKey) {
+      setPendingRecoveryKey({ key: up.recoveryKey, proceed: finishReset });
+    } else {
+      finishReset();
+    }
   };
 
   // Shared login attempt (cloud SaaS verify first, then local verifier).
@@ -388,6 +397,17 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
 
   const initials = (name: string) =>
     name.trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0).toUpperCase()).join('') || '?';
+
+  if (pendingRecoveryKey) {
+    return (
+      <RecoveryKeyGateOverlay
+        recoveryKey={pendingRecoveryKey.key}
+        heading="Aap ki Nayi Recovery Key"
+        proceedLabel="Login Par Jayein"
+        onProceed={() => { const p = pendingRecoveryKey.proceed; setPendingRecoveryKey(null); p(); }}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-stone-950 text-stone-100 flex flex-col selection:bg-emerald-500 selection:text-black font-['Outfit',sans-serif] relative overflow-x-hidden">
