@@ -26,11 +26,14 @@ export function getRestaurantTenantDomain(): string {
     const pt = params.get('tenant');
     if (pt && pt.trim()) {
       const clean = pt.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0];
-      try { sessionStorage.setItem('mba_restaurant_tenant', clean); } catch {}
+      try {
+        sessionStorage.setItem('mba_restaurant_tenant', clean);
+        localStorage.setItem('mba_restaurant_tenant', clean);
+      } catch {}
       return clean;
     }
     try {
-      const st = sessionStorage.getItem('mba_restaurant_tenant');
+      const st = sessionStorage.getItem('mba_restaurant_tenant') || localStorage.getItem('mba_restaurant_tenant');
       if (st && st.trim()) return st.trim();
     } catch {}
     const host = (window.location.hostname || '').toLowerCase().trim();
@@ -50,11 +53,50 @@ export function isRestaurantCloudSaasMode(): boolean {
   }
   const params = new URLSearchParams(window.location.search);
   try {
-    if (params.get('tenant') || sessionStorage.getItem('mba_restaurant_tenant')) return true;
+    if (params.get('tenant') || sessionStorage.getItem('mba_restaurant_tenant') || localStorage.getItem('mba_restaurant_tenant')) return true;
   } catch {}
   if (params.get('tenant')) return true;
   const host = (window.location.hostname || '').toLowerCase().trim();
   return host !== 'localhost' && host !== '127.0.0.1' && host !== '';
+}
+
+export const RESTAURANT_GENERIC_DOMAIN = 'restaurant.mbasofthub.com';
+
+// User-typed domain (login/recovery needsDomain field): strip scheme,
+// path and port so "https://merishop.mbasofthub.com/login" still works.
+export function normalizeTenantDomainInput(value: unknown): string {
+  return String(value || '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0].replace(/\.$/, '');
+}
+
+// MBA-SAAS- license keys identify their shop server-side (resolve-key /
+// auto-detect) so the domain is optional; MBA-REC- recovery keys are
+// hash-only and cannot be looked up, so their domain stays mandatory.
+export function classifySaasKey(keyInput: unknown): 'license' | 'recovery' | 'unknown' {
+  const k = String(keyInput || '').trim().toUpperCase();
+  if (k.startsWith('MBA-SAAS-')) return 'license';
+  if (k.startsWith('MBA-REC-')) return 'recovery';
+  return 'unknown';
+}
+
+// Switch this device/portal to the shop a key or login actually belongs
+// to (2026-12-28 defect: correct key on the wrong domain read as
+// "key ghalat hai"). Also rewrites a stale ?tenant= param, which would
+// otherwise win over storage on the next read.
+export function setRestaurantTenantDomain(domain: unknown): string {
+  const clean = normalizeTenantDomainInput(domain);
+  if (!clean || typeof window === 'undefined') return clean;
+  try {
+    sessionStorage.setItem('mba_restaurant_tenant', clean);
+    localStorage.setItem('mba_restaurant_tenant', clean);
+  } catch {}
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('tenant') && url.searchParams.get('tenant') !== clean) {
+      url.searchParams.set('tenant', clean);
+      window.history.replaceState(null, '', url.toString());
+    }
+  } catch {}
+  return clean;
 }
 
 try {
@@ -104,33 +146,33 @@ function verifySaasKeyLocally(keyInput: string, domain: string): { valid: boolea
   const cleanKey = String(keyInput || '').trim().toUpperCase();
   const parts = cleanKey.split('-');
   if (parts.length !== 7 || parts[0] !== 'MBA' || parts[1] !== 'SAAS') {
-    return { valid: false, message: 'Invalid SaaS Key Format. Expected MBA-SAAS-RES-... or MBA-SAAS-ALL-...' };
+    return { valid: false, message: 'Key ka format sahi nahi hai — key MBA-SAAS-RES-... se shuru honi chahiye. Key dobara copy karke dalen.' };
   }
   const [, , productCode, expHex, limitsHex, keyDomainHash, keySig] = parts;
   if (!['RES', 'HOS', 'HOT', 'RESTAURANT', 'HOSPITALITY', 'ALL'].includes(productCode)) {
-    return { valid: false, message: `Product Mismatch: Key is for ${productCode}, not Restaurant/Hotel (RES).` };
+    return { valid: false, message: `Ye key ${productCode} ki hai, Restaurant/Hotel (RES) ki nahi — sahi software ki key dalen.` };
   }
   const expectedHash = computeDomainHash8(domain);
   if (keyDomainHash !== expectedHash && keyDomainHash !== 'ANYCLOUD') {
-    return { valid: false, message: `Domain Mismatch: Key is bound to (${keyDomainHash}), not "${domain}" (${expectedHash}).` };
+    return { valid: false, message: `Ye key is domain (${domain}) ke liye nahi hai — key sahi ho sakti hai, bas shop ka domain mukhtalif hai. Apni shop ke sahi link se kholen, ya internet on karke dobara try karein taake shop key se khud pehchan li jaye.` };
   }
   if (keySig !== computeSaasSignature(productCode, expHex, limitsHex, keyDomainHash)) {
-    return { valid: false, message: 'Invalid SaaS License Signature.' };
+    return { valid: false, message: 'Key sahi nahi lag rahi — poori key dobara copy karke dalen, koi hissa reh na jaye.' };
   }
   if (expHex === 'FFFF') {
-    return { valid: true, expiresAt: 'lifetime', daysRemaining: 36500, message: `Lifetime Portal activated for ${domain}!` };
+    return { valid: true, expiresAt: 'lifetime', daysRemaining: 36500, message: `${domain} ka Lifetime Portal activate ho gaya hai!` };
   }
   const expEpoch = parseInt(expHex, 16);
   const expDate = new Date(expEpoch * 86400 * 1000);
   const daysRemaining = Math.ceil((expDate.getTime() - Date.now()) / (86400 * 1000));
   if (daysRemaining < 0) {
-    return { valid: false, message: `License Key expired on ${expDate.toISOString().split('T')[0]}.` };
+    return { valid: false, message: `Is key ki muddat ${expDate.toISOString().split('T')[0]} ko khatam ho chuki hai — renewal ke liye MBA SoftHub se rabta karein.` };
   }
   return {
     valid: true,
     expiresAt: expDate.toISOString().split('T')[0],
     daysRemaining,
-    message: `Cloud Portal "${domain}" activated until ${expDate.toISOString().split('T')[0]}!`,
+    message: `Cloud Portal "${domain}" ${expDate.toISOString().split('T')[0]} tak activate ho gaya hai!`,
   };
 }
 
@@ -360,110 +402,163 @@ class RestaurantSaasSubscriptionService {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        return { success: false, message: data.message || 'Trial cannot be started for this domain.' };
+        return { success: false, message: data.message || 'Trial shuru nahi ho saka — dobara koshish karein.' };
       }
       // Recovery-key gate: with a one-time key in the response, defer
       // sync/unlock until the gated key screen is confirmed, else this
       // screen unmounts before the key can be read.
       if (data.recoveryKey) this.recoveryGatePending = true;
       else await this.syncSaasDomainStatus();
-      return { success: true, message: data.message || '1-Month (30-Day) Free Trial activated!', recoveryKey: data.recoveryKey || undefined };
+      return { success: true, message: data.message || '1 Mahina (30 Din) ka Free Trial activate ho gaya hai!', recoveryKey: data.recoveryKey || undefined };
     } catch {
-      return { success: false, message: 'Server unreachable. Please try again.' };
+      return { success: false, message: 'Server se rabta nahi ho saka — internet check karke dobara koshish karein.' };
     }
   }
 
-  public async activateKey(keyInput: string, clientName?: string): Promise<{ success: boolean; message: string }> {
-    const domain = getRestaurantTenantDomain();
+  // Which shop was this license key issued to? Only answers for keys the
+  // server really issued; anything else is a generic Roman Urdu refusal
+  // (no info leak). Lets the UI confirm "Shop mil gayi: X" before
+  // activating, instead of blaming the key for a wrong domain.
+  public async resolveKey(keyInput: string): Promise<{ found: boolean; offline?: boolean; domain?: string; shopName?: string; status?: string; expiresAt?: string; message: string }> {
+    const cleanKey = String(keyInput || '').trim().toUpperCase();
+    try {
+      const res = await fetch(`${CLOUD_BACKEND_URL}/api/saas/resolve-key`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: cleanKey, productCode: 'RES' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.found && data?.domain) {
+        return {
+          found: true,
+          domain: normalizeTenantDomainInput(data.domain),
+          shopName: data.shopName || '',
+          status: data.status || '',
+          expiresAt: data.expiresAt || '',
+          message: data.message || '',
+        };
+      }
+      return { found: false, message: data?.message || 'Ye key kisi shop par nahi mili — key dobara check karke dalen.' };
+    } catch {
+      return { found: false, offline: true, message: 'Server se rabta nahi ho saka — internet check karke dobara koshish karein.' };
+    }
+  }
+
+  // Domain is optional for MBA-SAAS- keys: pass the resolve-key domain
+  // when the user confirmed it; even a wrong/absent domain is corrected
+  // server-side (autoDetected) and this portal switches to that shop.
+  public async activateKey(keyInput: string, clientName?: string, opts: { domain?: string } = {}): Promise<{ success: boolean; message: string; domain?: string; shopName?: string; autoDetected?: boolean }> {
     const cleanKey = keyInput.trim().toUpperCase();
+    const domain = normalizeTenantDomainInput(opts.domain) || getRestaurantTenantDomain();
     const resolvedName = clientName || getRestaurantFallbackClientName(domain);
+    const saveLocal = (local: { expiresAt?: string; daysRemaining?: number; message: string }) => {
+      setRestaurantTenantDomain(domain);
+      this.saveSaasCache({
+        domain,
+        clientName: resolvedName,
+        productCode: 'RES',
+        status: 'active',
+        effectiveStatus: 'active',
+        isLocked: false,
+        isRevoked: false,
+        isTrial: false,
+        expiresAt: local.expiresAt || 'Active',
+        daysRemaining: local.daysRemaining ?? 365,
+        graceDaysRemaining: 7,
+        licenseKey: cleanKey,
+        lastSyncedAt: Date.now(),
+      });
+      this.notify();
+      return { success: true, message: local.message, domain };
+    };
     try {
       const res = await fetch(`${CLOUD_BACKEND_URL}/api/saas/activate-key`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ domain, key: cleanKey, productCode: 'RES', clientName: resolvedName }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
+        const activatedDomain = normalizeTenantDomainInput(data.domain) || domain;
+        // Key belonged to another shop: follow it, so status/login/data
+        // all land on the shop the client actually paid for.
+        if (activatedDomain !== getRestaurantTenantDomain()) setRestaurantTenantDomain(activatedDomain);
         await this.syncSaasDomainStatus();
-        return { success: true, message: data.message || `Activated ${domain}!` };
+        return {
+          success: true,
+          domain: activatedDomain,
+          shopName: data.shopName || '',
+          autoDetected: Boolean(data.autoDetected),
+          message: data.message || `${activatedDomain} activate ho gaya hai!`,
+        };
       }
       if (res.status === 403 || /revoked/i.test(data?.message || '')) {
-        return { success: false, message: data?.message || 'Domain is revoked.' };
+        return { success: false, message: data?.message || 'Ye portal band (revoked) hai — MBA SoftHub se rabta karein.' };
       }
       // A definitive server rejection (invalid/expired key) must not be
       // bypassed by the local fallback; local verification is offline-only.
       if (res.status >= 400 && res.status < 500) {
-        return { success: false, message: data?.message || 'Key rejected by server.' };
+        return { success: false, message: data?.message || 'Key server par qabool nahi hui — key dobara check karke dalen.' };
       }
       const local = verifySaasKeyLocally(cleanKey, domain);
-      if (local.valid) {
-        this.saveSaasCache({
-          domain,
-          clientName: resolvedName,
-          productCode: 'RES',
-          status: 'active',
-          effectiveStatus: 'active',
-          isLocked: false,
-          isRevoked: false,
-          isTrial: false,
-          expiresAt: local.expiresAt || 'Active',
-          daysRemaining: local.daysRemaining ?? 365,
-          graceDaysRemaining: 7,
-          licenseKey: cleanKey,
-          lastSyncedAt: Date.now(),
-        });
-        this.notify();
-        return { success: true, message: local.message };
-      }
+      if (local.valid) return saveLocal(local);
       return { success: false, message: data?.message || local.message };
     } catch {
       const local = verifySaasKeyLocally(cleanKey, domain);
-      if (local.valid) {
-        this.saveSaasCache({
-          domain,
-          clientName: resolvedName,
-          productCode: 'RES',
-          status: 'active',
-          effectiveStatus: 'active',
-          isLocked: false,
-          isRevoked: false,
-          isTrial: false,
-          expiresAt: local.expiresAt || 'Active',
-          daysRemaining: local.daysRemaining ?? 365,
-          graceDaysRemaining: 7,
-          licenseKey: cleanKey,
-          lastSyncedAt: Date.now(),
-        });
-        this.notify();
-        return { success: true, message: local.message };
-      }
+      if (local.valid) return saveLocal(local);
       return { success: false, message: local.message };
     }
   }
 
-  public async verifyRecoveryKey(keyInput: string): Promise<{ verified: boolean; recoveryToken?: string; message: string }> {
-    const domain = getRestaurantTenantDomain();
+  // License key (MBA-SAAS-): domain optional — omitted domain is
+  // auto-detected server-side; pass opts.domain after a resolve-key
+  // confirmation. Recovery key (MBA-REC-): domain mandatory (hash-only,
+  // cannot be looked up) — needsDomain tells the UI to ask for it.
+  public async verifyRecoveryKey(keyInput: string, opts: { domain?: string } = {}): Promise<{ verified: boolean; recoveryToken?: string; domain?: string; shopName?: string; autoDetected?: boolean; needsDomain?: boolean; message: string }> {
     const cleanKey = keyInput.trim().toUpperCase();
-    if (!cleanKey) return { verified: false, message: 'Please enter your Portal Recovery Key (MBA-REC-...) or Cloud SaaS Key.' };
-
+    if (!cleanKey) return { verified: false, message: 'Apni Recovery Key (MBA-REC-...) ya License Key (MBA-SAAS-...) dalen.' };
+    const kind = classifySaasKey(cleanKey);
+    const current = getRestaurantTenantDomain();
+    let domain = normalizeTenantDomainInput(opts.domain);
+    if (!domain && kind !== 'license' && current !== RESTAURANT_GENERIC_DOMAIN) domain = current;
+    if (kind !== 'license' && !domain) {
+      return {
+        verified: false,
+        needsDomain: true,
+        message: 'Recovery Key ke liye apni shop ka domain lazmi likhein — maslan merishop.mbasofthub.com. (License Key MBA-SAAS- par domain ki zaroorat nahi hoti.)',
+      };
+    }
     try {
       const res = await fetch(`${CLOUD_BACKEND_URL}/api/saas/verify-recovery`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ domain, recoveryKey: cleanKey, licenseKey: cleanKey, productCode: 'RES' }),
+        body: JSON.stringify({
+          ...(domain ? { domain } : {}),
+          recoveryKey: cleanKey,
+          licenseKey: cleanKey,
+          productCode: 'RES',
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.verified) {
+        const verifiedDomain = normalizeTenantDomainInput(data.domain) || domain || current;
+        if (verifiedDomain && verifiedDomain !== current) setRestaurantTenantDomain(verifiedDomain);
         return {
           verified: true,
           recoveryToken: data.recoveryToken || '',
-          message: data.message || 'Portal ownership verified! Set your new Admin password below.',
+          domain: verifiedDomain,
+          shopName: data.shopName || '',
+          autoDetected: Boolean(data.autoDetected),
+          message: data.message || 'Shop ki pehchan ho gayi hai! Ab neeche naya Admin password set karein.',
         };
       }
-      return { verified: false, message: data?.message || 'Invalid Recovery Key or Cloud License Key.' };
+      return {
+        verified: false,
+        needsDomain: Boolean(data?.needsDomain),
+        message: data?.message || 'Key sahi nahi lagi — key aur domain dobara check karke dalen.',
+      };
     } catch {
-      return { verified: false, message: 'Unable to reach verification server. Check your internet connection.' };
+      return { verified: false, message: 'Server se rabta nahi ho saka — internet check karke dobara koshish karein.' };
     }
   }
 
@@ -471,8 +566,9 @@ class RestaurantSaasSubscriptionService {
     username?: string;
     newPassword: string;
     recoveryToken?: string;
+    domain?: string;
   }): Promise<{ ok: boolean; message: string; recoveryKey?: string }> {
-    const domain = getRestaurantTenantDomain();
+    const domain = normalizeTenantDomainInput(params.domain) || getRestaurantTenantDomain();
     try {
       const res = await fetch(`${CLOUD_BACKEND_URL}/api/saas/update-tenant-password`, {
         method: 'POST',
@@ -488,11 +584,11 @@ class RestaurantSaasSubscriptionService {
       if (res.ok && data?.ok) {
         // Backend rotates the recovery key here, returned once — the
         // caller MUST show it on the gated screen before login.
-        return { ok: true, message: data.message || 'Password updated successfully!', recoveryKey: data.recoveryKey || undefined };
+        return { ok: true, message: data.message || 'Password tabdeel ho gaya hai!', recoveryKey: data.recoveryKey || undefined };
       }
-      return { ok: false, message: data?.message || 'Could not update password. Please verify recovery key again.' };
+      return { ok: false, message: data?.message || 'Password tabdeel nahi ho saka — key dobara verify karke koshish karein.' };
     } catch {
-      return { ok: false, message: 'Server unreachable while saving new password.' };
+      return { ok: false, message: 'Server se rabta nahi ho saka — internet check karke dobara koshish karein.' };
     }
   }
 

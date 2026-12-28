@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { Employee } from '../../types';
 import { dataService } from '../../services/dataService';
-import { restaurantSaasService, getRestaurantTenantDomain } from '../../services/saasSubscriptionService';
+import { classifySaasKey, isRestaurantCloudSaasMode, normalizeTenantDomainInput, RESTAURANT_GENERIC_DOMAIN, restaurantSaasService, getRestaurantTenantDomain, setRestaurantTenantDomain } from '../../services/saasSubscriptionService';
 import { useLanguage, Language } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { logoHeightPx } from '../../utils/logoImage';
@@ -52,6 +52,11 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
   const [recoveryMsg, setRecoveryMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [recoveryBusy, setRecoveryBusy] = useState<boolean>(false);
   const [pendingRecoveryKey, setPendingRecoveryKey] = useState<{ key: string; proceed: () => void } | null>(null);
+  const [loginDomain, setLoginDomain] = useState<string>('');
+  const [showLoginDomain, setShowLoginDomain] = useState<boolean>(false);
+  const [recoveryDomain, setRecoveryDomain] = useState<string>('');
+  const [recoveryShop, setRecoveryShop] = useState<{ domain?: string; shopName?: string } | null>(null);
+  const [recoveryDomainUsed, setRecoveryDomainUsed] = useState<string>('');
   // ONE authoritative configured check: a local credential verifier / the
   // persisted configured flag, OR a provisioned cloud tenant (its admin
   // password lives server-side and verify-tenant-login authenticates it).
@@ -158,17 +163,51 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
     );
   };
 
+  const doVerifyRecovery = async (val: string, domain?: string) => {
+    setRecoveryBusy(true);
+    setRecoveryMsg(null);
+    const res = await restaurantSaasService.verifyRecoveryKey(val, { domain });
+    setRecoveryBusy(false);
+    setRecoveryVerified(res.verified);
+    setRecoveryToken(res.recoveryToken || '');
+    if (res.verified) {
+      setRecoveryShop(null);
+      setRecoveryDomainUsed(res.domain || domain || '');
+      setRecoveryMsg({
+        ok: true,
+        text: res.shopName ? `Shop mil gayi: ${res.shopName} — ${res.message}` : res.message,
+      });
+    } else {
+      if (res.needsDomain && !recoveryDomain) {
+        const cur = getRestaurantTenantDomain();
+        if (cur !== RESTAURANT_GENERIC_DOMAIN) setRecoveryDomain(cur);
+      }
+      setRecoveryMsg({ ok: false, text: res.message });
+    }
+  };
+
   const handleVerifyRecovery = async (e: React.FormEvent) => {
     e.preventDefault();
     const val = recoveryInput.trim();
     if (!val) return;
-    setRecoveryBusy(true);
-    setRecoveryMsg(null);
-    const res = await restaurantSaasService.verifyRecoveryKey(val);
-    setRecoveryBusy(false);
-    setRecoveryVerified(res.verified);
-    setRecoveryToken(res.recoveryToken || '');
-    setRecoveryMsg({ ok: res.verified, text: res.message });
+    // License key: identify the shop first and confirm it, so a correct
+    // key on the wrong domain never reads as "key ghalat hai".
+    if (classifySaasKey(val) === 'license' && !recoveryShop) {
+      setRecoveryBusy(true);
+      setRecoveryMsg(null);
+      const found = await restaurantSaasService.resolveKey(val);
+      setRecoveryBusy(false);
+      if (found.found) {
+        setRecoveryShop(found);
+        return;
+      }
+      if (!found.offline) {
+        setRecoveryMsg({ ok: false, text: found.message });
+        return;
+      }
+      // Offline: server auto-detect on verify is the fallback.
+    }
+    await doVerifyRecovery(val, recoveryShop?.domain || recoveryDomain || undefined);
   };
 
   const handleSaveRecoveredPwd = async (e: React.FormEvent) => {
@@ -176,7 +215,7 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
     if (!recoveryVerified) return;
     const np = recoveryNewPwd.trim();
     if (np.length < 6) {
-      setRecoveryMsg({ ok: false, text: 'Password must be at least 6 characters.' });
+      setRecoveryMsg({ ok: false, text: 'Password kam az kam 6 haroof ka ho.' });
       return;
     }
     setRecoveryBusy(true);
@@ -185,15 +224,16 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
       username: (owner as any)?.username || 'admin',
       newPassword: np,
       recoveryToken,
+      domain: recoveryDomainUsed || undefined,
     });
     setRecoveryBusy(false);
     if (!up.ok) {
-      setRecoveryMsg({ ok: false, text: up.message || 'Password update failed.' });
+      setRecoveryMsg({ ok: false, text: up.message || 'Password tabdeel nahi ho saka — dobara koshish karein.' });
       return;
     }
     const res = dataService.resetAdminPassword(np);
     if (!res.success) {
-      setRecoveryMsg({ ok: false, text: res.message || 'Password too short.' });
+      setRecoveryMsg({ ok: false, text: res.message || 'Password bohat chhota hai.' });
       return;
     }
     const finishReset = () => {
@@ -249,12 +289,25 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
       // the brute-force lockout.
       let cloudTransient = false;
       let retryAfterSec = 0;
+      let cloudNeedsDomain = false;
+      let cloudMessage = '';
       try {
         if (mode === 'staff') throw new Error('local-pin');
+        // Domain optional in cloud mode (2026-12-28 defect): username+
+        // password find the shop server-side, so a wrong/stale domain no
+        // longer reads as wrong credentials. Explicit domain (needsDomain
+        // retry) and non-cloud logins keep the scoped check.
+        const explicitDomain = normalizeTenantDomainInput(loginDomain);
+        const scopedDomain = explicitDomain || (isRestaurantCloudSaasMode() ? '' : getRestaurantTenantDomain());
         const r = await fetch('https://api.mbasofthub.com/api/saas/verify-tenant-login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ domain: getRestaurantTenantDomain(), username: cleanId, password: cleanPass }),
+          body: JSON.stringify({
+            ...(scopedDomain ? { domain: scopedDomain } : {}),
+            username: cleanId,
+            password: cleanPass,
+            productCode: 'RES',
+          }),
         });
         if (r.status === 429 || r.status >= 500) {
           cloudTransient = true;
@@ -262,7 +315,17 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
           if (Number.isFinite(ra) && ra > 0) retryAfterSec = ra;
         }
         const d = await r.json().catch(() => null);
-        if (r.ok && d?.authenticated) {
+        if (d?.needsDomain) {
+          cloudNeedsDomain = true;
+          cloudMessage = d.message || '';
+        } else if (r.ok && d?.authenticated) {
+          // Auto-detected shop may differ from this portal's domain:
+          // follow it before storing the tenant token (token key is
+          // domain-scoped) so data/sync land on the right shop.
+          const detectedDomain = normalizeTenantDomainInput(d.domain);
+          if (detectedDomain && detectedDomain !== getRestaurantTenantDomain()) {
+            setRestaurantTenantDomain(detectedDomain);
+          }
           // Store the tenant session token — cloud sync authenticates with
           // it. Discarding it was the sync HTTP 401 root cause.
           if (d?.tenantToken || d?.token) {
@@ -318,16 +381,25 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
           }
         } else if (r.status === 401 || r.status === 403 || d?.rejected || (d?.hasCloudAccount && d?.authenticated === false)) {
           cloudRejected = true;
+          cloudMessage = d?.message || '';
         }
       } catch {
         if (mode !== 'staff') cloudTransient = true;
       }
       // Staff PIN sign-ins are local-only: a cloud 401 must not block a
       // valid local PIN. Owner password logins respect cloud rejection.
-      if (!user && (!cloudRejected || mode === 'staff')) {
+      if (!user && !cloudNeedsDomain && (!cloudRejected || mode === 'staff')) {
         user = dataService.authenticate(cleanId, cleanPass);
       }
       setIsLoading(false);
+
+      if (!user && cloudNeedsDomain && mode !== 'staff') {
+        // Same username+password on more than one shop: ask for the
+        // domain and retry — not a credential failure, no lockout count.
+        setShowLoginDomain(true);
+        setErrorMessage(cloudMessage || 'Ye username ek se zyada shop par hai — apni shop ka domain likhein, maslan merishop.mbasofthub.com');
+        return;
+      }
 
       if (!user && cloudTransient && mode !== 'staff') {
         const waitMin = retryAfterSec > 0 ? Math.max(1, Math.ceil(retryAfterSec / 60)) : 0;
@@ -359,11 +431,14 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
         setErrorMessage(
           mode === 'staff'
             ? t('Wrong PIN, try again', 'پن غلط ہے — دوبارہ کوشش کریں', 'رقم PIN خاطئ')
-            : isRoman
-              ? 'Login ghalat hai — ID ya password dobara check karo.'
-              : isEn
-                ? 'Invalid login credentials! Please check your ID, Email or PIN.'
-                : 'غلط لاگ ان تفصیلات! براہ کرم اپنی آئی ڈی یا پاس ورڈ دوبارہ چیک کریں۔'
+            // Server's Roman Urdu reason beats a generic "invalid".
+            : cloudMessage
+              ? cloudMessage
+              : isRoman
+                ? 'Login ghalat hai — ID ya password dobara check karo.'
+                : isEn
+                  ? 'Invalid login credentials! Please check your ID, Email or PIN.'
+                  : 'غلط لاگ ان تفصیلات! براہ کرم اپنی آئی ڈی یا پاس ورڈ دوبارہ چیک کریں۔'
         );
       }
     }, 150);
@@ -703,9 +778,23 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                   </button>
                 </div>
               </div>
+              {showLoginDomain && (
+                <div>
+                  <label className="block text-xs font-bold text-stone-300 mb-1.5">Shop ka Domain</label>
+                  <input
+                    type="text"
+                    value={loginDomain}
+                    onChange={e => setLoginDomain(e.target.value)}
+                    placeholder="merishop.mbasofthub.com"
+                    className="w-full px-4 py-3 rounded-2xl bg-stone-950 border border-amber-400/60 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 text-sm text-white font-mono transition-all outline-none"
+                    autoComplete="off"
+                  />
+                  <p className="text-[11px] text-stone-400 mt-1">Apni shop ka domain likhein taake sahi shop khule.</p>
+                </div>
+              )}
               <button
                 type="submit"
-                disabled={isLoading || lockRemaining > 0}
+                disabled={isLoading || lockRemaining > 0 || (showLoginDomain && !loginDomain.trim())}
                 className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-amber-400 hover:from-emerald-400 hover:to-amber-300 disabled:opacity-50 text-stone-950 font-black text-sm shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
               >
                 {isLoading ? (
@@ -768,7 +857,14 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                     type={showRecoveryKey ? 'text' : 'password'}
                     required
                     value={recoveryInput}
-                    onChange={e => setRecoveryInput(e.target.value)}
+                    onChange={e => {
+                      setRecoveryInput(e.target.value);
+                      setRecoveryShop(null);
+                      if (classifySaasKey(e.target.value) === 'recovery' && !recoveryDomain) {
+                        const cur = getRestaurantTenantDomain();
+                        if (cur !== RESTAURANT_GENERIC_DOMAIN) setRecoveryDomain(cur);
+                      }
+                    }}
                     placeholder="MBA-REC-... or MBA-SAAS-RES-..."
                     className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 pe-11 py-2 text-white font-mono"
                     autoComplete="off"
@@ -778,8 +874,33 @@ export const RestaurantLoginView: React.FC<RestaurantLoginViewProps> = ({ onLogi
                     {showRecoveryKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-                <button type="submit" disabled={recoveryBusy || !recoveryInput.trim()} className={`w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black cursor-pointer disabled:opacity-50 ${fontCls}`}>
-                  {recoveryBusy ? t('Verifying...', 'تصدیق ہو رہی ہے...', 'جارٍ التحقق...') : t('Verify & Continue', 'تصدیق کریں اور آگے بڑھیں', 'تحقق ومتابعة')}
+                {classifySaasKey(recoveryInput) === 'license' && !recoveryShop && (
+                  <p className="text-[11px] text-stone-400">License Key par domain likhne ki zaroorat nahi — shop key se khud pehchan li jayegi.</p>
+                )}
+                {classifySaasKey(recoveryInput) === 'recovery' && (
+                  <div className="space-y-1.5">
+                    <label className="block font-bold text-stone-300">Shop ka Domain (lazmi)</label>
+                    <input
+                      type="text"
+                      required
+                      value={recoveryDomain}
+                      onChange={e => setRecoveryDomain(e.target.value)}
+                      placeholder="merishop.mbasofthub.com"
+                      className="w-full bg-stone-950 border border-amber-400/60 rounded-xl px-3 py-2 text-white font-mono"
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                    <p className="text-[11px] text-stone-400">Recovery Key ke liye apni shop ka domain lazmi hai. License Key (MBA-SAAS-) par domain ki zaroorat nahi hoti.</p>
+                  </div>
+                )}
+                {recoveryShop && (
+                  <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/40 space-y-1" data-testid="recovery-resolved-shop">
+                    <p className="font-black text-emerald-300">Shop mil gayi: {recoveryShop.shopName || recoveryShop.domain}</p>
+                    <p className="text-[11px] text-stone-400">Domain: <span className="font-mono font-bold">{recoveryShop.domain}</span> — aage barhein?</p>
+                  </div>
+                )}
+                <button type="submit" disabled={recoveryBusy || !recoveryInput.trim() || (classifySaasKey(recoveryInput) === 'recovery' && !recoveryDomain.trim())} className={`w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black cursor-pointer disabled:opacity-50 ${fontCls}`}>
+                  {recoveryBusy ? t('Verifying...', 'تصدیق ہو رہی ہے...', 'جارٍ التحقق...') : recoveryShop ? 'Han, Aage Barhein' : t('Verify & Continue', 'تصدیق کریں اور آگے بڑھیں', 'تحقق ومتابعة')}
                 </button>
               </form>
             ) : (
