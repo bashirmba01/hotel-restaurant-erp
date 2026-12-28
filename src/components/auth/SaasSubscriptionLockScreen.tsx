@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Lock, KeyRound, RefreshCw, Rocket, CheckCircle2, AlertCircle, Globe, MessageCircle, Eye, EyeOff } from 'lucide-react';
-import { getRestaurantTenantDomain, restaurantSaasService, RestaurantSaasCache } from '../../services/saasSubscriptionService';
+import { classifySaasKey, getRestaurantTenantDomain, restaurantSaasService, RestaurantSaasCache } from '../../services/saasSubscriptionService';
 import { useLanguage } from '../../context/LanguageContext';
 import { RecoveryKeyGateOverlay } from './RecoveryKeyGate';
 
@@ -19,6 +19,7 @@ export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked 
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [pendingRecoveryKey, setPendingRecoveryKey] = useState('');
+  const [resolvedShop, setResolvedShop] = useState<{ domain?: string; shopName?: string; expiresAt?: string } | null>(null);
 
   const isRevoked = Boolean(cache?.isRevoked || cache?.status === 'revoked');
   const ipTrialUsed = Boolean(cache?.ipTrialUsed);
@@ -60,18 +61,40 @@ export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked 
     }
   };
 
-  const handleActivate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!keyInput.trim()) return;
+  const doActivate = async (resolvedDomain?: string) => {
     setLoading(true);
     setStatusMsg(null);
-    const res = await restaurantSaasService.activateKey(keyInput.trim(), cache?.clientName);
+    const res = await restaurantSaasService.activateKey(keyInput.trim(), cache?.clientName, { domain: resolvedDomain });
     setLoading(false);
     if (res.success) {
+      setResolvedShop(null);
       setStatusMsg({ type: 'ok', text: res.message });
       onUnlocked();
     } else {
       setStatusMsg({ type: 'err', text: res.message });
+    }
+  };
+
+  // License key first identifies its shop (resolve-key): a correct key on
+  // the wrong domain must read "Shop mil gayi", never "key ghalat hai".
+  const handleActivate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!keyInput.trim()) return;
+    if (classifySaasKey(keyInput) !== 'license') {
+      await doActivate(undefined);
+      return;
+    }
+    setLoading(true);
+    setStatusMsg(null);
+    const found = await restaurantSaasService.resolveKey(keyInput.trim());
+    setLoading(false);
+    if (found.found) {
+      setResolvedShop(found);
+    } else if (found.offline) {
+      // No server: keep the offline local-key path working.
+      await doActivate(undefined);
+    } else {
+      setStatusMsg({ type: 'err', text: found.message });
     }
   };
 
@@ -171,7 +194,7 @@ export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked 
               <input
                 type={showKey ? 'text' : 'password'}
                 value={keyInput}
-                onChange={(e) => setKeyInput(e.target.value)}
+                onChange={(e) => { setKeyInput(e.target.value); setResolvedShop(null); }}
                 placeholder="MBA-SAAS-RES-..."
                 className="w-full bg-stone-950 border border-stone-700 rounded-xl px-3 pe-11 py-2.5 text-xs font-mono text-white outline-none focus:border-amber-500"
                 autoComplete="off"
@@ -199,7 +222,44 @@ export const SaasSubscriptionLockScreen: React.FC<Props> = ({ cache, onUnlocked 
                   ? (isRoman ? 'Key ghalat lag rahi hai — dobara check kar ke likho.' : t('That key did not work — check it and try again.', 'یہ کی کام نہیں کر رہی — دوبارہ چیک کریں۔', 'المفتاح غير صحيح — تحقق وحاول مجدداً.'))
                   : (isRoman ? 'Key tayyar hai — Activate dabao.' : t('Key ready — press Activate.', 'کی تیار ہے — فعال کریں دبائیں۔', 'المفتاح جاهز — اضغط تفعيل.'))}
           </p>
+          <p className="text-[11px] text-stone-400">License Key par domain likhne ki zaroorat nahi — shop key se khud pehchan li jayegi.</p>
         </form>
+
+        {resolvedShop && (
+          <div className="p-3.5 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 space-y-2.5" data-testid="resolved-shop-confirm">
+            <p className="text-sm font-black text-emerald-200">
+              Shop mil gayi: {resolvedShop.shopName || resolvedShop.domain}
+            </p>
+            <p className="text-[11px] text-stone-300">
+              Domain: <span className="font-mono font-bold text-emerald-300">{resolvedShop.domain}</span>
+              {resolvedShop.expiresAt ? ` • Muddat: ${resolvedShop.expiresAt}` : ''}
+            </p>
+            {resolvedShop.domain !== domain && (
+              <p className="text-[11px] text-amber-300">
+                Aap is waqt {domain} par hain, ye key {resolvedShop.domain} ki hai — activate karne par portal usi shop ka khul jayega.
+              </p>
+            )}
+            <p className="text-xs font-bold text-stone-200">Aage barhein?</p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => doActivate(resolvedShop.domain)}
+                className="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-stone-950 font-black text-xs cursor-pointer"
+              >
+                {loading ? 'Activate ho raha hai…' : 'Han, Activate Karein'}
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => setResolvedShop(null)}
+                className="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold text-xs border border-stone-700 cursor-pointer"
+              >
+                Nahi, Key Badlein
+              </button>
+            </div>
+          </div>
+        )}
 
         {statusMsg && (
           <div
